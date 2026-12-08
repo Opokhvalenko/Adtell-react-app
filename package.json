@@ -69,7 +69,7 @@
 		"jsdom": "^27.0.0",
 		"playwright": "^1.58.2",
 		"postcss": "^8.5.6",
-		"prebid.js": "^10.12.0",
+		"prebid.js": "^11.55.0",
 		"rollup-plugin-visualizer": "^6.0.3",
 		"tailwindcss": "^4.1.14",
 		"terser": "^5.44.0",
