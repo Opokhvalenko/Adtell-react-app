@@ -1,14 +1,17 @@
 import { Link } from "react-router-dom";
+import Loader from "@/components/Loader";
+import WakeUpNotice from "@/components/WakeUpNotice";
 import type { FeedItem } from "@/types/feed";
 import { useFeed } from "./useFeed";
+
 export default function Feed() {
 	const { items, isLoading, isError, refetch } = useFeed();
 
 	if (isLoading) {
 		return (
 			<div className="flex flex-col items-center justify-center py-12">
-				<div className="loading-spinner mb-4"></div>
-				<p className="text-gray-600 dark:text-gray-400">Loading news...</p>
+				<Loader label="Loading news..." />
+				<WakeUpNotice pending />
 			</div>
 		);
 	}
@@ -20,9 +23,16 @@ export default function Feed() {
 				<h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">
 					Failed to load feed
 				</h3>
-				<p className="text-gray-600 dark:text-gray-400">
-					Please try again later
+				<p className="text-gray-600 dark:text-gray-400 mb-6">
+					The news server did not answer. It may still be waking up.
 				</p>
+				<button
+					type="button"
+					onClick={() => refetch()}
+					className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-base font-semibold bg-blue-600 text-white hover:bg-blue-500 cursor-pointer"
+				>
+					Try again
+				</button>
 			</div>
 		);
 	}

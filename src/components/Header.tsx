@@ -1,7 +1,6 @@
 import { ADS_DEBUG, ENABLE_REPORTING } from "virtual:ads-config";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/store/auth";
-import Loader from "./Loader";
 import ThemeToggle from "./ThemeToggle";
 
 export default function Header() {
@@ -62,7 +61,12 @@ export default function Header() {
 					</Link>
 
 					{isLoading && (
-						<Loader label="Loading…" className="p-0 text-sm opacity-70" />
+						// Keeps the nav's place while the session check runs, so nothing jumps
+						<div
+							aria-hidden="true"
+							data-testid="nav-placeholder"
+							className="h-12 w-32 sm:w-64 rounded-xl bg-white/10 animate-pulse"
+						/>
 					)}
 
 					{!isLoading && (

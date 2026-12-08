@@ -85,3 +85,37 @@ describe("rewrites to the backend (vercel.json)", () => {
 		});
 	});
 });
+
+describe("long cache for hashed build files (vercel.json)", () => {
+	const IMMUTABLE = "public, max-age=31536000, immutable";
+	const cached = (config.headers ?? []).filter((h) =>
+		h.headers.some(
+			(x) => x.key.toLowerCase() === "cache-control" && x.value === IMMUTABLE,
+		),
+	);
+	// Vercel sources are path-to-regexp; with only unnamed groups they are plain regexps
+	const matches = (path: string) =>
+		cached.some((h) => new RegExp(`^${h.source}$`).test(path));
+
+	it("Vite's hashed js and css are cached for a year", () => {
+		expect(matches("/assets/index-DEcv36sg.js")).toBe(true);
+		expect(matches("/assets/vendor-ugeXmJ6N.js")).toBe(true);
+		expect(matches("/assets/CreateAdShadow--WBbvwt6.js")).toBe(true);
+		expect(matches("/assets/index-Bq1_x9Zz.css")).toBe(true);
+	});
+
+	it("files without a content hash are never immutable", () => {
+		for (const path of [
+			"/",
+			"/index.html",
+			"/stats",
+			"/assets/tw-embed.css",
+			"/assets/sub/dir-abcdefgh.js",
+			"/assets/index-DEcv36sg.js.br",
+			"/prebid/prebid.js",
+			"/favicon.svg",
+		]) {
+			expect(matches(path), path).toBe(false);
+		}
+	});
+});

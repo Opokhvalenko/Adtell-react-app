@@ -1,9 +1,19 @@
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import AdSlot from "./ads/AdSlot";
 import Footer from "./Footer";
 import Header from "./Header";
+import Loader from "./Loader";
+
+/** A lazy page loads inside the frame, so the header and ad slots never disappear. */
+function PageOutlet() {
+	return (
+		<Suspense fallback={<Loader />}>
+			<Outlet />
+		</Suspense>
+	);
+}
 
 function AdCard({
 	icon,
@@ -48,7 +58,7 @@ export default function Layout() {
 			<div className="min-h-screen flex flex-col gradient-bg transition-colors">
 				<main className="flex-1 flex items-center justify-center p-6">
 					<div className="w-full max-w-md border border-white/20 dark:border-gray-600/40 rounded-3xl shadow-2xl transition-all duration-300 backdrop-blur-sm bg-white/95 dark:bg-gray-700/95 p-8">
-						<Outlet />
+						<PageOutlet />
 					</div>
 				</main>
 				<Footer />
@@ -116,7 +126,7 @@ export default function Layout() {
 						{/* Main content */}
 						<main style={{ minWidth: 0 }}>
 							<div className="border border-white/20 dark:border-gray-700/30 rounded-3xl shadow-2xl transition-all duration-300 backdrop-blur-sm bg-white/90 dark:bg-gray-800/90 p-6">
-								<Outlet />
+								<PageOutlet />
 							</div>
 						</main>
 
