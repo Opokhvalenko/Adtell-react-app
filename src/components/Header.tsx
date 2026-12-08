@@ -1,33 +1,154 @@
 import { ADS_DEBUG, ENABLE_REPORTING } from "virtual:ads-config";
+import { useId } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { cn } from "@/lib/cn";
 import { useAuth } from "@/store/auth";
+import { NavItem, type NavLayout, navItemClasses } from "./nav/NavItem";
+import { NAV_TEXT } from "./nav/navText";
+import { useMobileMenu } from "./nav/useMobileMenu";
 import ThemeToggle from "./ThemeToggle";
+
+const ADS_DEBUG_PATH = "/ads/debug";
+
+type NavLink = { to: string; icon: string; label: string; isActive: boolean };
+
+const LOGOUT_CLASSES =
+	"inline-flex items-center gap-2 whitespace-nowrap px-3 xl:px-4 py-2 rounded-xl text-base font-semibold border shadow-sm transition-all duration-300 ease-in-out select-none cursor-pointer bg-gradient-to-r from-rose-500 via-pink-500 to-red-500 text-white border-rose-400 hover:from-rose-400 hover:via-pink-400 hover:to-red-400 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-gray-900";
+
+function useNavLinks(isLoggedIn: boolean): NavLink[] {
+	const { pathname } = useLocation();
+	const on = (prefix: string) => pathname.startsWith(prefix);
+
+	if (!isLoggedIn) {
+		return [
+			{
+				to: "/login",
+				icon: "🔑",
+				label: NAV_TEXT.login,
+				isActive: on("/login"),
+			},
+			{
+				to: "/register",
+				icon: "📝",
+				label: NAV_TEXT.register,
+				isActive: on("/register"),
+			},
+		];
+	}
+
+	const isAdsDebug = on(ADS_DEBUG_PATH);
+	return [
+		...(ENABLE_REPORTING
+			? [
+					{
+						to: "/stats",
+						icon: "📊",
+						label: NAV_TEXT.stats,
+						isActive: on("/stats"),
+					},
+				]
+			: []),
+		{
+			to: "/ads/demo",
+			icon: "🎯",
+			label: NAV_TEXT.adDemo,
+			isActive: on("/ads/demo"),
+		},
+		{
+			to: "/ads/create",
+			icon: "✨",
+			label: NAV_TEXT.createAd,
+			isActive: on("/ads/create"),
+		},
+		...(ADS_DEBUG
+			? [
+					{
+						to: isAdsDebug ? "/" : ADS_DEBUG_PATH,
+						icon: "🔧",
+						label: isAdsDebug ? NAV_TEXT.debugHome : NAV_TEXT.debug,
+						// On the debug page this item leads away (to /), so it is not "current"
+						isActive: false,
+					},
+				]
+			: []),
+	];
+}
+
+type NavItemsProps = {
+	links: NavLink[];
+	layout: NavLayout;
+	isLoggedIn: boolean;
+	onLogout: () => void;
+	onSelect?: () => void;
+};
+
+function NavItems({
+	links,
+	layout,
+	isLoggedIn,
+	onLogout,
+	onSelect,
+}: NavItemsProps) {
+	return (
+		<>
+			{links.map((link) => (
+				<NavItem key={link.to} {...link} layout={layout} onSelect={onSelect} />
+			))}
+			<ThemeToggle className={navItemClasses(false, layout)} />
+			{isLoggedIn && (
+				<button
+					type="button"
+					onClick={onLogout}
+					className={cn(
+						LOGOUT_CLASSES,
+						layout === "stack" && "w-full justify-start min-h-11",
+					)}
+				>
+					<span aria-hidden="true" className="text-lg">
+						🚪
+					</span>
+					<span className="tracking-wide">{NAV_TEXT.logout}</span>
+				</button>
+			)}
+		</>
+	);
+}
+
+function MenuIcon({ isOpen }: { isOpen: boolean }) {
+	return (
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 24 24"
+			className="h-6 w-6"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2"
+			strokeLinecap="round"
+		>
+			{isOpen ? (
+				<path d="M6 6l12 12M18 6L6 18" />
+			) : (
+				<path d="M4 7h16M4 12h16M4 17h16" />
+			)}
+		</svg>
+	);
+}
 
 export default function Header() {
 	const { isLoggedIn, isLoading, logout } = useAuth();
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
+	const links = useNavLinks(isLoggedIn);
+	const menu = useMobileMenu();
+	const panelId = useId();
+	const isHomeActive = pathname === "/";
 
 	function handleLogout() {
+		// Keyboard users keep their place: focus goes to the menu button, not to <body>
+		menu.closeAndFocus();
 		logout();
 		navigate("/", { replace: true });
 	}
-
-	const isAdsDebug = pathname.startsWith("/ads-debug");
-	const adsBtnLabel = isAdsDebug ? "Home" : "Debug";
-	const adsBtnHref = isAdsDebug ? "/" : "/ads-debug";
-
-	const isHomeActive = pathname === "/";
-	const isStatsActive = pathname.startsWith("/stats");
-	const isAdDemoActive = pathname.startsWith("/ads/demo");
-	const isCreateAdActive = pathname.startsWith("/ads/create");
-	const isLoginActive = pathname.startsWith("/login");
-	const isRegisterActive = pathname.startsWith("/register");
-
-	const getTabClasses = (isActive: boolean) =>
-		isActive
-			? "bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 text-white border-emerald-400 shadow-2xl scale-105 hover:from-emerald-400 hover:via-teal-400 hover:to-cyan-400 hover:shadow-3xl hover:scale-110 hover:-translate-y-1 ring-2 ring-emerald-300/60 backdrop-blur-md"
-			: "bg-white/90 text-gray-800 border-gray-200 hover:bg-gradient-to-r hover:from-emerald-50 hover:to-cyan-50 hover:text-emerald-700 hover:border-emerald-300 hover:shadow-xl hover:scale-105 hover:-translate-y-0.5 dark:bg-gray-700/90 dark:text-gray-100 dark:border-gray-500 dark:hover:bg-gradient-to-r dark:hover:from-emerald-800/30 dark:hover:to-cyan-800/30 dark:hover:text-emerald-200 dark:hover:border-emerald-400 dark:hover:shadow-2xl backdrop-blur-md transition-all duration-300";
 
 	return (
 		<header className="sticky top-0 z-50 glass-effect shadow-2xl border-b border-white/20">
@@ -36,145 +157,92 @@ export default function Header() {
 			<div className="absolute bottom-0 left-0 right-0 h-2 bg-gradient-to-r from-transparent via-teal-500/40 to-transparent mt-0.5" />
 			<div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-500/30 to-transparent mt-1" />
 
-			<div className="w-full">
-				<div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-6">
-					<Link
-						to="/"
-						className={`text-2xl font-bold transition-all duration-300 flex items-center gap-3 ${
+			<div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-3 lg:py-4 flex items-center justify-between gap-4">
+				<Link
+					to="/"
+					aria-current={isHomeActive ? "page" : undefined}
+					className={`text-xl sm:text-2xl font-bold transition-all duration-300 flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+						isHomeActive
+							? "text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 px-3 py-2 sm:px-4 shadow-2xl ring-2 ring-emerald-300/60"
+							: "bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 bg-clip-text text-transparent hover:from-emerald-400 hover:via-teal-400 hover:to-cyan-400"
+					}`}
+				>
+					<span
+						className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center transition-all duration-300 shadow-lg ${
 							isHomeActive
-								? "text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 px-6 py-3 rounded-xl shadow-2xl ring-2 ring-emerald-300/60 scale-105"
-								: "bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 bg-clip-text text-transparent hover:from-emerald-400 hover:via-teal-400 hover:to-cyan-400 hover:scale-105"
+								? "bg-white/20 backdrop-blur-sm ring-2 ring-white/30"
+								: "bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600"
 						}`}
 					>
-						<div
-							className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-300 shadow-lg ${
-								isHomeActive
-									? "bg-white/20 backdrop-blur-sm ring-2 ring-white/30"
-									: "bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:via-indigo-500 hover:to-purple-500 hover:scale-110"
-							}`}
-						>
-							<span className="font-bold text-lg text-white drop-shadow-sm">
-								N
-							</span>
-						</div>
-						<span className="tracking-wide">News App</span>
-					</Link>
-
-					{isLoading && (
-						// Keeps the nav's place while the session check runs, so nothing jumps
-						<div
+						<span
 							aria-hidden="true"
-							data-testid="nav-placeholder"
-							className="h-12 w-32 sm:w-64 rounded-xl bg-white/10 animate-pulse"
-						/>
-					)}
+							className="font-bold text-lg text-white drop-shadow-sm"
+						>
+							N
+						</span>
+					</span>
+					<span className="tracking-wide whitespace-nowrap">
+						{NAV_TEXT.brand}
+					</span>
+				</Link>
 
-					{!isLoading && (
-						<nav className="flex items-center gap-4">
-							{isLoggedIn && (
-								<>
-									{ENABLE_REPORTING && (
-										<Link
-											to="/stats"
-											className={`inline-flex items-center justify-center gap-3 px-6 py-3 rounded-xl text-base font-semibold border shadow-sm transition-all duration-300 ease-in-out backdrop-blur-sm cursor-pointer select-none ${getTabClasses(
-												isStatsActive,
-											)}`}
-											tabIndex={isStatsActive ? 0 : -1}
-											aria-current={isStatsActive ? "page" : undefined}
-										>
-											<span className="text-xl drop-shadow-sm">📊</span>
-											<span className="tracking-wide">Stats</span>
-										</Link>
-									)}
-
-									<Link
-										to="/ads/demo"
-										className={`inline-flex items-center justify-center gap-3 px-6 py-3 rounded-xl text-base font-semibold border shadow-sm transition-all duration-300 ease-in-out backdrop-blur-sm cursor-pointer select-none ${getTabClasses(
-											isAdDemoActive,
-										)}`}
-									>
-										<span className="text-xl drop-shadow-sm">🎯</span>
-										<span className="tracking-wide">Ad Demo</span>
-									</Link>
-
-									<Link
-										to="/ads/create"
-										className={`inline-flex items-center justify-center gap-3 px-6 py-3 rounded-xl text-base font-semibold border shadow-sm transition-all duration-300 ease-in-out backdrop-blur-sm cursor-pointer select-none ${getTabClasses(
-											isCreateAdActive,
-										)}`}
-									>
-										<span className="text-xl drop-shadow-sm">✨</span>
-										<span className="tracking-wide">Create ad</span>
-									</Link>
-
-									{ADS_DEBUG && (
-										<Link
-											to={adsBtnHref}
-											className={`inline-flex items-center justify-center gap-3 px-6 py-3 rounded-xl text-base font-semibold border shadow-sm transition-all duration-300 ease-in-out backdrop-blur-sm cursor-pointer select-none ${
-												isAdsDebug
-													? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-500 shadow-lg scale-105 hover:from-blue-500 hover:to-indigo-500 hover:shadow-xl hover:scale-110 hover:-translate-y-1"
-													: "bg-white/95 text-gray-800 border-gray-300 hover:bg-white hover:shadow-md hover:scale-105 hover:-translate-y-0.5 dark:bg-gray-800 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-700 dark:hover:shadow-lg"
-											}`}
-										>
-											<span className="text-xl">🔧</span>
-											{adsBtnLabel}
-										</Link>
-									)}
-								</>
-							)}
-
-							{!isLoggedIn && (
-								<>
-									<Link
-										to="/login"
-										className={`inline-flex items-center justify-center gap-3 px-6 py-3 rounded-xl text-base font-semibold border shadow-xl transition-all duration-300 ease-in-out backdrop-blur-md cursor-pointer select-none ${getTabClasses(
-											isLoginActive,
-										)}`}
-									>
-										<span className="text-xl drop-shadow-sm">🔑</span>
-										<span className="tracking-wide">Login</span>
-									</Link>
-									<Link
-										to="/register"
-										className={`inline-flex items-center justify-center gap-3 px-6 py-3 rounded-xl text-base font-semibold border shadow-xl transition-all duration-300 ease-in-out backdrop-blur-md cursor-pointer select-none ${getTabClasses(
-											isRegisterActive,
-										)}`}
-									>
-										<span className="text-xl drop-shadow-sm">📝</span>
-										<span className="tracking-wide">Sign up</span>
-									</Link>
-								</>
-							)}
-
-							<ThemeToggle
-								className={`inline-flex items-center justify-center gap-3 px-6 py-3 rounded-xl text-base font-semibold border shadow-sm transition-all duration-300 ease-in-out backdrop-blur-sm cursor-pointer select-none ${getTabClasses(
-									false,
-								)}`}
+				{isLoading ? (
+					// Keeps the nav's place while the session check runs, so nothing jumps
+					<div
+						aria-hidden="true"
+						data-testid="nav-placeholder"
+						className="h-11 w-11 lg:w-64 rounded-xl bg-white/10 animate-pulse"
+					/>
+				) : (
+					<>
+						<nav
+							aria-label={NAV_TEXT.mainNav}
+							className="hidden lg:flex items-center gap-2 xl:gap-3"
+						>
+							<NavItems
+								links={links}
+								layout="row"
+								isLoggedIn={isLoggedIn}
+								onLogout={handleLogout}
 							/>
-
-							{isLoggedIn && (
-								<button
-									type="button"
-									onClick={handleLogout}
-									aria-label="Logout"
-									className="inline-flex items-center justify-center gap-3 px-6 py-3
-                             rounded-xl text-base font-semibold border shadow-2xl
-                             transition-all duration-300 ease-in-out backdrop-blur-md select-none
-                             bg-gradient-to-r from-rose-500 via-pink-500 to-red-500 text-white border-rose-400
-                             hover:from-rose-400 hover:via-pink-400 hover:to-red-400 hover:shadow-3xl hover:scale-105 hover:-translate-y-0.5
-                             active:scale-95 ring-2 ring-rose-300/60
-                             focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400
-                             focus-visible:ring-offset-2 focus-visible:ring-offset-white
-                             dark:focus-visible:ring-offset-gray-900"
-								>
-									<span className="text-xl">🚪</span>
-									<span className="tracking-wide">Logout</span>
-								</button>
-							)}
 						</nav>
-					)}
-				</div>
+
+						<button
+							ref={menu.buttonRef}
+							type="button"
+							onClick={menu.toggle}
+							aria-expanded={menu.isOpen}
+							aria-controls={menu.isOpen ? panelId : undefined}
+							// One name; aria-expanded tells whether it is open
+							aria-label={NAV_TEXT.menu}
+							className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white/90 text-gray-800 shadow-sm dark:border-gray-500 dark:bg-gray-700/90 dark:text-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+						>
+							<MenuIcon isOpen={menu.isOpen} />
+						</button>
+					</>
+				)}
 			</div>
+
+			{menu.isOpen && !isLoading && (
+				<nav
+					ref={menu.panelRef}
+					id={panelId}
+					aria-label={NAV_TEXT.mobileNav}
+					// Sticky header: on a short screen (phone in landscape, large text) the panel
+					// scrolls itself, otherwise its last items could never be reached
+					className="lg:hidden relative border-t border-white/20 px-4 pb-4 pt-3 flex flex-col gap-2 max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain"
+				>
+					<NavItems
+						links={links}
+						layout="stack"
+						isLoggedIn={isLoggedIn}
+						onLogout={handleLogout}
+						// A link to the page already open does not change the route, so close here too;
+						// focus stays on the menu button instead of dropping to <body>
+						onSelect={menu.closeAndFocus}
+					/>
+				</nav>
+			)}
 		</header>
 	);
 }

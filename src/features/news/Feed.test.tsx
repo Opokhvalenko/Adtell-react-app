@@ -4,7 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WAKE_UP_TEXT } from "@/components/WakeUpNotice";
 import { SLOW_REQUEST_MS } from "@/config/timing";
-import Feed from "./Feed";
+import { useAuth } from "@/store/auth";
+import Feed, { FEED_TEXT } from "./Feed";
 
 const mockFetch = vi.fn();
 const reply = (status: number, body: unknown) =>
@@ -102,5 +103,41 @@ describe("Feed states", () => {
 		renderFeed();
 		expect(await screen.findByText("First story")).toBeInTheDocument();
 		expect(screen.queryByText(WAKE_UP_TEXT)).not.toBeInTheDocument();
+	});
+});
+
+describe("Feed for guests and members", () => {
+	it("a guest is told that articles need an account", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		mockFetch.mockReturnValueOnce(reply(200, FEED));
+		renderFeed();
+
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		expect(screen.getByText(FEED_TEXT.guestNote)).toBeInTheDocument();
+		expect(screen.getByText(FEED_TEXT.guestAction)).toBeInTheDocument();
+		expect(screen.queryByText(FEED_TEXT.memberAction)).toBeNull();
+		expect(
+			screen.getByRole("link", { name: FEED_TEXT.guestSignIn }),
+		).toHaveAttribute("href", "/login");
+	});
+
+	it("a signed-in reader sees no sign-in note", async () => {
+		useAuth.setState({ isLoggedIn: true, isLoading: false });
+		mockFetch.mockReturnValueOnce(reply(200, FEED));
+		renderFeed();
+
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		expect(screen.getByText(FEED_TEXT.memberAction)).toBeInTheDocument();
+		expect(screen.queryByText(FEED_TEXT.guestNote)).toBeNull();
+	});
+
+	it("while the session is checked, cards keep the neutral label", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: true });
+		mockFetch.mockReturnValueOnce(reply(200, FEED));
+		renderFeed();
+
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		expect(screen.getByText(FEED_TEXT.memberAction)).toBeInTheDocument();
+		expect(screen.queryByText(FEED_TEXT.guestNote)).toBeNull();
 	});
 });

@@ -1,11 +1,22 @@
 import { Link } from "react-router-dom";
 import Loader from "@/components/Loader";
 import WakeUpNotice from "@/components/WakeUpNotice";
+import { useAuth } from "@/store/auth";
 import type { FeedItem } from "@/types/feed";
 import { useFeed } from "./useFeed";
 
+export const FEED_TEXT = {
+	guestNote: "Full articles are for signed-in readers.",
+	guestSignIn: "Sign in to read them",
+	guestAction: "Sign in to read",
+	memberAction: "Read more",
+} as const;
+
 export default function Feed() {
 	const { items, isLoading, isError, refetch } = useFeed();
+	// Only a settled "signed out" counts: while the session check runs, cards keep the neutral label
+	const isGuest = useAuth((s) => !s.isLoading && !s.isLoggedIn);
+	const actionLabel = isGuest ? FEED_TEXT.guestAction : FEED_TEXT.memberAction;
 
 	if (isLoading) {
 		return (
@@ -69,6 +80,18 @@ export default function Feed() {
 				</div>
 			</div>
 
+			{isGuest && items.length > 0 && (
+				<p className="text-center text-gray-700 dark:text-gray-300">
+					{FEED_TEXT.guestNote}{" "}
+					<Link
+						to="/login"
+						className="font-semibold text-blue-700 underline hover:text-blue-600 dark:text-blue-300"
+					>
+						{FEED_TEXT.guestSignIn}
+					</Link>
+				</p>
+			)}
+
 			{items.length === 0 ? (
 				<div className="text-center py-16">
 					<div className="w-24 h-24 bg-gradient-to-r from-gray-200 to-gray-300 dark:from-gray-700 dark:to-gray-600 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -100,7 +123,7 @@ export default function Feed() {
 							<Link
 								to={`/news/${it.id}`}
 								state={{ url: it.link, title: it.title }}
-								aria-label={`Open "${it.title}"`}
+								aria-label={`${actionLabel}: ${it.title}`}
 								className="block h-full"
 							>
 								<div className="relative overflow-hidden rounded-t-3xl">
@@ -130,7 +153,7 @@ export default function Feed() {
 											</span>
 										</div>
 										<div className="flex items-center gap-3 text-blue-700 dark:text-blue-900 font-semibold bg-blue-100 dark:bg-blue-100 px-4 py-2 rounded-xl group-hover:gap-4 transition-all duration-300">
-											<span>Read more</span>
+											<span>{actionLabel}</span>
 											<span className="text-xl group-hover:translate-x-1 transition-transform duration-300">
 												→
 											</span>

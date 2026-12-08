@@ -68,9 +68,8 @@ export default function Layout() {
 
 	return (
 		<div className="min-h-screen flex flex-col gradient-bg transition-colors overflow-x-hidden">
-			<header className="w-full">
-				<Header />
-			</header>
+			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
+			<Header />
 
 			<div className="py-2">
 				<div className="h-2 bg-gradient-to-r from-transparent via-emerald-500/40 to-transparent" />
@@ -193,9 +192,7 @@ export default function Layout() {
 				<div className="h-1 bg-gradient-to-r from-transparent via-indigo-500/20 to-transparent" />
 			</div>
 
-			<footer className="w-full">
-				<Footer />
-			</footer>
+			<Footer />
 		</div>
 	);
 }

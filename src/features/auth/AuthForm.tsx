@@ -28,7 +28,13 @@ type AuthFormProps<T extends FieldValues> = {
 	footer?: React.ReactNode;
 	error?: React.ReactNode;
 	submitting?: boolean;
+	/** Shown under the heading, e.g. why the visitor was sent here. */
+	notice?: React.ReactNode;
 };
+
+export const LOGIN_TEXT = {
+	continueNotice: "Sign in to continue to the page you opened.",
+} as const;
 
 export default function AuthForm<T extends FieldValues>({
 	schema,
@@ -40,6 +46,7 @@ export default function AuthForm<T extends FieldValues>({
 	footer,
 	error,
 	submitting,
+	notice,
 }: AuthFormProps<T>) {
 	return (
 		<div className="w-full max-w-md mx-auto">
@@ -58,6 +65,11 @@ export default function AuthForm<T extends FieldValues>({
 							? "Welcome back! Please sign in to your account"
 							: "Create your account to get started"}
 					</p>
+					{notice ? (
+						<p className="mt-4 rounded-xl bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800 dark:bg-blue-900/30 dark:text-blue-200">
+							{notice}
+						</p>
+					) : null}
 				</div>
 
 				{error ? (
