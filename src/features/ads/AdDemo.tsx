@@ -1,5 +1,11 @@
+import { Play, RefreshCw } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import AuctionStats from "./AuctionStats";
+
+// Module constants: the slot effect re-mounts when `sizes` changes identity
+const TOP_SIZES: SizeStr[] = ["728x90"];
+const SIDE_SIZES: SizeStr[] = ["300x600", "300x250"];
 
 function PrebidSlot({
 	id,
@@ -7,7 +13,7 @@ function PrebidSlot({
 	label,
 }: {
 	id: string;
-	sizes: `${number}x${number}`[];
+	sizes: SizeStr[];
 	label: string;
 }) {
 	const ref = useRef<HTMLDivElement>(null);
@@ -29,9 +35,9 @@ function PrebidSlot({
 	}, [id, sizes]);
 
 	return (
-		<div className="rounded-2xl border border-zinc-200 bg-white/70 p-3 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/60">
+		<div className="card max-w-full overflow-x-auto p-3">
 			<div ref={ref} />
-			<div className="mt-2 text-center text-xs text-zinc-500 dark:text-zinc-400">
+			<div className="mt-2 text-center text-xs text-muted">
 				{label} — {sizes.join(", ")}
 			</div>
 		</div>
@@ -59,66 +65,44 @@ export default function AdDemo() {
 		import("virtual:ads-module").then((m) => m.refreshAds?.());
 
 	return (
-		<div className="max-w-6xl mx-auto p-6 space-y-8">
-			<header className="text-center py-6">
-				<div className="inline-flex items-center gap-4">
-					<div className="w-12 h-12 rounded-xl bg-emerald-600 text-white grid place-items-center shadow-sm">
-						🎯
-					</div>
-					<div className="text-left">
-						<h1 className="text-3xl font-bold text-zinc-900 dark:text-zinc-100">
-							Ad Demo
-						</h1>
-						<p className="text-sm text-zinc-600 dark:text-zinc-400">
-							Interactive advertising auction demonstration
-						</p>
-					</div>
+		<div className="space-y-8">
+			<header className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
+				<div>
+					<h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+						Ad Demo
+					</h1>
+					<p className="mt-1 text-sm text-muted">
+						Interactive advertising auction demonstration
+					</p>
+				</div>
+				<div className="flex gap-2">
+					<Button variant="primary" disabled={!ready} onClick={start}>
+						<Play aria-hidden="true" className="size-4" />
+						{ready ? "Start auction" : "Initializing…"}
+					</Button>
+					<Button disabled={!ready} onClick={refresh}>
+						<RefreshCw aria-hidden="true" className="size-4" />
+						Refresh
+					</Button>
 				</div>
 			</header>
-
-			<div className="flex items-center justify-center gap-3">
-				<button
-					type="button"
-					disabled={!ready}
-					onClick={start}
-					className="h-10 px-4 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
-				>
-					🚀 {ready ? "Start auction" : "Initializing…"}
-				</button>
-				<button
-					type="button"
-					disabled={!ready}
-					onClick={refresh}
-					className="h-10 px-4 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
-				>
-					🔄 Refresh
-				</button>
-			</div>
 
 			<AuctionStats />
 
 			<section className="space-y-4">
-				<h2 className="text-xl font-semibold text-zinc-900 dark:text-zinc-100 text-center">
-					Advertisement Slots
-				</h2>
+				<h2 className="text-lg font-semibold text-fg">Advertisement Slots</h2>
 
 				<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 					<div className="space-y-3">
-						<h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-2">
-							📊 Top Banner (728×90)
-						</h3>
-						<PrebidSlot id={topId} sizes={["728x90"]} label="Top Banner" />
+						<h3 className="text-sm font-medium text-fg">Top Banner (728×90)</h3>
+						<PrebidSlot id={topId} sizes={TOP_SIZES} label="Top Banner" />
 					</div>
 
 					<div className="space-y-3">
-						<h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-2">
-							📱 Side Banner (300×600, 300×250)
+						<h3 className="text-sm font-medium text-fg">
+							Side Banner (300×600, 300×250)
 						</h3>
-						<PrebidSlot
-							id={sideId}
-							sizes={["300x600", "300x250"]}
-							label="Side Banner"
-						/>
+						<PrebidSlot id={sideId} sizes={SIDE_SIZES} label="Side Banner" />
 					</div>
 				</div>
 			</section>

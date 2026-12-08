@@ -1,19 +1,37 @@
 import { ADS_DEBUG, ENABLE_REPORTING } from "virtual:ads-config";
+import {
+	ChartColumn,
+	Home,
+	LogIn,
+	LogOut,
+	type LucideIcon,
+	Megaphone,
+	Menu,
+	Plus,
+	UserPlus,
+	Wrench,
+	X,
+} from "lucide-react";
 import { useId } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/cn";
 import { useAuth } from "@/store/auth";
-import { NavItem, type NavLayout, navItemClasses } from "./nav/NavItem";
+import { NavItem, type NavLayout } from "./nav/NavItem";
 import { NAV_TEXT } from "./nav/navText";
 import { useMobileMenu } from "./nav/useMobileMenu";
 import ThemeToggle from "./ThemeToggle";
 
 const ADS_DEBUG_PATH = "/ads/debug";
 
-type NavLink = { to: string; icon: string; label: string; isActive: boolean };
+type NavLink = {
+	to: string;
+	icon: LucideIcon;
+	label: string;
+	isActive: boolean;
+};
 
 const LOGOUT_CLASSES =
-	"inline-flex items-center gap-2 whitespace-nowrap px-3 xl:px-4 py-2 rounded-xl text-base font-semibold border shadow-sm transition-all duration-300 ease-in-out select-none cursor-pointer bg-gradient-to-r from-rose-500 via-pink-500 to-red-500 text-white border-rose-400 hover:from-rose-400 hover:via-pink-400 hover:to-red-400 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-gray-900";
+	"inline-flex items-center gap-2 whitespace-nowrap h-10 px-3 rounded-card text-sm font-medium border border-border text-fg transition-colors duration-150 cursor-pointer select-none hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
 
 function useNavLinks(isLoggedIn: boolean): NavLink[] {
 	const { pathname } = useLocation();
@@ -23,13 +41,13 @@ function useNavLinks(isLoggedIn: boolean): NavLink[] {
 		return [
 			{
 				to: "/login",
-				icon: "🔑",
+				icon: LogIn,
 				label: NAV_TEXT.login,
 				isActive: on("/login"),
 			},
 			{
 				to: "/register",
-				icon: "📝",
+				icon: UserPlus,
 				label: NAV_TEXT.register,
 				isActive: on("/register"),
 			},
@@ -42,7 +60,7 @@ function useNavLinks(isLoggedIn: boolean): NavLink[] {
 			? [
 					{
 						to: "/stats",
-						icon: "📊",
+						icon: ChartColumn,
 						label: NAV_TEXT.stats,
 						isActive: on("/stats"),
 					},
@@ -50,13 +68,13 @@ function useNavLinks(isLoggedIn: boolean): NavLink[] {
 			: []),
 		{
 			to: "/ads/demo",
-			icon: "🎯",
+			icon: Megaphone,
 			label: NAV_TEXT.adDemo,
 			isActive: on("/ads/demo"),
 		},
 		{
 			to: "/ads/create",
-			icon: "✨",
+			icon: Plus,
 			label: NAV_TEXT.createAd,
 			isActive: on("/ads/create"),
 		},
@@ -64,7 +82,7 @@ function useNavLinks(isLoggedIn: boolean): NavLink[] {
 			? [
 					{
 						to: isAdsDebug ? "/" : ADS_DEBUG_PATH,
-						icon: "🔧",
+						icon: isAdsDebug ? Home : Wrench,
 						label: isAdsDebug ? NAV_TEXT.debugHome : NAV_TEXT.debug,
 						// On the debug page this item leads away (to /), so it is not "current"
 						isActive: false,
@@ -94,7 +112,9 @@ function NavItems({
 			{links.map((link) => (
 				<NavItem key={link.to} {...link} layout={layout} onSelect={onSelect} />
 			))}
-			<ThemeToggle className={navItemClasses(false, layout)} />
+			<ThemeToggle
+				className={cn("px-1", layout === "stack" && "w-full min-h-11")}
+			/>
 			{isLoggedIn && (
 				<button
 					type="button"
@@ -104,10 +124,8 @@ function NavItems({
 						layout === "stack" && "w-full justify-start min-h-11",
 					)}
 				>
-					<span aria-hidden="true" className="text-lg">
-						🚪
-					</span>
-					<span className="tracking-wide">{NAV_TEXT.logout}</span>
+					<LogOut aria-hidden="true" className="size-4 shrink-0" />
+					<span>{NAV_TEXT.logout}</span>
 				</button>
 			)}
 		</>
@@ -115,23 +133,8 @@ function NavItems({
 }
 
 function MenuIcon({ isOpen }: { isOpen: boolean }) {
-	return (
-		<svg
-			aria-hidden="true"
-			viewBox="0 0 24 24"
-			className="h-6 w-6"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2"
-			strokeLinecap="round"
-		>
-			{isOpen ? (
-				<path d="M6 6l12 12M18 6L6 18" />
-			) : (
-				<path d="M4 7h16M4 12h16M4 17h16" />
-			)}
-		</svg>
-	);
+	const Icon = isOpen ? X : Menu;
+	return <Icon aria-hidden="true" className="size-5" />;
 }
 
 export default function Header() {
@@ -151,39 +154,20 @@ export default function Header() {
 	}
 
 	return (
-		<header className="sticky top-0 z-50 glass-effect shadow-2xl border-b border-white/20">
-			<div className="absolute inset-0 bg-gradient-to-r from-emerald-500/5 via-teal-500/5 to-cyan-500/5" />
-			<div className="absolute bottom-0 left-0 right-0 h-3 bg-gradient-to-r from-transparent via-emerald-500/60 to-transparent" />
-			<div className="absolute bottom-0 left-0 right-0 h-2 bg-gradient-to-r from-transparent via-teal-500/40 to-transparent mt-0.5" />
-			<div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-500/30 to-transparent mt-1" />
-
-			<div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-3 lg:py-4 flex items-center justify-between gap-4">
+		<header className="sticky top-0 z-50 border-b border-border bg-surface/95 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
+			<div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
 				<Link
 					to="/"
 					aria-current={isHomeActive ? "page" : undefined}
-					className={`text-xl sm:text-2xl font-bold transition-all duration-300 flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-						isHomeActive
-							? "text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 px-3 py-2 sm:px-4 shadow-2xl ring-2 ring-emerald-300/60"
-							: "bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 bg-clip-text text-transparent hover:from-emerald-400 hover:via-teal-400 hover:to-cyan-400"
-					}`}
+					className="flex items-center gap-2.5 rounded-card text-lg font-semibold text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
 				>
 					<span
-						className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center transition-all duration-300 shadow-lg ${
-							isHomeActive
-								? "bg-white/20 backdrop-blur-sm ring-2 ring-white/30"
-								: "bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600"
-						}`}
+						aria-hidden="true"
+						className="size-8 shrink-0 rounded-control bg-accent-solid text-white text-sm font-bold flex items-center justify-center"
 					>
-						<span
-							aria-hidden="true"
-							className="font-bold text-lg text-white drop-shadow-sm"
-						>
-							N
-						</span>
+						N
 					</span>
-					<span className="tracking-wide whitespace-nowrap">
-						{NAV_TEXT.brand}
-					</span>
+					<span className="whitespace-nowrap">{NAV_TEXT.brand}</span>
 				</Link>
 
 				{isLoading ? (
@@ -191,13 +175,13 @@ export default function Header() {
 					<div
 						aria-hidden="true"
 						data-testid="nav-placeholder"
-						className="h-11 w-11 lg:w-64 rounded-xl bg-white/10 animate-pulse"
+						className="h-10 w-10 lg:w-64 rounded-card bg-surface-2 animate-pulse"
 					/>
 				) : (
 					<>
 						<nav
 							aria-label={NAV_TEXT.mainNav}
-							className="hidden lg:flex items-center gap-2 xl:gap-3"
+							className="hidden lg:flex items-center gap-1"
 						>
 							<NavItems
 								links={links}
@@ -215,7 +199,7 @@ export default function Header() {
 							aria-controls={menu.isOpen ? panelId : undefined}
 							// One name; aria-expanded tells whether it is open
 							aria-label={NAV_TEXT.menu}
-							className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white/90 text-gray-800 shadow-sm dark:border-gray-500 dark:bg-gray-700/90 dark:text-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+							className="lg:hidden inline-flex size-11 items-center justify-center rounded-card border border-border bg-surface text-fg hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 						>
 							<MenuIcon isOpen={menu.isOpen} />
 						</button>
@@ -230,7 +214,7 @@ export default function Header() {
 					aria-label={NAV_TEXT.mobileNav}
 					// Sticky header: on a short screen (phone in landscape, large text) the panel
 					// scrolls itself, otherwise its last items could never be reached
-					className="lg:hidden relative border-t border-white/20 px-4 pb-4 pt-3 flex flex-col gap-2 max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain"
+					className="lg:hidden relative border-t border-border px-4 pb-4 pt-3 flex flex-col gap-1 max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain"
 				>
 					<NavItems
 						links={links}

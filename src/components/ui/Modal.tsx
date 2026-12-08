@@ -76,20 +76,20 @@ export default function Modal({
 								className={[
 									"w-full",
 									sizeMap[size],
-									"rounded-2xl bg-white dark:bg-gray-800 shadow-xl overflow-hidden",
+									"rounded-dialog border border-border bg-surface shadow-xl overflow-hidden",
 									panelClassName,
 								].join(" ")}
 							>
 								{showHeader && (
-									<div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
-										<DialogTitle className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+									<div className="flex items-center justify-between px-5 py-4 border-b border-border">
+										<DialogTitle className="text-lg font-semibold text-fg">
 											{title}
 										</DialogTitle>
 										<button
 											type="button"
 											ref={closeBtnRef}
 											onClick={onClose}
-											className="px-6 py-3 rounded-xl text-base font-semibold border shadow-sm transition-all duration-300 ease-in-out bg-white/95 text-gray-800 border-gray-300 hover:bg-white hover:shadow-md hover:scale-105 hover:-translate-y-0.5 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-500 dark:hover:bg-gray-600 dark:hover:shadow-lg cursor-pointer select-none backdrop-blur-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-gray-800"
+											className="btn-ghost h-9 px-3"
 											aria-label="Close dialog"
 										>
 											Close
@@ -98,7 +98,7 @@ export default function Modal({
 								)}
 
 								{description && (
-									<Description className="px-5 pt-4 text-gray-700 dark:text-gray-300">
+									<Description className="px-5 pt-4 text-muted">
 										{description}
 									</Description>
 								)}

@@ -8,7 +8,7 @@ import {
 	useReactTable,
 } from "@tanstack/react-table";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { statsErrorMessage } from "../api";
 import type { MetricKey, StatRow } from "../types";
 
@@ -41,6 +41,7 @@ export function StatsTable({
 	isLoading,
 	error,
 }: Props) {
+	const pageSizeId = useId();
 	const [pageIndex, setPageIndex] = useState(0);
 	const [pageSize, setPageSize] = useState(100);
 
@@ -75,7 +76,7 @@ export function StatsTable({
 	const metricWidth = "8.5rem";
 
 	return (
-		<div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white/70 dark:bg-white/5 dark:border-zinc-700 shadow-sm">
+		<div className="overflow-x-auto rounded-card border border-border bg-white/70 dark:bg-white/5  shadow-sm">
 			<table className="min-w-full table-auto border-separate border-spacing-0 text-sm">
 				<colgroup>
 					{columns.map((c, i) => {
@@ -103,7 +104,7 @@ export function StatsTable({
 													? "descending"
 													: "none"
 										}
-										className="sticky top-0 border-b border-zinc-200 dark:border-zinc-700 bg-white/90 dark:bg-zinc-900/80 backdrop-blur supports-[backdrop-filter]:bg-white/70"
+										className="sticky top-0 border-b border-border  bg-white/90 dark:bg-zinc-900/80 backdrop-blur supports-[backdrop-filter]:bg-white/70"
 									>
 										<div className="flex items-center justify-between px-3 pt-2">
 											<button
@@ -119,7 +120,6 @@ export function StatsTable({
 														sortHandler(e as unknown as React.MouseEvent);
 													}
 												}}
-												aria-label="Sort column"
 												disabled={!canSort}
 											>
 												{flexRender(h.column.columnDef.header, h.getContext())}
@@ -139,7 +139,7 @@ export function StatsTable({
 										{h.column.getCanFilter() && (
 											<div className="px-3 pb-2">
 												<input
-													className="w-full h-8 rounded-md border border-zinc-300 bg-white px-2 text-xs placeholder:text-zinc-400 dark:bg-zinc-700 dark:text-white dark:border-zinc-600 dark:placeholder-zinc-300"
+													className="w-full h-8 rounded-md border border-border bg-white px-2 text-xs placeholder:text-zinc-400 dark:bg-zinc-700 dark:text-white  dark:placeholder-zinc-300"
 													placeholder="Filter…"
 													aria-label={`Filter ${String(
 														h.column.columnDef.header ?? h.column.id,
@@ -177,10 +177,7 @@ export function StatsTable({
 						</tr>
 					) : table.getRowModel().rows.length === 0 ? (
 						<tr>
-							<td
-								className="p-4 text-zinc-600 dark:text-zinc-300"
-								colSpan={columns.length}
-							>
+							<td className="p-4 text-muted" colSpan={columns.length}>
 								No data
 							</td>
 						</tr>
@@ -188,7 +185,7 @@ export function StatsTable({
 						table.getRowModel().rows.map((row) => (
 							<tr
 								key={row.id}
-								className="border-t border-zinc-200 dark:border-zinc-700 odd:bg-zinc-50/50 dark:odd:bg-white/5 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+								className="border-t border-border  odd:bg-zinc-50/50 dark:odd:bg-white/5 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
 							>
 								{row.getVisibleCells().map((cell) => {
 									const isMetric = metricIds.has(cell.column.id);
@@ -213,13 +210,14 @@ export function StatsTable({
 				</tbody>
 			</table>
 
-			<div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 dark:border-zinc-700 bg-white/70 dark:bg-zinc-900/50">
+			<div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-border bg-surface-2">
 				<div className="flex items-center gap-2">
-					<span className="text-sm text-zinc-600 dark:text-zinc-300">
+					<label htmlFor={pageSizeId} className="text-sm text-muted">
 						Page Size:
-					</span>
+					</label>
 					<select
-						className="h-9 min-w-[72px] rounded-md border border-zinc-300 bg-white px-2 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600 dark:bg-zinc-800 dark:border-zinc-600"
+						id={pageSizeId}
+						className="h-9 min-w-[72px] rounded-control border border-border bg-surface px-2 font-mono focus:outline-none focus:ring-2 focus:ring-accent"
 						value={pageSize}
 						onChange={(e) => table.setPageSize(Number(e.target.value))}
 					>
@@ -231,7 +229,7 @@ export function StatsTable({
 					</select>
 				</div>
 
-				<div className="text-sm text-zinc-600 dark:text-zinc-300">
+				<div className="text-sm text-muted">
 					{(() => {
 						const total = data.length;
 						const start = Math.min(total, pageIndex * pageSize + 1);
@@ -269,7 +267,7 @@ export function StatsTable({
 							onClick={b.act}
 							disabled={b.dis}
 							aria-label={b.label}
-							className="h-9 w-9 rounded-md border border-zinc-300 bg-white hover:bg-zinc-50 disabled:opacity-40 dark:bg-zinc-800 dark:border-zinc-600 dark:hover:bg-zinc-700"
+							className="h-9 w-9 rounded-md border border-border bg-white hover:bg-zinc-50 disabled:opacity-40 dark:bg-zinc-800  dark:hover:bg-zinc-700"
 						>
 							{b.label}
 						</button>

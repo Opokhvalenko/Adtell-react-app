@@ -95,27 +95,20 @@ export default function CreateAdShadow() {
 	}, []);
 
 	return (
-		<div className="max-w-6xl mx-auto p-6 space-y-6">
-			<header className="text-center py-6">
-				<div className="inline-flex items-center gap-4">
-					<div className="w-12 h-12 rounded-xl bg-emerald-600 text-white grid place-items-center shadow-sm">
-						✨
-					</div>
-					<div className="text-left">
-						<h1 className="text-3xl font-bold text-zinc-900 dark:text-zinc-100">
-							Create Advertisement
-						</h1>
-						<p className="text-sm text-zinc-600 dark:text-zinc-400">
-							Design and configure your campaigns
-						</p>
-					</div>
-				</div>
+		<div className="space-y-6">
+			<header className="border-b border-border pb-4">
+				<h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+					Create Advertisement
+				</h1>
+				<p className="mt-1 text-sm text-muted">
+					Design and configure your campaigns
+				</p>
 			</header>
 
-			<div className="relative rounded-2xl border border-zinc-200 bg-white shadow-sm overflow-hidden dark:border-zinc-700 dark:bg-zinc-900">
+			<div className="relative rounded-card border border-border bg-surface shadow-sm overflow-hidden  ">
 				{loading && !broken && (
 					<div className="absolute inset-0 grid place-items-center">
-						<div className="animate-pulse text-sm text-zinc-500 dark:text-zinc-400">
+						<div className="animate-pulse text-sm text-muted">
 							Loading form…
 						</div>
 					</div>
@@ -155,7 +148,7 @@ export default function CreateAdShadow() {
 				/>
 			</div>
 
-			<p className="text-center text-xs text-zinc-500">
+			<p className="text-center text-xs text-muted">
 				If the form doesn’t appear, open it{" "}
 				<a href={src} target="_blank" rel="noreferrer" className="underline">
 					in a new tab

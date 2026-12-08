@@ -1,3 +1,4 @@
+import { Copy } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { utcToday } from "../utils/dates";
 
@@ -210,7 +211,7 @@ function DateRangePickerLite({
 				aria-expanded={open}
 				aria-labelledby={labelId}
 				onClick={() => setOpen((v) => !v)}
-				className="w-[320px] h-11 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-4 text-left font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+				className="w-[320px] h-11 rounded-card border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-4 text-left font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
 			>
 				{label}
 			</button>
@@ -220,7 +221,7 @@ function DateRangePickerLite({
 					role="dialog"
 					aria-label="Choose date range"
 					tabIndex={-1}
-					className="absolute z-20 mt-2 w-[370px] rounded-2xl border bg-white dark:bg-gray-800 dark:border-gray-700 shadow-2xl p-4"
+					className="absolute z-20 mt-2 w-[370px] rounded-card border bg-white dark:bg-gray-800 dark:border-gray-700 shadow-card p-4"
 				>
 					<div className="flex items-center justify-between mb-3">
 						<button
@@ -271,7 +272,7 @@ function DateRangePickerLite({
 									className={[
 										"h-9 rounded-full text-sm",
 										isInRange(cell.date as Date)
-											? "bg-blue-600 text-white"
+											? "bg-accent-solid text-white"
 											: "hover:bg-gray-100 dark:hover:bg-gray-700",
 									].join(" ")}
 								>
@@ -314,7 +315,7 @@ function DateRangePickerLite({
 						</button>
 						<button
 							type="button"
-							className="h-9 px-3 rounded-lg bg-blue-600 text-white"
+							className="btn-primary h-9 px-3"
 							onClick={() => applyRange(start, end)}
 						>
 							Apply
@@ -345,7 +346,7 @@ export function Controls(props: ControlsProps) {
 	} = props;
 
 	return (
-		<div className="p-4 rounded-2xl border border-zinc-200 bg-white/80 shadow-sm dark:border-zinc-700 dark:bg-zinc-800/80">
+		<div className="p-4 rounded-card border border-border bg-white/80 shadow-sm  dark:bg-zinc-800/80">
 			<div className="flex flex-wrap items-end gap-4">
 				<DateRangePickerLite
 					from={from}
@@ -364,7 +365,7 @@ export function Controls(props: ControlsProps) {
 						value={groupBy}
 						onChange={(e) => setGroupBy(e.target.value)}
 						placeholder="day,event,adapter"
-						className="w-[320px] h-11 rounded-xl border border-zinc-300 bg-white px-3 focus:outline-none focus:ring-2 focus:ring-emerald-600 dark:border-zinc-600 dark:bg-zinc-800"
+						className="w-[320px] h-11 rounded-card border border-border bg-white px-3 focus:outline-none focus:ring-2 focus:ring-emerald-600  dark:bg-zinc-800"
 					/>
 				</label>
 
@@ -373,16 +374,17 @@ export function Controls(props: ControlsProps) {
 						type="button"
 						onClick={onCopyCSV}
 						title="Copy CSV to clipboard"
-						className="h-11 px-4 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+						aria-label="Copy CSV to clipboard"
+						className="btn-ghost"
 					>
-						📋
+						<Copy aria-hidden="true" className="size-4" />
 					</button>
 
 					<button
 						type="button"
 						onClick={onExportCSV}
 						title="Export to CSV"
-						className="h-11 px-4 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+						className="btn-ghost"
 					>
 						⤓ CSV
 					</button>
@@ -390,19 +392,16 @@ export function Controls(props: ControlsProps) {
 					<div className="flex items-center gap-2">
 						<input
 							placeholder="view name"
-							className="h-11 w-40 rounded-xl border border-zinc-300 bg-white px-3 focus:outline-none focus:ring-2 focus:ring-emerald-600 dark:border-zinc-600 dark:bg-zinc-800"
+							className="h-11 w-40 rounded-card border border-border bg-white px-3 focus:outline-none focus:ring-2 focus:ring-emerald-600  dark:bg-zinc-800"
 							value={viewName}
 							onChange={(e) => setViewName(e.target.value)}
 						/>
-						<button
-							type="button"
-							onClick={onSaveView}
-							className="h-11 px-4 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-						>
+						<button type="button" onClick={onSaveView} className="btn-primary">
 							Save View
 						</button>
 						<select
-							className="h-11 rounded-xl border border-zinc-300 bg-white px-3 focus:outline-none focus:ring-2 focus:ring-emerald-600 dark:border-zinc-600 dark:bg-zinc-800"
+							aria-label="Load a saved view"
+							className="h-10 rounded-card border border-border bg-surface pl-3 pr-9 text-sm text-fg focus:outline-none focus:ring-2 focus:ring-accent"
 							onChange={(e) => onLoadView(e.target.value)}
 							value=""
 						>
@@ -416,11 +415,7 @@ export function Controls(props: ControlsProps) {
 							))}
 						</select>
 
-						<button
-							type="button"
-							onClick={onOpenChart}
-							className="h-11 px-4 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
-						>
+						<button type="button" onClick={onOpenChart} className="btn-ghost">
 							Compare (Chart)
 						</button>
 					</div>
