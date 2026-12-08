@@ -26,16 +26,12 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # Vitest 5 and Vite 7 need Node >= 22.12
+          node-version: 22
           cache: npm
 
       - name: Install deps
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        run: npm ci
 
       # The new commits of this PR or push. Runs as the runner's user: as root, git in the
       # container refuses the checkout ("dubious ownership") and silently scans 0 commits.
@@ -50,11 +46,15 @@ jobs:
       - name: Dependency audit (production deps, high and above)
         run: npm audit --omit=dev --audit-level=high
 
+      # Dev tooling runs on CI and on every laptop too: no known critical issue anywhere in the tree
+      - name: Dependency audit (full tree, critical)
+        run: npm audit --audit-level=critical
+
       - name: Type check + Biome
         run: npm run check
 
+      # Always runs: a missing or empty test suite fails the job instead of being skipped
       - name: Unit tests (Vitest)
-        if: ${{ hashFiles('**/*.test.{ts,tsx,js,jsx}', '**/*.spec.{ts,tsx,js,jsx}') != '' }}
         run: npm run test:run
         env:
           CI: true

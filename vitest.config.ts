@@ -31,7 +31,12 @@ export default defineConfig({
 		setupFiles: "src/test/setup.ts",
 		include: ["src/**/*.{test,spec}.{ts,tsx,js,jsx}"],
 		exclude: ["e2e/**", "node_modules/**"],
-		passWithNoTests: true,
+		coverage: {
+			provider: "v8",
+			reporter: ["text-summary", "html"],
+			reportsDirectory: "coverage",
+			include: ["src/**/*.{ts,tsx}"],
+		},
 		watch: false,
 		reporters: "dot",
 	},
