@@ -1,11 +1,21 @@
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import Loader from "@/components/Loader";
 import WakeUpNotice from "@/components/WakeUpNotice";
+import {
+	formatArticleDate,
+	formatRelative,
+	newestDate,
+	toIsoDate,
+} from "@/lib/utils/formatDate";
 import type { FeedItem } from "@/types/feed";
 import { useFeed } from "./useFeed";
 
 export default function Feed() {
 	const { items, isLoading, isError, refetch } = useFeed();
+	const latest = useMemo(() => newestDate(items.map((it) => it.date)), [items]);
+	// Recomputed on every render (the feed refetches on focus); "" hides the line.
+	const latestAgo = formatRelative(latest);
 
 	if (isLoading) {
 		return (
@@ -62,10 +72,15 @@ export default function Feed() {
 						<span className="w-2 h-2 bg-green-500 rounded-full"></span>
 						<span className="font-semibold">{items.length} articles</span>
 					</div>
-					<div className="flex items-center gap-2">
-						<span className="w-2 h-2 bg-blue-500 rounded-full"></span>
-						<span className="font-semibold">Updated just now</span>
-					</div>
+					{latestAgo && (
+						<div className="flex items-center gap-2">
+							<span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+							<span className="font-semibold">
+								Latest story{" "}
+								<time dateTime={toIsoDate(latest)}>{latestAgo}</time>
+							</span>
+						</div>
+					)}
 				</div>
 			</div>
 
@@ -126,7 +141,7 @@ export default function Feed() {
 												<span className="w-8 h-8 bg-gradient-to-r from-blue-100 to-purple-100 dark:from-blue-900 dark:to-purple-900 rounded-xl flex items-center justify-center">
 													<span className="text-sm">📅</span>
 												</span>
-												<span className="font-semibold text-sm">{it.date}</span>
+												<ArticleDate value={it.date} />
 											</span>
 										</div>
 										<div className="flex items-center gap-3 text-blue-700 dark:text-blue-900 font-semibold bg-blue-100 dark:bg-blue-100 px-4 py-2 rounded-xl group-hover:gap-4 transition-all duration-300">
@@ -143,5 +158,15 @@ export default function Feed() {
 				</div>
 			)}
 		</section>
+	);
+}
+
+function ArticleDate({ value }: { value: string | null }) {
+	const iso = toIsoDate(value);
+	if (!iso) return null;
+	return (
+		<time dateTime={iso} className="font-semibold text-sm">
+			{formatArticleDate(value)}
+		</time>
 	);
 }

@@ -1,5 +1,7 @@
+import type { FeedItem, FeedResponse, RawFeedResponse } from "@/types/feed";
 import { API_BASE } from "./apiBase";
 import { apiFetch } from "./http";
+import { firstValidDate } from "./utils/formatDate";
 
 /** A failed API call. The UI picks its own text by status; the server's body is never shown. */
 export class ApiRequestError extends Error {
@@ -12,42 +14,17 @@ export class ApiRequestError extends Error {
 	}
 }
 
-export interface FeedItem {
-	id: string;
-	title: string;
-	link: string;
-	date: string | null;
-}
-export interface FeedResponse {
-	items: FeedItem[];
-	cursor: string | null;
-	title?: string;
-}
-
-interface ApiFeedItem {
-	id: string;
-	title: string;
-	link: string;
-	createdAt?: string | null;
-	pubDate?: string | null;
-}
-interface ApiFeedResponse {
-	items?: ApiFeedItem[];
-	cursor?: string | null;
-	title?: string;
-}
-
 export async function fetchFeed(): Promise<FeedResponse> {
 	const res = await apiFetch(`${API_BASE}/feed`);
 	if (!res.ok) throw new ApiRequestError("feed", res.status);
 
-	const raw = (await res.json()) as ApiFeedResponse;
+	const raw = (await res.json()) as RawFeedResponse;
 
 	const items: FeedItem[] = (raw.items ?? []).map((it) => ({
 		id: it.id,
 		title: it.title,
 		link: it.link,
-		date: it.createdAt ?? it.pubDate ?? null,
+		date: firstValidDate(it.pubDate, it.createdAt),
 	}));
 
 	return { items, cursor: raw.cursor ?? null, title: raw.title };
