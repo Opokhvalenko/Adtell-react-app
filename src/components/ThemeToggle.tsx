@@ -3,6 +3,10 @@ import { useEffect } from "react";
 import { cn } from "@/lib/cn";
 import { type Theme, useThemeStore } from "@/store/theme";
 
+export const THEME_TEXT = {
+	dark: "Dark theme",
+} as const;
+
 export default function ThemeToggle({ className }: { className?: string }) {
 	const theme = useThemeStore((s) => s.theme);
 	const isDark = useThemeStore((s) => s.isDark);
@@ -34,8 +38,11 @@ export default function ThemeToggle({ className }: { className?: string }) {
 						: "bg-gray-200 dark:bg-gray-700",
 				)}
 				title={`Theme: ${label}`}
+				// The switch is "on" for dark; without a name it would be read as its emoji
+				aria-label={THEME_TEXT.dark}
 			>
 				<span
+					aria-hidden="true"
 					className={cn(
 						"absolute left-1 top-1/2 -translate-y-1/2 text-xs transition-opacity duration-200",
 						isDark ? "opacity-0" : "opacity-100",
@@ -50,6 +57,7 @@ export default function ThemeToggle({ className }: { className?: string }) {
 					)}
 				/>
 				<span
+					aria-hidden="true"
 					className={cn(
 						"absolute right-1 top-1/2 -translate-y-1/2 text-xs transition-opacity duration-200",
 						isDark ? "opacity-100" : "opacity-0",

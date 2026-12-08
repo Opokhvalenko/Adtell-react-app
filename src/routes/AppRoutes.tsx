@@ -1,5 +1,5 @@
 import { ADS_DEBUG } from "virtual:ads-config";
-import { lazy, type ReactElement, Suspense, useEffect } from "react";
+import { lazy, type ReactElement, Suspense, useEffect, useState } from "react";
 import {
 	createBrowserRouter,
 	Navigate,
@@ -11,7 +11,10 @@ import {
 import Layout from "@/components/Layout";
 import Loader from "@/components/Loader";
 import WakeUpNotice from "@/components/WakeUpNotice";
+import { justLeftFor, leavePage } from "@/lib/leavePage";
+import { nextTargetFrom } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
+import NotFound from "./NotFound";
 
 const Feed = lazy(() => import("@/features/news/Feed"));
 const ArticlePage = lazy(() => import("@/features/news/ArticlePage"));
@@ -49,10 +52,38 @@ function RequireAuth({ children }: { children: ReactElement }) {
 	);
 }
 
+/**
+ * Full page load to a backend page. Whether we just came back from it is decided once, when this
+ * mounts: the trip itself writes the marker, so asking again on a later re-render (store or
+ * location update before the unload) would wrongly read it as a bounce.
+ */
+function LeaveForServerPage({ path }: { path: string }) {
+	const [bounced] = useState(() => justLeftFor(path));
+	useEffect(() => {
+		if (!bounced) leavePage(path);
+	}, [bounced, path]);
+	// Came straight back: the backend did not accept the session, so stop instead of looping
+	if (bounced) return <Navigate to="/" replace />;
+	return <Loader />;
+}
+
+/**
+ * Login and sign-up pages. The only place that sends a signed-in user on: right after signing in
+ * (the forms only refresh the session) and when a signed-in user opens /login. The target is the
+ * page saved by RequireAuth or the backend's `?next=`, checked by `nextTargetFrom`.
+ */
 function PublicOnly({ children }: { children: ReactElement }) {
 	const { isLoggedIn, isLoading } = useAuth();
+	const location = useLocation();
 	if (isLoading) return <SessionCheck />;
-	return !isLoggedIn ? children : <Navigate to="/" replace />;
+	if (!isLoggedIn) return children;
+
+	const target = nextTargetFrom(location.state, location.search);
+	if (target.fullReload) {
+		// A new path remounts it, so the bounce check runs for that path too
+		return <LeaveForServerPage key={target.path} path={target.path} />;
+	}
+	return <Navigate to={target.path} state={target.state} replace />;
 }
 
 /**
@@ -161,6 +192,9 @@ export const routes = [
 						},
 					]
 				: []),
+
+			// Inside the frame: the header stays, so the visitor still has every way out
+			{ path: "*", element: <NotFound /> },
 		],
 	},
 	{
@@ -171,7 +205,6 @@ export const routes = [
 			</RequireAuth>
 		),
 	},
-	{ path: "*", element: <Navigate to="/" replace /> },
 ] satisfies RouteObject[];
 
 const router = createBrowserRouter(routes, {

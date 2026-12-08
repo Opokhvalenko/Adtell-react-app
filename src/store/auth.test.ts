@@ -39,6 +39,34 @@ describe("auth store", () => {
 		expect({ ...localStorage }).toEqual({ [SESSION_HINT_KEY]: "1" });
 	});
 
+	it.each([
+		[200, true],
+		[401, false],
+		[503, false],
+	])(
+		"hydrate resolves to the session state (/me answered %i)",
+		async (status, expected) => {
+			mockFetch.mockReturnValue(
+				response(status, status === 200 ? ME : undefined),
+			);
+
+			await expect(useAuth.getState().hydrate()).resolves.toBe(expected);
+			expect(useAuth.getState().isLoggedIn).toBe(expected);
+		},
+	);
+
+	it("signing out forgets a trip to a backend page", async () => {
+		sessionStorage.setItem(
+			"adtell_server_page_hop",
+			JSON.stringify({ path: "/create-lineitem", at: Date.now() }),
+		);
+		mockFetch.mockReturnValue(response(204));
+
+		await useAuth.getState().logout();
+
+		expect(sessionStorage.getItem("adtell_server_page_hop")).toBeNull();
+	});
+
 	describe("session hint", () => {
 		it("a guest (no hint) is signed out at once and the backend is not asked", async () => {
 			localStorage.removeItem(SESSION_HINT_KEY);
@@ -91,12 +119,18 @@ describe("auth store", () => {
 
 		it("signing out in another tab signs this tab out too", () => {
 			useAuth.setState({ isLoggedIn: true });
+			sessionStorage.setItem(
+				"adtell_server_page_hop",
+				JSON.stringify({ path: "/create-lineitem", at: Date.now() }),
+			);
 
 			window.dispatchEvent(
 				new StorageEvent("storage", { key: SESSION_HINT_KEY, newValue: null }),
 			);
 
 			expect(useAuth.getState().isLoggedIn).toBe(false);
+			// This tab's trip marker goes too, so a quick new sign-in is not read as a bounce
+			expect(sessionStorage.getItem("adtell_server_page_hop")).toBeNull();
 		});
 
 		it("an unrelated key changing in another tab changes nothing", () => {

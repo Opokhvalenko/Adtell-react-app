@@ -1,4 +1,5 @@
 import { apiLogout, fetchMe } from "../lib/auth";
+import { forgetServerPageTrip } from "../lib/leavePage";
 import { safeLocalStorage } from "../lib/safe-storage";
 import {
 	clearSessionHint,
@@ -14,7 +15,8 @@ safeLocalStorage.removeItem(LEGACY_PERSIST_KEY);
 type AuthState = {
 	isLoggedIn: boolean;
 	isLoading: boolean;
-	hydrate: () => Promise<void>;
+	/** Asks the backend who is signed in; resolves to the new `isLoggedIn`. */
+	hydrate: () => Promise<boolean>;
 	logout: () => Promise<void>;
 };
 
@@ -32,23 +34,25 @@ export const useAuth = createStore<AuthState>(
 		hydrate: async () => {
 			if (!hasSessionHint()) {
 				set({ isLoggedIn: false, isLoading: false });
-				return;
+				return false;
 			}
+			let isLoggedIn = false;
 			try {
 				const user = await fetchMe();
 				// The cookies expired or were revoked: next visit starts as a guest
 				if (user === null) clearSessionHint();
-				set({ isLoggedIn: user !== null });
+				isLoggedIn = user !== null;
 			} catch {
 				// Server unavailable (asleep, 5xx, offline): keep the hint, the next load asks again
-				set({ isLoggedIn: false });
 			} finally {
-				set({ isLoading: false });
+				set({ isLoggedIn, isLoading: false });
 			}
+			return isLoggedIn;
 		},
 
 		logout: async () => {
 			await apiLogout().catch(() => {});
+			forgetServerPageTrip();
 			set({ isLoggedIn: false });
 		},
 	}),
@@ -61,6 +65,9 @@ if (typeof window !== "undefined") {
 		const hintRemoved =
 			event.key === null ||
 			(event.key === SESSION_HINT_KEY && event.newValue === null);
-		if (hintRemoved) useAuth.setState({ isLoggedIn: false });
+		if (!hintRemoved) return;
+		// sessionStorage is per tab: forget this tab's backend-page trip as logout() would
+		forgetServerPageTrip();
+		useAuth.setState({ isLoggedIn: false });
 	});
 }

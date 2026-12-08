@@ -1,15 +1,39 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { LOGIN_TEXT } from "@/features/auth/AuthForm";
+import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
 import { useAuth } from "@/store/auth";
 import { routes } from "./AppRoutes";
+import { NOT_FOUND_TEXT } from "./NotFound";
 
 // The route is what is tested here, not the stats page (it has its own tests)
 vi.mock("@/features/stats/StatsPage", () => ({
 	default: () => <h1>Stats page</h1>,
 }));
+
+vi.mock("@/lib/leavePage", () => ({
+	leavePage: vi.fn(),
+	justLeftFor: vi.fn(() => false),
+}));
+
+let lastRouter: ReturnType<typeof createMemoryRouter> | undefined;
 
 /** A backend that is still asleep: no request ever answers. */
 const sleepingBackend = vi.fn(
@@ -18,6 +42,7 @@ const sleepingBackend = vi.fn(
 
 function renderAt(path: string) {
 	const router = createMemoryRouter(routes, { initialEntries: [path] });
+	lastRouter = router;
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
@@ -83,5 +108,189 @@ describe("app shell while the backend wakes up", () => {
 		expect(
 			screen.queryByText("Checking your session..."),
 		).not.toBeInTheDocument();
+	});
+});
+
+describe("page frame", () => {
+	it("has one banner, one main and one contentinfo landmark", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/");
+
+		await screen.findByText("Loading news...");
+		expect(screen.getAllByRole("banner")).toHaveLength(1);
+		expect(screen.getAllByRole("main")).toHaveLength(1);
+		expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
+	});
+
+	it("an unknown address shows a 404 page instead of jumping home", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/definitely-missing?x=1");
+
+		expect(
+			await screen.findByRole("heading", { name: NOT_FOUND_TEXT.title }),
+		).toBeInTheDocument();
+		expect(screen.getByText("/definitely-missing")).toBeInTheDocument();
+		expect(
+			screen.getByRole("link", { name: NOT_FOUND_TEXT.home }),
+		).toHaveAttribute("href", "/");
+		expect(screen.queryByText("Loading news...")).not.toBeInTheDocument();
+		// Inside the normal frame, so the header still offers the way out
+		expect(screen.getAllByRole("banner")).toHaveLength(1);
+		expect(document.title).toBe(NOT_FOUND_TEXT.documentTitle);
+	});
+});
+
+/** An awake backend: demo sign-in and /me succeed, the rest never answers (not under test). */
+const awakeBackend = vi.fn((input: RequestInfo | URL) => {
+	const url = String(input);
+	if (
+		url.endsWith("/auth/demo") ||
+		url.endsWith("/auth/register") ||
+		url.endsWith("/auth/me")
+	) {
+		return Promise.resolve(
+			new Response(JSON.stringify({ id: "1", email: "demo@example.com" }), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			}),
+		);
+	}
+	return new Promise<Response>(() => {});
+});
+
+describe("after signing in", () => {
+	// The forms are lazy routes: load them once up front so the first findBy does not race a
+	// cold transform (react-hook-form + zod) against its 1 s default timeout
+	beforeAll(async () => {
+		await Promise.all([
+			import("@/features/auth/LoginForm"),
+			import("@/features/auth/RegisterForm"),
+		]);
+	});
+
+	beforeEach(() => {
+		localStorage.clear();
+		awakeBackend.mockClear();
+		vi.mocked(leavePage).mockReset();
+		vi.mocked(justLeftFor).mockReset().mockReturnValue(false);
+		vi.stubGlobal("fetch", awakeBackend);
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+	});
+
+	async function signInWithDemo() {
+		fireEvent.click(
+			await screen.findByRole("button", { name: /try the demo/i }),
+		);
+	}
+
+	it("a guest who opened an article lands on that article", async () => {
+		renderAt("/news/a1");
+
+		expect(await screen.findByText(LOGIN_TEXT.continueNotice)).toBeVisible();
+		await signInWithDemo();
+
+		await waitFor(() =>
+			expect(lastRouter?.state.location.pathname).toBe("/news/a1"),
+		);
+	});
+
+	it("keeps the article link the feed card passed", async () => {
+		const router = createMemoryRouter(routes, {
+			initialEntries: [
+				{
+					pathname: "/news/a1",
+					state: { url: "https://example.com/1", title: "First", extra: 1 },
+				},
+			],
+		});
+		lastRouter = router;
+		render(
+			<QueryClientProvider client={new QueryClient()}>
+				<RouterProvider router={router} />
+			</QueryClientProvider>,
+		);
+		await signInWithDemo();
+
+		await waitFor(() =>
+			expect(router.state.location.pathname).toBe("/news/a1"),
+		);
+		expect(router.state.location.state).toEqual({
+			url: "https://example.com/1",
+			title: "First",
+		});
+	});
+
+	it("Sign up keeps ?next=, and a new account lands on that page", async () => {
+		renderAt("/login?next=%2Fstats");
+		fireEvent.click(await screen.findByRole("link", { name: /sign up/i }));
+
+		expect(
+			await screen.findByRole("heading", { name: /sign up/i }),
+		).toBeInTheDocument();
+		expect(lastRouter?.state.location.search).toBe("?next=%2Fstats");
+
+		fireEvent.change(screen.getByLabelText(/email/i), {
+			target: { value: "new@example.com" },
+		});
+		const [password, confirm] = screen.getAllByLabelText(/password/i);
+		fireEvent.change(password, { target: { value: "password-123" } });
+		fireEvent.change(confirm, { target: { value: "password-123" } });
+		fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+		expect(
+			await screen.findByRole("heading", { name: "Stats page" }),
+		).toBeInTheDocument();
+		expect(lastRouter?.state.location.pathname).toBe("/stats");
+	});
+
+	it.each(["https://evil.example", "//evil.example", "javascript:alert(1)"])(
+		"never leaves the site for next=%s",
+		async (next) => {
+			renderAt(`/login?next=${encodeURIComponent(next)}`);
+			await signInWithDemo();
+
+			await waitFor(() =>
+				expect(lastRouter?.state.location.pathname).toBe("/"),
+			);
+			expect(leavePage).not.toHaveBeenCalled();
+		},
+	);
+
+	it("a backend page (create line item) gets a full page load", async () => {
+		renderAt("/login?next=%2Fcreate-lineitem");
+		await signInWithDemo();
+
+		await waitFor(() =>
+			expect(leavePage).toHaveBeenCalledWith("/create-lineitem"),
+		);
+	});
+
+	it("a backend page that bounced straight back is not opened again", async () => {
+		vi.mocked(justLeftFor).mockReturnValueOnce(true);
+		renderAt("/login?next=%2Fcreate-lineitem");
+		await signInWithDemo();
+
+		await waitFor(() => expect(lastRouter?.state.location.pathname).toBe("/"));
+		expect(leavePage).not.toHaveBeenCalled();
+	});
+
+	it("a re-render after the trip has started does not cancel it", async () => {
+		renderAt("/login?next=%2Fcreate-lineitem");
+		await signInWithDemo();
+		await waitFor(() => expect(leavePage).toHaveBeenCalledTimes(1));
+
+		// The trip wrote its marker; a store update re-renders the guard before the unload
+		vi.mocked(justLeftFor).mockReturnValue(true);
+		act(() => useAuth.setState({ isLoading: false }));
+
+		expect(lastRouter?.state.location.pathname).toBe("/login");
+		expect(leavePage).toHaveBeenCalledTimes(1);
+	});
+
+	it("a signed-in user opening /login goes home", async () => {
+		useAuth.setState({ isLoggedIn: true, isLoading: false });
+		renderAt("/login");
+
+		await waitFor(() => expect(lastRouter?.state.location.pathname).toBe("/"));
 	});
 });

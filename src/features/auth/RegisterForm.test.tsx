@@ -10,12 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_ERROR_TEXT, AuthRequestError } from "@/lib/auth";
 import RegisterForm from "./RegisterForm";
 
-const mockNavigate = vi.fn();
-vi.mock("react-router-dom", async () => {
-	const actual = await vi.importActual("react-router-dom");
-	return { ...actual, useNavigate: () => mockNavigate };
-});
-
 const mockRegister = vi.fn();
 const mockHydrate = vi.fn();
 vi.mock("@/lib/auth", async () => ({
@@ -46,7 +40,6 @@ function fillForm(email = "john@example.com", password = "secret123") {
 }
 
 beforeEach(() => {
-	mockNavigate.mockReset();
 	mockRegister.mockReset();
 	mockHydrate.mockReset();
 });
@@ -78,9 +71,9 @@ describe("RegisterForm integration", () => {
 		});
 	});
 
-	it("calls register → hydrate → navigate on success (no second login)", async () => {
+	it("calls register → hydrate on success (no second login)", async () => {
 		mockRegister.mockResolvedValue({});
-		mockHydrate.mockResolvedValue(undefined);
+		mockHydrate.mockResolvedValue(true);
 
 		renderRegister();
 		fillForm();
@@ -95,7 +88,6 @@ describe("RegisterForm integration", () => {
 
 		await waitFor(() => {
 			expect(mockHydrate).toHaveBeenCalled();
-			expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
 		});
 	});
 
@@ -111,12 +103,11 @@ describe("RegisterForm integration", () => {
 		});
 
 		expect(mockHydrate).not.toHaveBeenCalled();
-		expect(mockNavigate).not.toHaveBeenCalled();
 	});
 
 	it("trims email before sending", async () => {
 		mockRegister.mockResolvedValue({});
-		mockHydrate.mockResolvedValue(undefined);
+		mockHydrate.mockResolvedValue(true);
 
 		renderRegister();
 		fillForm("  john@example.com  ", "secret123");
@@ -128,5 +119,18 @@ describe("RegisterForm integration", () => {
 				"secret123",
 			);
 		});
+	});
+
+	it("an account whose session is not confirmed gets a message, not silence", async () => {
+		mockRegister.mockResolvedValue({});
+		mockHydrate.mockResolvedValue(false);
+
+		renderRegister();
+		fillForm();
+		fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+		expect(
+			await screen.findByText(AUTH_ERROR_TEXT.sessionUnconfirmed),
+		).toBeInTheDocument();
 	});
 });

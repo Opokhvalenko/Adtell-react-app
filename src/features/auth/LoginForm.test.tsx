@@ -1,17 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { type InitialEntry, MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_ERROR_TEXT } from "@/lib/auth";
+import { LOGIN_TEXT } from "./AuthForm";
 import LoginForm from "./LoginForm";
-
-const mockNavigate = vi.fn();
-vi.mock("react-router-dom", async () => ({
-	...(await vi.importActual<typeof import("react-router-dom")>(
-		"react-router-dom",
-	)),
-	useNavigate: () => mockNavigate,
-}));
 
 const mockHydrate = vi.fn();
 vi.mock("@/store/auth", () => ({
@@ -29,13 +22,13 @@ const reply = (status: number, body: unknown) =>
 
 beforeEach(() => {
 	mockFetch.mockReset();
-	mockNavigate.mockReset();
 	mockHydrate.mockReset();
+	mockHydrate.mockResolvedValue(true);
 	vi.stubGlobal("fetch", mockFetch);
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function renderLogin() {
+function renderLogin(entry: InitialEntry = "/login") {
 	const queryClient = new QueryClient({
 		defaultOptions: {
 			queries: { retry: false },
@@ -44,7 +37,7 @@ function renderLogin() {
 
 	return render(
 		<QueryClientProvider client={queryClient}>
-			<MemoryRouter>
+			<MemoryRouter initialEntries={[entry]}>
 				<LoginForm />
 			</MemoryRouter>
 		</QueryClientProvider>,
@@ -96,9 +89,8 @@ describe("LoginForm Component", () => {
 		renderLogin();
 		fireEvent.click(screen.getByRole("button", { name: /try the demo/i }));
 
-		await waitFor(() =>
-			expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true }),
-		);
+		// The form only refreshes the session; the route sends the user on (AppRoutes tests)
+		await waitFor(() => expect(mockHydrate).toHaveBeenCalled());
 		const [url, init] = mockFetch.mock.calls[0];
 		expect(url).toBe("/api/auth/demo");
 		expect(init.method).toBe("POST");
@@ -116,7 +108,7 @@ describe("LoginForm Component", () => {
 		expect(
 			await screen.findByText(AUTH_ERROR_TEXT.demoUnavailable),
 		).toBeInTheDocument();
-		expect(mockNavigate).not.toHaveBeenCalled();
+		expect(mockHydrate).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -137,5 +129,29 @@ describe("LoginForm Component", () => {
 
 		expect(await screen.findByText(text)).toBeInTheDocument();
 		expect(screen.queryByText("server text")).toBeNull();
+	});
+
+	it("explains the detour only when a page is waiting", () => {
+		renderLogin({
+			pathname: "/login",
+			state: { from: { pathname: "/stats" } },
+		});
+		expect(screen.getByText(LOGIN_TEXT.continueNotice)).toBeInTheDocument();
+	});
+
+	it("shows no detour notice on a plain visit", () => {
+		renderLogin();
+		expect(screen.queryByText(LOGIN_TEXT.continueNotice)).toBeNull();
+	});
+
+	it("says so when the server does not confirm the new session", async () => {
+		mockHydrate.mockResolvedValue(false);
+		mockFetch.mockReturnValueOnce(reply(200, { id: "1" }));
+		renderLogin();
+		fireEvent.click(screen.getByRole("button", { name: /try the demo/i }));
+
+		expect(
+			await screen.findByText(AUTH_ERROR_TEXT.sessionUnconfirmed),
+		).toBeInTheDocument();
 	});
 });

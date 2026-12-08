@@ -60,6 +60,8 @@ export const AUTH_ERROR_TEXT = {
 	busy: "Too many attempts. Try again in a few minutes.",
 	demoUnavailable: "The demo account is not available right now.",
 	failed: "Something went wrong. Please try again.",
+	sessionUnconfirmed:
+		"You are signed in, but the server could not confirm the session yet. Please try again in a moment.",
 } as const;
 
 export function authErrorMessage(error: unknown): string {
