@@ -10,7 +10,7 @@ import {
 } from "react-router-dom";
 import Layout from "@/components/Layout";
 import Loader from "@/components/Loader";
-import StatsPage from "@/features/stats/StatsPage";
+import WakeUpNotice from "@/components/WakeUpNotice";
 import { useAuth } from "@/store/auth";
 
 const Feed = lazy(() => import("@/features/news/Feed"));
@@ -24,11 +24,24 @@ const AdsDebugPage = ADS_DEBUG
 	: () => null;
 const CreateAdShadow = lazy(() => import("@/features/ads/CreateAdShadow"));
 const AdDemo = lazy(() => import("@/features/ads/AdDemo"));
+// Lazy like the rest: the charts and table library stay out of the first download
+const StatsPage = lazy(() => import("@/features/stats/StatsPage"));
+
+const SESSION_CHECK_LABEL = "Checking your session...";
+
+function SessionCheck() {
+	return (
+		<div className="flex flex-col items-center py-12">
+			<Loader label={SESSION_CHECK_LABEL} />
+			<WakeUpNotice pending />
+		</div>
+	);
+}
 
 function RequireAuth({ children }: { children: ReactElement }) {
 	const { isLoggedIn, isLoading } = useAuth();
 	const location = useLocation();
-	if (isLoading) return <Loader />;
+	if (isLoading) return <SessionCheck />;
 	return isLoggedIn ? (
 		children
 	) : (
@@ -38,16 +51,19 @@ function RequireAuth({ children }: { children: ReactElement }) {
 
 function PublicOnly({ children }: { children: ReactElement }) {
 	const { isLoggedIn, isLoading } = useAuth();
-	if (isLoading) return <Loader />;
+	if (isLoading) return <SessionCheck />;
 	return !isLoggedIn ? children : <Navigate to="/" replace />;
 }
 
+/**
+ * Starts the session check but never blocks the page: while the backend wakes up, the header,
+ * feed and ad slots are already visible; only routes that need the answer wait for it.
+ */
 function AuthBootstrap({ children }: { children: React.ReactNode }) {
-	const { hydrate, isLoading } = useAuth();
+	const hydrate = useAuth((s) => s.hydrate);
 	useEffect(() => {
 		void hydrate();
 	}, [hydrate]);
-	if (isLoading) return <Loader />;
 	return <>{children}</>;
 }
 
@@ -68,7 +84,7 @@ function RouteError() {
 	);
 }
 
-const routes = [
+export const routes = [
 	{
 		element: (
 			<AuthBootstrap>

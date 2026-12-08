@@ -1,5 +1,6 @@
 import { API_BASE } from "./apiBase";
 import { apiFetch } from "./http";
+import { clearSessionHint, setSessionHint } from "./sessionHint";
 
 export type SessionUser = { id: string; email: string };
 
@@ -23,6 +24,8 @@ async function postAuth(
 		body: JSON.stringify(body),
 	});
 	if (!res.ok) throw new AuthRequestError(res.status);
+	// The cookies are set at this point, even if the body below turns out to be unreadable
+	setSessionHint();
 	return (await res.json()) as SessionUser;
 }
 
@@ -68,15 +71,25 @@ export function authErrorMessage(error: unknown): string {
 	return AUTH_ERROR_TEXT.failed;
 }
 
-/** Current user, refreshing an expired access token once; `null` when not signed in. */
+/**
+ * Current user, refreshing an expired access token once; `null` only when the server says the
+ * session is gone (401). Any other failure (a waking backend answering 502/503) throws, so the
+ * caller does not mistake "server unavailable" for "signed out".
+ */
 export async function fetchMe(): Promise<SessionUser | null> {
 	const res = await apiFetch(`${API_BASE}/auth/me`);
-	return res.ok ? ((await res.json()) as SessionUser) : null;
+	if (res.status === HTTP_UNAUTHORIZED) return null;
+	if (!res.ok) throw new AuthRequestError(res.status);
+	return (await res.json()) as SessionUser;
 }
 
 export async function apiLogout(): Promise<void> {
-	await fetch(`${API_BASE}/auth/logout`, {
-		method: "POST",
-		credentials: "include",
-	});
+	try {
+		await fetch(`${API_BASE}/auth/logout`, {
+			method: "POST",
+			credentials: "include",
+		});
+	} finally {
+		clearSessionHint();
+	}
 }
