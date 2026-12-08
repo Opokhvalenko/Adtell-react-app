@@ -43,7 +43,7 @@ export function ChartModal({
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby={titleId}
-				className="relative bg-white dark:bg-gray-900 rounded-xl p-4 w-full max-w-5xl"
+				className="relative bg-white dark:bg-gray-900 rounded-card p-4 w-full max-w-5xl"
 				onClick={(e) => e.stopPropagation()}
 				onKeyDown={(e) => e.stopPropagation()}
 			>
@@ -53,7 +53,7 @@ export function ChartModal({
 					</h2>
 					<button
 						type="button"
-						className="px-6 py-3 rounded-xl text-base font-semibold border border-border shadow-sm transition-all bg-surface text-gray-800 hover:shadow-md dark:bg-zinc-800 dark:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+						className="px-6 py-3 rounded-card text-base font-semibold border border-border shadow-sm transition-all bg-surface text-gray-800 hover:shadow-md dark:bg-zinc-800 dark:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 						onClick={onClose}
 					>
 						Close

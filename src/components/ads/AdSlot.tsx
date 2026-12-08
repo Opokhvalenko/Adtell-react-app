@@ -45,45 +45,34 @@ function toTuple(s: SizeStr): SizeTuple {
 	return [w, h] as SizeTuple;
 }
 
-function renderFallbackAd(element: HTMLElement, id: string) {
-	const W = element.offsetWidth;
-	const H = element.offsetHeight;
-	const tpl = (title: string, sub: string, grad: string) => `
-    <div class="rounded-xl p-6 text-white shadow-2xl backdrop-blur-sm border border-white/20" style="background:${grad}">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="font-bold text-xl mb-2">${title}</h3>
-          <p class="text-sm opacity-90 mb-1">${sub}</p>
-          <p class="text-xs opacity-75">ID: ${id}</p>
-        </div>
-        <div class="text-xs opacity-75 bg-white/20 px-2 py-1 rounded-full">${W}x${H}</div>
-      </div>
-    </div>`;
-	let html = tpl(
-		"Ad Space",
-		"Premium Placement",
-		"linear-gradient(135deg,#4b5563,#374151)",
-	);
-	if (id.includes("adtelligent")) {
-		html = tpl(
-			"Adtelligent Smart",
-			"AI-Powered Ads",
-			"linear-gradient(135deg,#059669,#047857)",
-		);
-	} else if (id.includes("bidmatic")) {
-		html = tpl(
-			"Bidmatic Pro",
-			"Smart Bidding",
-			"linear-gradient(135deg,#2563eb,#1d4ed8)",
-		);
-	} else if (id.includes("beautiful")) {
-		html = tpl(
-			"✨ Beautiful Ad",
-			"Premium Experience",
-			"linear-gradient(135deg,#be185d,#9d174d)",
-		);
-	}
-	element.innerHTML = html;
+/** A module constant: `sizes` is an effect dependency, so a fresh default array would re-mount. */
+const DEFAULT_SIZES: SizeStr[] = ["300x250"];
+
+export const AD_SLOT_TEXT = {
+	label: "Advertisement",
+	loading: "Loading ad…",
+	empty: "No ad for this slot",
+} as const;
+
+/**
+ * Shown when no bidder fills the slot in time: an honest empty slot with its size,
+ * built from DOM nodes (no HTML strings), so nothing in it can be read as markup.
+ */
+function renderFallbackAd(
+	element: HTMLElement,
+	size: { w: number; h: number },
+) {
+	const box = document.createElement("div");
+	box.className =
+		"flex h-full w-full flex-col items-center justify-center gap-0.5 text-xs text-muted";
+	box.dataset.adFallback = "";
+	const title = document.createElement("span");
+	title.className = "font-medium";
+	title.textContent = AD_SLOT_TEXT.empty;
+	const meta = document.createElement("span");
+	meta.textContent = `${size.w}×${size.h}`;
+	box.append(title, meta);
+	element.replaceChildren(box);
 }
 
 function safeUnmount(domId: string) {
@@ -97,7 +86,7 @@ function safeUnmount(domId: string) {
 export default function AdSlot({
 	id,
 	className,
-	sizes = ["300x250"],
+	sizes = DEFAULT_SIZES,
 	type = "inline",
 	fallbackMs = 800,
 	placement = "inline",
@@ -154,7 +143,7 @@ export default function AdSlot({
 				const hasImg = !!el.querySelector("img");
 				const hasContent = el.children.length > 1;
 				if (!hasIframe && !hasImg && !hasContent) {
-					renderFallbackAd(el, domId);
+					renderFallbackAd(el, first);
 				}
 			}, fallbackMs) as unknown as number;
 		};
@@ -179,45 +168,35 @@ export default function AdSlot({
 			if (fallbackTimer) window.clearTimeout(fallbackTimer);
 			safeUnmount(domId);
 		};
-	}, [domId, sizes, type, fallbackMs]);
+	}, [domId, sizes, type, fallbackMs, first]);
 
 	return (
-		<section
+		<div
 			className={cn(
-				"relative inline-flex items-center justify-center",
+				"relative inline-flex flex-col items-center max-w-full",
 				placementCls,
 				className,
 			)}
-			aria-label="advertisement"
 		>
 			<div
 				id={domId}
 				ref={hostRef}
 				className={cn(
-					"ad-slot rounded-xl border border-gray-200 dark:border-gray-600",
-					"bg-gradient-to-br from-white to-gray-50 dark:from-gray-800 dark:to-gray-700",
-					"shadow-lg transition-all duration-300",
-					"flex items-center justify-center text-center",
-					"relative overflow-hidden",
+					"ad-slot max-w-full rounded-control border border-dashed border-border bg-surface-2",
+					"flex items-center justify-center text-center relative overflow-hidden",
 				)}
 				style={{ width: first.w, height: first.h, minHeight: first.h }}
 			>
-				<div className="text-gray-400 dark:text-gray-500 text-sm flex flex-col items-center justify-center">
-					<div className="w-10 h-10 border-3 border-blue-500 border-t-transparent rounded-full animate-spin mb-4" />
-					<div className="font-medium text-gray-600 dark:text-gray-300">
-						Loading premium ad...
-					</div>
-					<div className="text-xs mt-2 text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded-full">
-						{first.w}×{first.h}
-					</div>
-				</div>
+				<span className="text-xs text-muted">
+					{AD_SLOT_TEXT.loading} · {first.w}×{first.h}
+				</span>
 			</div>
 
 			{!disableBadge && (
-				<div className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[10px] text-gray-400 dark:text-gray-500 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm px-2 py-1 rounded-full border border-gray-200 dark:border-gray-700">
-					Advertisement
-				</div>
+				<span className="mt-1 text-[11px] leading-none text-muted">
+					{AD_SLOT_TEXT.label}
+				</span>
 			)}
-		</section>
+		</div>
 	);
 }

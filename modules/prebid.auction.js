@@ -84,6 +84,20 @@ const allowSize = (sizes) =>
 		BIDMATIC_ALLOWED.some(([aw, ah]) => aw === w0 && ah === h0),
 	);
 
+/** Card padding and border plus page gutters around the top banner (see Layout.tsx). */
+const BANNER_CHROME_PX = 58;
+
+/**
+ * The sizes that fit a screen this wide, so a bidder is never asked for a banner wider
+ * than the phone; the smallest size stays when nothing fits.
+ */
+export function sizesThatFit(sizes, viewportWidth) {
+	const fit = sizes.filter(([w0]) => w0 + BANNER_CHROME_PX <= viewportWidth);
+	if (fit.length) return fit;
+	const smallest = [...sizes].sort((a, b) => a[0] - b[0])[0];
+	return smallest ? [smallest] : [];
+}
+
 function pickBestSize(containerW, sizes) {
 	const sorted = [...sizes].sort((a, b) => b[0] - a[0]);
 	const fit = sorted.find(([w]) => w <= containerW);
@@ -95,6 +109,8 @@ function setSlotSize(el, [W, H]) {
 	el.style.display = "inline-block";
 	el.style.width = `${W}px`;
 	el.style.height = `${H}px`;
+	// The React slot reserves its first size as min-height; a smaller winner must not leave a gap
+	el.style.minHeight = `${H}px`;
 }
 
 function logEvent(type, payload) {
@@ -568,7 +584,7 @@ function defineGptSlots({ topAdtelligent, leftAdtelligent, rightBidmatic }) {
 		if (topAdtelligent && !slotExists(topAdtelligent.id)) {
 			const s = w.googletag.defineSlot(
 				"/1234567/ad-top",
-				TOP_SIZES,
+				sizesThatFit(TOP_SIZES, window.innerWidth),
 				topAdtelligent.id,
 			);
 			if (s) {
@@ -671,7 +687,7 @@ function makeAdUnits({
 			bids,
 		});
 	};
-	push(topAdtelligent, TOP_SIZES);
+	push(topAdtelligent, sizesThatFit(TOP_SIZES, window.innerWidth));
 	push(leftAdtelligent, SIDE_SIZES);
 	push(rightBidmatic, SIDE_SIZES);
 	push(rightBeautiful, [[300, 250]]);
@@ -853,6 +869,8 @@ const AD_SANDBOX = [
 
 export function createAdFrame(winner, width, height) {
 	const ifr = document.createElement("iframe");
+	// Screen readers announce a frame by its title
+	ifr.title = "Advertisement";
 	ifr.setAttribute("sandbox", AD_SANDBOX);
 	ifr.setAttribute("scrolling", "no");
 	ifr.setAttribute("frameborder", "0");

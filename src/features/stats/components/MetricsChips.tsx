@@ -10,10 +10,10 @@ function ToggleChip({ active, label, onClick }: ChipProps) {
 			aria-checked={active}
 			onClick={onClick}
 			className={[
-				"inline-flex items-center gap-3 h-10 px-3 rounded-xl border transition-all select-none",
+				"inline-flex items-center gap-3 h-10 px-3 rounded-card border transition-all select-none",
 				active
 					? "border-emerald-600 text-emerald-700 bg-emerald-50 dark:bg-emerald-900/20 dark:text-emerald-300"
-					: "border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100",
+					: "border-border bg-white text-zinc-800 hover:bg-zinc-50  dark:bg-zinc-800 dark:text-zinc-100",
 			].join(" ")}
 		>
 			<span
@@ -22,7 +22,7 @@ function ToggleChip({ active, label, onClick }: ChipProps) {
 					"inline-flex items-center h-5 w-9 rounded-full border",
 					active
 						? "border-emerald-600 bg-emerald-100 dark:bg-emerald-900/40"
-						: "border-zinc-300 bg-white dark:border-zinc-600 dark:bg-zinc-700",
+						: "border-border bg-white  dark:bg-zinc-700",
 				].join(" ")}
 			>
 				<span

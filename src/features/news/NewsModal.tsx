@@ -48,11 +48,11 @@ export default function NewsModal() {
 							decoding="async"
 							width={800}
 							height={480}
-							className="w-full h-56 object-cover rounded-xl mb-4"
+							className="w-full h-56 object-cover rounded-card mb-4"
 						/>
 					)}
 
-					<div className="prose dark:prose-invert max-w-none prose-img:rounded-xl">
+					<div className="prose dark:prose-invert max-w-none prose-img:rounded-card">
 						<p>{article.content ?? article.description}</p>
 					</div>
 
@@ -68,9 +68,7 @@ export default function NewsModal() {
 					</div>
 				</>
 			) : (
-				<p className="text-gray-700 dark:text-gray-300">
-					The requested article was not found.
-				</p>
+				<p className="text-muted">The requested article was not found.</p>
 			)}
 		</Modal>
 	);

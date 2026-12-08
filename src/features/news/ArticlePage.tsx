@@ -88,7 +88,7 @@ function ArticleView({
 	}
 
 	return (
-		<div className="max-w-3xl mx-auto p-6 bg-white dark:bg-gray-800 rounded-xl border">
+		<div className="max-w-3xl mx-auto p-6 bg-white dark:bg-gray-800 rounded-card border">
 			<article className="prose prose-lg dark:prose-invert max-w-none">
 				<h1>{title}</h1>
 				{renderSafeHtml(html)}

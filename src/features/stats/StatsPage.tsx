@@ -109,9 +109,7 @@ export default function StatsPage() {
 				onCopyCSV={copyCSV}
 			/>
 
-			<output className="block text-sm text-zinc-600 dark:text-zinc-300">
-				{copyNotice}
-			</output>
+			<output className="block text-sm text-muted">{copyNotice}</output>
 
 			<MetricsChips
 				all={METRICS}

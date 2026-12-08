@@ -1,10 +1,39 @@
 import type { ReactNode } from "react";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { cn } from "@/lib/cn";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import AdSlot from "./ads/AdSlot";
 import Footer from "./Footer";
 import Header from "./Header";
 import Loader from "./Loader";
+
+/** From here the ad sidebars sit next to the content. */
+const SIDEBARS_QUERY = "(min-width: 1400px)";
+/**
+ * Card padding and border plus page gutters around the top banner from `sm` up; the same
+ * number as `BANNER_CHROME_PX` in `modules/prebid.auction.js`, which asks bidders only for
+ * sizes that fit. Below `sm` the chrome is thinner (30 px), so 320×50 fits a 360 px phone.
+ */
+const BANNER_CHROME_PX = 58;
+const LEADERBOARD_W = 970;
+const BANNER_W = 728;
+
+// Module constants: AdSlot re-mounts when `sizes` changes identity. The first size sets the
+// slot width, and the auction picks the creative that fits that width.
+const WIDE_BANNER_SIZES: SizeStr[] = ["970x90", "728x90"];
+const MEDIUM_BANNER_SIZES: SizeStr[] = ["728x90", "468x60"];
+const PHONE_BANNER_SIZES: SizeStr[] = ["320x50"];
+
+/** The top-banner sizes for this screen, by the same rule the auction uses. */
+export function bannerSizesFor(viewportWidth: number): SizeStr[] {
+	if (LEADERBOARD_W + BANNER_CHROME_PX <= viewportWidth)
+		return WIDE_BANNER_SIZES;
+	if (BANNER_W + BANNER_CHROME_PX <= viewportWidth) return MEDIUM_BANNER_SIZES;
+	return PHONE_BANNER_SIZES;
+}
+
+const RECTANGLE_SIZES: SizeStr[] = ["300x250"];
 
 /** A lazy page loads inside the frame, so the header and ad slots never disappear. */
 function PageOutlet() {
@@ -15,49 +44,38 @@ function PageOutlet() {
 	);
 }
 
+/** A labelled box for one ad; the label names the bidder the demo slot is wired to. */
 function AdCard({
-	icon,
 	label,
 	children,
+	padding = "p-3",
 }: {
-	icon: string;
 	label: string;
 	children: ReactNode;
+	padding?: string;
 }) {
 	return (
-		<div className="border border-white/20 dark:border-gray-600/40 rounded-3xl shadow-2xl backdrop-blur-sm bg-white/95 dark:bg-gray-700/95 p-3 overflow-hidden">
-			<h3 className="text-xs font-semibold text-gray-900 dark:text-white mb-2 flex items-center gap-1">
-				<span>{icon}</span> {label}
-			</h3>
-			<div className="overflow-hidden rounded-2xl">{children}</div>
+		<div className={cn("card max-w-full", padding)}>
+			<p className="mb-2 text-xs font-medium text-muted">{label}</p>
+			{children}
 		</div>
 	);
-}
-
-function useIsXl() {
-	const [xl, setXl] = useState(() =>
-		typeof window !== "undefined" ? window.innerWidth >= 1400 : false,
-	);
-	useEffect(() => {
-		const mq = window.matchMedia("(min-width: 1400px)");
-		const handler = (e: MediaQueryListEvent) => setXl(e.matches);
-		mq.addEventListener("change", handler);
-		setXl(mq.matches);
-		return () => mq.removeEventListener("change", handler);
-	}, []);
-	return xl;
 }
 
 export default function Layout() {
 	const { pathname } = useLocation();
 	const onAuthPage = pathname === "/login" || pathname === "/register";
-	const isXl = useIsXl();
+	const hasSidebars = useMediaQuery(SIDEBARS_QUERY);
+	// Chosen once: a new size on resize would empty the slot, and nothing re-runs the auction
+	const [bannerSizes] = useState(() =>
+		bannerSizesFor(typeof window === "undefined" ? 0 : window.innerWidth),
+	);
 
 	if (onAuthPage) {
 		return (
-			<div className="min-h-screen flex flex-col gradient-bg transition-colors">
-				<main className="flex-1 flex items-center justify-center p-6">
-					<div className="w-full max-w-md border border-white/20 dark:border-gray-600/40 rounded-3xl shadow-2xl transition-all duration-300 backdrop-blur-sm bg-white/95 dark:bg-gray-700/95 p-8">
+			<div className="min-h-screen flex flex-col">
+				<main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+					<div className="card w-full max-w-md p-6 sm:p-8">
 						<PageOutlet />
 					</div>
 				</main>
@@ -67,84 +85,69 @@ export default function Layout() {
 	}
 
 	return (
-		<div className="min-h-screen flex flex-col gradient-bg transition-colors overflow-x-hidden">
+		<div className="min-h-screen flex flex-col overflow-x-hidden">
 			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
 			<Header />
 
-			<div className="py-2">
-				<div className="h-2 bg-gradient-to-r from-transparent via-emerald-500/40 to-transparent" />
-				<div className="h-1 bg-gradient-to-r from-transparent via-teal-500/30 to-transparent" />
-				<div className="h-1 bg-gradient-to-r from-transparent via-cyan-500/20 to-transparent" />
-			</div>
-
-			<section className="w-full py-4">
-				<div className="flex justify-center px-4">
-					<div className="border border-white/20 dark:border-gray-600/40 rounded-3xl shadow-2xl transition-all duration-300 backdrop-blur-sm bg-white/95 dark:bg-gray-700/95 p-3 inline-block">
-						<h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
-							<span className="text-base">🎯</span>
-							Top Banner — Adtelligent
-						</h3>
+			<section aria-label="Top banner" className="w-full px-2 pt-6 sm:px-4">
+				<div className="flex justify-center">
+					<AdCard label="Top banner · Adtelligent" padding="p-1.5 sm:p-3">
 						{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 						<AdSlot
 							id="ad-top-adtelligent"
-							sizes={["970x90", "728x90", "468x60", "320x50"]}
+							sizes={bannerSizes}
 							type="banner"
-							className="inline-block"
+							className="max-w-full"
 						/>
-					</div>
+					</AdCard>
 				</div>
 			</section>
 
 			<div className="flex-1 w-full">
 				<div
-					className="mx-auto px-6 py-8"
-					style={{ maxWidth: isXl ? 1700 : 1024 }}
+					className="mx-auto px-4 sm:px-6 py-6"
+					style={{ maxWidth: hasSidebars ? 1700 : 1024 }}
 				>
 					<div
 						style={{
 							display: "grid",
-							gridTemplateColumns: isXl ? "320px 1fr 320px" : "1fr",
+							gridTemplateColumns: hasSidebars ? "326px 1fr 326px" : "1fr",
 							gap: "1.5rem",
 							alignItems: "start",
 						}}
 					>
-						{/* Left sidebar — visible only on wide screens */}
-						{isXl && (
+						{hasSidebars && (
 							<aside className="sticky top-24">
-								<AdCard icon="🎯" label="Adtelligent">
+								<AdCard label="Adtelligent">
 									{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 									<AdSlot
 										id="ad-left-adtelligent"
-										sizes={["300x250"]}
+										sizes={RECTANGLE_SIZES}
 										type="inline"
 									/>
 								</AdCard>
 							</aside>
 						)}
 
-						{/* Main content */}
-						<main style={{ minWidth: 0 }}>
-							<div className="border border-white/20 dark:border-gray-700/30 rounded-3xl shadow-2xl transition-all duration-300 backdrop-blur-sm bg-white/90 dark:bg-gray-800/90 p-6">
-								<PageOutlet />
-							</div>
+						<main className="card min-w-0 p-4 sm:p-6">
+							<PageOutlet />
 						</main>
 
-						{/* Right sidebar — visible only on wide screens */}
-						{isXl && (
+						{hasSidebars && (
 							<aside className="flex flex-col gap-4 sticky top-24">
-								<AdCard icon="📊" label="Bidmatic">
+								<AdCard label="Bidmatic">
 									{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 									<AdSlot
 										id="ad-right-bidmatic"
-										sizes={["300x250"]}
+										sizes={RECTANGLE_SIZES}
 										type="inline"
 									/>
 								</AdCard>
-								<AdCard icon="✨" label="Beautiful">
+								<AdCard label="Beautiful">
 									{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 									<AdSlot
 										id="ad-right-beautiful"
-										sizes={["300x250"]}
+										sizes={RECTANGLE_SIZES}
 										type="inline"
 									/>
 								</AdCard>
@@ -154,43 +157,37 @@ export default function Layout() {
 				</div>
 			</div>
 
-			{/* Ads row — on narrow screens, sidebars move here as horizontal row */}
-			{!isXl && (
-				<div className="px-4 pb-4">
+			{/* On narrower screens the sidebar ads move into one row under the content */}
+			{!hasSidebars && (
+				<section aria-label="More ads" className="px-4 pb-8">
 					<div className="mx-auto max-w-screen-lg flex flex-wrap justify-center gap-4">
-						<AdCard icon="🎯" label="Adtelligent">
+						<AdCard label="Adtelligent">
 							{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 							<AdSlot
 								id="ad-mobile-adtelligent"
-								sizes={["300x250"]}
+								sizes={RECTANGLE_SIZES}
 								type="inline"
 							/>
 						</AdCard>
-						<AdCard icon="📊" label="Bidmatic">
+						<AdCard label="Bidmatic">
 							{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 							<AdSlot
 								id="ad-mobile-bidmatic"
-								sizes={["300x250"]}
+								sizes={RECTANGLE_SIZES}
 								type="inline"
 							/>
 						</AdCard>
-						<AdCard icon="✨" label="Beautiful">
+						<AdCard label="Beautiful">
 							{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 							<AdSlot
 								id="ad-mobile-beautiful"
-								sizes={["300x250"]}
+								sizes={RECTANGLE_SIZES}
 								type="inline"
 							/>
 						</AdCard>
 					</div>
-				</div>
+				</section>
 			)}
-
-			<div className="py-2">
-				<div className="h-2 bg-gradient-to-r from-transparent via-purple-500/40 to-transparent" />
-				<div className="h-1 bg-gradient-to-r from-transparent via-pink-500/30 to-transparent" />
-				<div className="h-1 bg-gradient-to-r from-transparent via-indigo-500/20 to-transparent" />
-			</div>
 
 			<Footer />
 		</div>

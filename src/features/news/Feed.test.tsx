@@ -141,3 +141,45 @@ describe("Feed for guests and members", () => {
 		expect(screen.queryByText(FEED_TEXT.guestNote)).toBeNull();
 	});
 });
+
+describe("Feed card", () => {
+	it("shows the source and a readable date, not the raw Date string", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		mockFetch.mockImplementation(() =>
+			reply(200, {
+				...FEED,
+				items: [
+					{
+						id: "a2",
+						title: "Dated story",
+						link: "https://www.example.org/post/2",
+						createdAt:
+							"Sun Oct 05 2025 20:04:34 GMT+0000 (Coordinated Universal Time)",
+					},
+				],
+			}),
+		);
+		renderFeed();
+
+		expect(await screen.findByText("Dated story")).toBeInTheDocument();
+		expect(screen.getByText("example.org")).toBeInTheDocument();
+		const time = screen.getByText("5 Oct 2025, 20:04");
+		expect(time.tagName).toBe("TIME");
+		expect(time).toHaveAttribute("datetime", "2025-10-05T20:04:34.000Z");
+		expect(screen.queryByText(/GMT/)).toBeNull();
+	});
+
+	it("says the date is unknown when the API sends none", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		mockFetch.mockImplementation(() =>
+			reply(200, {
+				...FEED,
+				items: [{ id: "a3", title: "Undated", link: "https://x.dev/3" }],
+			}),
+		);
+		renderFeed();
+
+		expect(await screen.findByText("Undated")).toBeInTheDocument();
+		expect(screen.getByText("Date unknown")).toBeInTheDocument();
+	});
+});

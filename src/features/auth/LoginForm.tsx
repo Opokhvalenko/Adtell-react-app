@@ -62,17 +62,17 @@ export default function LoginForm() {
 						type="button"
 						onClick={() => signIn(apiDemoLogin)}
 						disabled={pending}
-						className="w-full rounded-lg border border-blue-600 px-4 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 disabled:opacity-60 dark:hover:bg-blue-950/40"
+						className="btn-ghost w-full"
 					>
 						Try the demo account
 					</button>
-					<p className="text-sm text-gray-600 dark:text-gray-300 text-center">
+					<p className="text-sm text-muted text-center">
 						Don’t have an account?{" "}
 						<Link
 							// Signing up instead keeps the page the visitor was going to
 							to={{ pathname: "/register", search: location.search }}
 							state={location.state}
-							className="font-medium text-blue-600 hover:underline"
+							className="link"
 						>
 							Sign up
 						</Link>

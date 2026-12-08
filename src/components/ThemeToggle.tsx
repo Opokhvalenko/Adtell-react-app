@@ -1,4 +1,5 @@
 import { Switch } from "@headlessui/react";
+import { Moon, Sun } from "lucide-react";
 import { useEffect } from "react";
 import { cn } from "@/lib/cn";
 import { type Theme, useThemeStore } from "@/store/theme";
@@ -32,47 +33,46 @@ export default function ThemeToggle({ className }: { className?: string }) {
 				checked={isDark}
 				onChange={onSwitch}
 				className={cn(
-					"relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 shadow-lg",
+					"relative inline-flex h-6 w-11 items-center rounded-full border transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
 					isDark
-						? "bg-gradient-to-r from-emerald-500 to-cyan-500"
-						: "bg-gray-200 dark:bg-gray-700",
+						? "bg-accent-solid border-accent-solid"
+						: "bg-surface-2 border-border",
 				)}
 				title={`Theme: ${label}`}
-				// The switch is "on" for dark; without a name it would be read as its emoji
+				// The switch is "on" for dark; the icons are decoration, the name says what it does
 				aria-label={THEME_TEXT.dark}
 			>
-				<span
+				<Sun
 					aria-hidden="true"
 					className={cn(
-						"absolute left-1 top-1/2 -translate-y-1/2 text-xs transition-opacity duration-200",
-						isDark ? "opacity-0" : "opacity-100",
-					)}
-				>
-					☀️
-				</span>
-				<span
-					className={cn(
-						"inline-block h-5 w-5 transform rounded-full bg-white shadow-lg transition-transform duration-300",
-						isDark ? "translate-x-6" : "translate-x-1",
+						"absolute right-1.5 size-3 text-muted",
+						isDark && "opacity-0",
 					)}
 				/>
 				<span
+					className={cn(
+						"inline-block size-4 rounded-full bg-white shadow-sm transition-transform duration-150",
+						isDark ? "translate-x-6" : "translate-x-0.5",
+					)}
+				/>
+				<Moon
 					aria-hidden="true"
 					className={cn(
-						"absolute right-1 top-1/2 -translate-y-1/2 text-xs transition-opacity duration-200",
-						isDark ? "opacity-100" : "opacity-0",
+						"absolute left-1.5 size-3 text-white",
+						!isDark && "opacity-0",
 					)}
-				>
-					🌙
-				</span>
+				/>
 			</Switch>
 
 			<button
 				type="button"
 				onClick={setSystem}
+				aria-pressed={theme === "system"}
 				className={cn(
-					"rounded-md px-2.5 py-1 text-xs border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800",
-					theme === "system" && "ring-2 ring-emerald-500 ring-offset-2",
+					"rounded-control h-7 px-2 text-xs font-medium border transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+					theme === "system"
+						? "border-accent bg-accent-soft text-accent"
+						: "border-border text-muted hover:bg-surface-2 hover:text-fg",
 				)}
 				title="Follow system theme"
 			>

@@ -105,9 +105,10 @@ describe("LoginForm Component", () => {
 		renderLogin();
 		fireEvent.click(screen.getByRole("button", { name: /try the demo/i }));
 
-		expect(
-			await screen.findByText(AUTH_ERROR_TEXT.demoUnavailable),
-		).toBeInTheDocument();
+		// Announced to screen readers, not only shown
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			AUTH_ERROR_TEXT.demoUnavailable,
+		);
 		expect(mockHydrate).not.toHaveBeenCalled();
 	});
 

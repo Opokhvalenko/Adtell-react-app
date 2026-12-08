@@ -5,6 +5,7 @@ import {
 	createAdFrame,
 	OWN_AD_SERVER,
 	pickWinner,
+	sizesThatFit,
 	slotsWithoutWinner,
 } from "../../../modules/prebid.auction.js";
 import { renderSafeHtml } from "../news/renderSafeHtml";
@@ -12,6 +13,10 @@ import { renderSafeHtml } from "../news/renderSafeHtml";
 const MARKUP = "<script>parent.document.title='pwned'</script><b>ad</b>";
 
 describe("createAdFrame (third-party bid markup)", () => {
+	it("names the frame for screen readers", () => {
+		expect(createAdFrame({ ad: MARKUP }, 300, 250).title).toBe("Advertisement");
+	});
+
 	it("isolates the markup in a sandbox without same-origin access", () => {
 		const frame = createAdFrame({ ad: MARKUP }, 300, 250);
 		const sandbox = frame.getAttribute("sandbox") ?? "";
@@ -155,5 +160,34 @@ describe("renderSafeHtml (article body)", () => {
 		expect(html('<img src="https://cdn.test/p.png">')).toContain(
 			'src="https://cdn.test/p.png"',
 		);
+	});
+});
+
+describe("sizesThatFit", () => {
+	const TOP = [
+		[970, 90],
+		[728, 90],
+		[468, 60],
+		[320, 50],
+	];
+
+	it("asks a phone only for the phone banner", () => {
+		expect(sizesThatFit(TOP, 375)).toEqual([[320, 50]]);
+	});
+
+	it("drops the leaderboard on a tablet", () => {
+		expect(sizesThatFit(TOP, 800)).toEqual([
+			[728, 90],
+			[468, 60],
+			[320, 50],
+		]);
+	});
+
+	it("keeps every size on a desktop", () => {
+		expect(sizesThatFit(TOP, 1280)).toEqual(TOP);
+	});
+
+	it("keeps the smallest size when nothing fits", () => {
+		expect(sizesThatFit(TOP, 200)).toEqual([[320, 50]]);
 	});
 });
