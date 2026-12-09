@@ -1,20 +1,30 @@
 import React from "react";
+import { Button } from "@/components/ui/Button";
+import CopyButton from "@/components/ui/CopyButton";
+import { cn } from "@/lib/cn";
+import { downloadBlob } from "@/lib/download";
+import { safeStringify } from "@/lib/safeJson";
 import DemoSlots from "./DemoSlots";
+import {
+	ADS_DEBUG_LIMITS,
+	type AdsDebugLimit,
+	DEFAULT_LIMIT,
+	exportFileName,
+	ADS_DEBUG_TEXT as T,
+} from "./debugText";
 
 type Src = "prebid" | "gpt";
-const PREBID: Src = "prebid";
-const GPT: Src = "gpt";
 
-/** Shown when «Request & display» or «Refresh bids» fails (Prebid did not load or answer). */
-export const RUN_FAILED_TEXT =
-	"The ad module did not answer. Reload the page to try again.";
-
-type AdsEvt = {
+/** One event as the ad modules logged it; this is what Copy JSON and Export write. */
+type DebugEvt = {
 	ts: number;
 	type: string;
 	payload: unknown;
-	src?: Src;
+	src: Src;
 };
+
+/** `seq` is the row's identity: the list grows at the top, so an index would move under an open row. */
+type Row = { seq: number; evt: DebugEvt };
 
 type RawEvt = {
 	ts?: number;
@@ -24,76 +34,92 @@ type RawEvt = {
 	src?: Src;
 };
 
-function hasId(p: unknown): p is { id?: string | number } {
-	return typeof p === "object" && p !== null && "id" in p;
-}
-function payloadId(p: unknown): string {
-	return hasId(p) && p.id != null ? String(p.id) : "";
-}
-const fmtTime = (n: number) =>
+const CHANNELS: ReadonlyArray<{ name: string; src: Src }> = [
+	{ name: "ads:prebid", src: "prebid" },
+	{ name: "ads:gpt", src: "gpt" },
+];
+
+const fmtTime = (n: number): string =>
 	new Date(n).toLocaleTimeString(undefined, { hour12: false });
 const inferSrc = (t: string): Src =>
 	t.startsWith("gpt") || t.includes("slot") ? "gpt" : "prebid";
 
-function toEvt(e: RawEvt): AdsEvt {
+function toEvt(e: RawEvt, src?: Src): DebugEvt {
 	const type =
 		(typeof e.type === "string" && e.type) ||
 		(typeof e.event === "string" && e.event) ||
 		"unknown";
-	const payload = "payload" in e ? e.payload : e;
 	return {
 		ts: typeof e.ts === "number" ? e.ts : Date.now(),
 		type,
-		payload,
-		src: e.src ?? inferSrc(type),
+		payload: "payload" in e ? e.payload : e,
+		src: src ?? (isSrc(e.src) ? e.src : inferSrc(type)),
 	};
 }
 
-export default function AdsDebugPage() {
-	const initial: AdsEvt[] = React.useMemo(() => {
-		const raw = window.__adslog ?? [];
-		return raw.map((e) => toEvt(e as RawEvt));
-	}, []);
+function isSrc(value: unknown): value is Src {
+	return CHANNELS.some((c) => c.src === value);
+}
 
-	const [events, setEvents] = React.useState<AdsEvt[]>(initial);
+/**
+ * Only objects can be events: anything else in the log or a `detail` is skipped.
+ * The fields are not checked here; `toEvt` is the one place that checks each of them.
+ */
+function asRawEvt(value: unknown): RawEvt | null {
+	return typeof value === "object" && value !== null ? value : null;
+}
+
+/** The log the ad modules keep (newest first), without entries that are not objects. */
+function readLog(): RawEvt[] {
+	const log: unknown = window.__adslog;
+	if (!Array.isArray(log)) return [];
+	return log.flatMap((item) => asRawEvt(item) ?? []);
+}
+
+function toLimit(value: string): AdsDebugLimit {
+	return ADS_DEBUG_LIMITS.find((n) => n === Number(value)) ?? DEFAULT_LIMIT;
+}
+
+export default function AdsDebugPage() {
+	const idPrefix = React.useId();
+	const nextSeq = React.useRef(0);
+	const [rows, setRows] = React.useState<Row[]>(() => {
+		// Newest first, as the modules `unshift`: the oldest gets the smallest number
+		const raw = readLog();
+		nextSeq.current = raw.length;
+		return raw
+			.slice(0, DEFAULT_LIMIT)
+			.map((e, i) => ({ seq: raw.length - 1 - i, evt: toEvt(e) }));
+	});
 	const [live, setLive] = React.useState(true);
-	const [limit, setLimit] = React.useState(500);
+	const [limit, setLimit] = React.useState<AdsDebugLimit>(DEFAULT_LIMIT);
 	const [query, setQuery] = React.useState("");
-	const [srcOn, setSrcOn] = React.useState<{ prebid: boolean; gpt: boolean }>({
+	const [srcOn, setSrcOn] = React.useState<Record<Src, boolean>>({
 		prebid: true,
 		gpt: true,
 	});
 	const [busy, setBusy] = React.useState<"req" | "refresh" | null>(null);
 	const [failed, setFailed] = React.useState(false);
-	const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
-	const [copied, setCopied] = React.useState(false);
+	const [expanded, setExpanded] = React.useState<Record<number, boolean>>({});
 
 	React.useEffect(() => {
 		if (!live) return;
-
-		const onPrebid = (e: Event) => {
-			const detail = (e as CustomEvent<RawEvt>).detail;
-			const log = { ...toEvt(detail), src: PREBID };
-			setEvents((prev) => [log, ...prev].slice(0, limit));
-		};
-
-		const onGpt = (e: Event) => {
-			const detail = (e as CustomEvent<RawEvt>).detail;
-			const log = { ...toEvt(detail), src: GPT };
-			setEvents((prev) => [log, ...prev].slice(0, limit));
-		};
-
-		window.addEventListener("ads:prebid", onPrebid as EventListener);
-		window.addEventListener("ads:gpt", onGpt as EventListener);
+		const listeners = CHANNELS.map(({ name, src }) => {
+			const listener = (e: Event) => {
+				const detail = asRawEvt(e instanceof CustomEvent ? e.detail : null);
+				if (!detail) return;
+				// Numbered here, not in the updater: StrictMode calls updaters twice
+				const row = { seq: nextSeq.current++, evt: toEvt(detail, src) };
+				setRows((prev) => [row, ...prev].slice(0, limit));
+			};
+			window.addEventListener(name, listener);
+			return { name, listener };
+		});
 		return () => {
-			window.removeEventListener("ads:prebid", onPrebid as EventListener);
-			window.removeEventListener("ads:gpt", onGpt as EventListener);
+			for (const { name, listener } of listeners)
+				window.removeEventListener(name, listener);
 		};
 	}, [live, limit]);
-
-	React.useEffect(() => {
-		setEvents((prev) => prev.slice(0, limit));
-	}, [limit]);
 
 	const run = async (
 		kind: "req" | "refresh",
@@ -111,67 +137,59 @@ export default function AdsDebugPage() {
 			setBusy(null);
 		}
 	};
-	const request = () => run("req", "requestAndDisplay");
-	const refresh = () => run("refresh", "refreshAds");
+	const changeLimit = (value: string) => {
+		const next = toLimit(value);
+		setLimit(next);
+		setRows((prev) => prev.slice(0, next));
+	};
 	const clearAll = () => {
-		setEvents([]);
+		setRows([]);
 		setExpanded({});
-	};
-	const copyAll = async () => {
-		await navigator.clipboard.writeText(JSON.stringify(filtered, null, 2));
-		setCopied(true);
-		setTimeout(() => setCopied(false), 1200);
-	};
-	const exportJson = () => {
-		const blob = new Blob([JSON.stringify(filtered, null, 2)], {
-			type: "application/json",
-		});
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement("a");
-		a.href = url;
-		a.download = `ads-events-${Date.now()}.json`;
-		a.click();
-		URL.revokeObjectURL(url);
 	};
 
 	const filtered = React.useMemo(() => {
-		return events.filter((e) => {
-			const src = e.src ?? inferSrc(e.type);
-			if (!srcOn[src]) return false;
-			if (query && !e.type.toLowerCase().includes(query.toLowerCase()))
-				return false;
-			return true;
-		});
-	}, [events, srcOn, query]);
-
+		const needle = query.toLowerCase();
+		return rows.filter(
+			({ evt }) =>
+				srcOn[evt.src] && (!needle || evt.type.toLowerCase().includes(needle)),
+		);
+	}, [rows, srcOn, query]);
+	const shownEvents = React.useMemo(
+		() => filtered.map(({ evt }) => evt),
+		[filtered],
+	);
 	const counts = React.useMemo(() => {
-		let prebid = 0;
-		let gpt = 0;
-		for (const e of filtered)
-			(e.src ?? inferSrc(e.type)) === "gpt" ? gpt++ : prebid++;
-		return { total: filtered.length, prebid, gpt };
-	}, [filtered]);
+		const gpt = shownEvents.filter((e) => e.src === "gpt").length;
+		return { total: shownEvents.length, gpt, prebid: shownEvents.length - gpt };
+	}, [shownEvents]);
+
+	const nothingShown = shownEvents.length === 0;
+	const exportJson = () =>
+		downloadBlob(
+			new Blob([safeStringify(shownEvents)], { type: "application/json" }),
+			exportFileName(Date.now()),
+		);
 
 	return (
 		<div className="max-w-6xl mx-auto space-y-5">
 			<header className="flex items-center justify-between gap-3">
-				<h1 className="text-2xl font-semibold">Ad events (Prebid &amp; GPT)</h1>
+				<h1 className="text-2xl font-semibold">{T.title}</h1>
 				<div className="flex items-center gap-2 text-xs">
 					<span className="rounded-full px-2 py-1 bg-accent-solid text-on-accent">
-						{counts.total} total
+						{T.total(counts.total)}
 					</span>
 					<span className="rounded-full px-2 py-1 bg-surface-2">
-						prebid: {counts.prebid}
+						{T.prebidCount(counts.prebid)}
 					</span>
 					<span className="rounded-full px-2 py-1 bg-surface-2">
-						gpt: {counts.gpt}
+						{T.gptCount(counts.gpt)}
 					</span>
 				</div>
 			</header>
 
 			{failed && (
 				<p role="alert" className="text-sm text-danger">
-					{RUN_FAILED_TEXT}
+					{T.runFailed}
 				</p>
 			)}
 
@@ -180,96 +198,83 @@ export default function AdsDebugPage() {
 
 			<div className="rounded-card border border-border bg-surface p-4">
 				<div className="flex flex-wrap items-center gap-3">
-					<button
-						type="button"
-						className="btn-primary disabled:opacity-60"
-						onClick={request}
+					<Button
+						variant="primary"
+						onClick={() => run("req", "requestAndDisplay")}
 						disabled={busy !== null}
 					>
-						{busy === "req" ? "Requesting…" : "Request & display"}
-					</button>
-					<button
-						type="button"
-						className="btn-ghost disabled:opacity-60"
-						onClick={refresh}
+						{busy === "req" ? T.requesting : T.request}
+					</Button>
+					<Button
+						onClick={() => run("refresh", "refreshAds")}
 						disabled={busy !== null}
 					>
-						{busy === "refresh" ? "Refreshing…" : "Refresh bids"}
-					</button>
+						{busy === "refresh" ? T.refreshing : T.refresh}
+					</Button>
 
 					<div className="mx-2 hidden sm:block h-6 w-px bg-border" />
 
-					<button
-						type="button"
+					<Button
+						variant={live ? "primary" : "secondary"}
 						aria-pressed={live}
 						onClick={() => setLive((v) => !v)}
-						className={[
-							"h-10 px-4 rounded-card border",
-							live
-								? "bg-accent-solid text-on-accent border-accent-solid"
-								: "border-border bg-surface hover:bg-surface-2",
-						].join(" ")}
-						title="Pause/Resume live events"
+						title={T.liveTitle}
 					>
-						{live ? "Live: on" : "Live: paused"}
-					</button>
+						{live ? T.liveOn : T.livePaused}
+					</Button>
 
-					<button type="button" onClick={clearAll} className="btn-ghost">
-						Clear
-					</button>
-					<button
-						type="button"
-						onClick={copyAll}
-						className="btn-ghost"
-						title="Copy filtered JSON"
+					<Button onClick={clearAll}>{T.clear}</Button>
+					<CopyButton
+						text={() => safeStringify(shownEvents)}
+						label={T.copyAll}
+						title={T.copyAllTitle}
+						disabled={nothingShown}
+					/>
+					<Button
+						onClick={exportJson}
+						title={T.exportTitle}
+						disabled={nothingShown}
 					>
-						{copied ? "Copied" : "Copy JSON"}
-					</button>
-					<button type="button" onClick={exportJson} className="btn-ghost">
-						Export
-					</button>
+						{T.export}
+					</Button>
 
 					<div className="ml-auto flex flex-wrap items-center gap-3">
 						<div className="flex items-center gap-2">
-							<label className="inline-flex items-center gap-2 text-sm">
-								<input
-									type="checkbox"
-									checked={srcOn.prebid}
-									onChange={(e) =>
-										setSrcOn((s) => ({ ...s, prebid: e.target.checked }))
-									}
-									className="rounded border-border text-accent focus:ring-accent bg-surface"
-								/>
-								<span>Prebid</span>
-							</label>
-							<label className="inline-flex items-center gap-2 text-sm">
-								<input
-									type="checkbox"
-									checked={srcOn.gpt}
-									onChange={(e) =>
-										setSrcOn((s) => ({ ...s, gpt: e.target.checked }))
-									}
-									className="rounded border-border text-accent focus:ring-accent bg-surface"
-								/>
-								<span>GPT</span>
-							</label>
+							{CHANNELS.map(({ src }) => (
+								<label
+									key={src}
+									className="inline-flex items-center gap-2 text-sm"
+								>
+									<input
+										type="checkbox"
+										checked={srcOn[src]}
+										onChange={(e) =>
+											setSrcOn((s) => ({ ...s, [src]: e.target.checked }))
+										}
+										// The forms plugin paints a checked box with currentColor; a plain bg-surface hid the tick
+										className="rounded border-border text-accent focus:ring-accent bg-surface checked:bg-current"
+									/>
+									<span>{src === "gpt" ? T.gpt : T.prebid}</span>
+								</label>
+							))}
 						</div>
 
 						<input
-							placeholder="Filter by type…"
+							aria-label={T.filterLabel}
+							placeholder={T.filterPlaceholder}
 							value={query}
 							onChange={(e) => setQuery(e.target.value)}
 							className="h-10 w-56 rounded-card border border-border bg-surface px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
 						/>
 
 						<label className="flex items-center gap-2 text-sm">
-							<span>Limit</span>
+							<span>{T.limit}</span>
 							<select
 								value={limit}
-								onChange={(e) => setLimit(Number(e.target.value))}
-								className="h-10 rounded-card border border-border bg-surface px-2 focus:outline-none focus:ring-2 focus:ring-accent"
+								onChange={(e) => changeLimit(e.target.value)}
+								className="h-10 rounded-card border border-border bg-surface pl-3 pr-8 focus:outline-none focus:ring-2 focus:ring-accent"
 							>
-								{[100, 250, 500, 1000].map((n) => (
+								{ADS_DEBUG_LIMITS.map((n) => (
 									<option key={n} value={n}>
 										{n}
 									</option>
@@ -281,76 +286,72 @@ export default function AdsDebugPage() {
 			</div>
 
 			<ul className="rounded-card border border-border bg-surface divide-y divide-border">
-				{filtered.length === 0 && (
+				{rows.length === 0 ? (
 					<li className="p-4 text-sm text-muted">
-						No events yet. In GAM-only mode, check{" "}
-						<code className="px-1 rounded bg-surface-2">
-							gpt:slotRenderEnded
-						</code>
-						.
+						{T.emptyLead}
+						<code className="px-1 rounded bg-surface-2">{T.emptyHint}</code>
+						{T.emptyEnd}
 					</li>
+				) : (
+					nothingShown && (
+						<li className="p-4 text-sm text-muted">{T.noMatch}</li>
+					)
 				)}
 
-				{filtered.map((e, i) => {
-					const key = `${e.ts}-${e.type}-${payloadId(e.payload)}-${i}`;
-					const isOpen = !!expanded[key];
-					const src = e.src ?? inferSrc(e.type);
+				{filtered.map(({ seq, evt }) => {
+					const isOpen = Boolean(expanded[seq]);
+					const payloadId = `${idPrefix}-payload-${seq}`;
 					return (
-						<li key={key} className="p-3">
+						<li key={seq} className="p-3">
 							<div className="flex items-center justify-between gap-3">
 								<div className="flex items-center gap-2">
 									<span className="font-mono text-xs text-muted">
-										{fmtTime(e.ts)}
+										{fmtTime(evt.ts)}
 									</span>
 									<span
-										className={[
+										className={cn(
 											"inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-											src === "gpt"
+											evt.src === "gpt"
 												? "bg-surface-2 text-fg"
 												: "bg-accent-soft text-accent-ink",
-										].join(" ")}
+										)}
 									>
-										{src}
+										{evt.src === "gpt" ? T.gpt : T.prebid}
 									</span>
-									<span className="text-sm font-semibold">{e.type}</span>
+									<span className="text-sm font-semibold">{evt.type}</span>
 								</div>
 
 								<div className="flex items-center gap-2">
-									<button
-										type="button"
-										className="h-8 px-3 rounded-lg border border-border bg-surface hover:bg-surface-2 text-xs"
-										onClick={async () => {
-											await navigator.clipboard.writeText(
-												JSON.stringify(e.payload, null, 2),
-											);
-										}}
-										title="Copy payload"
-									>
-										Copy
-									</button>
-									<button
-										type="button"
-										className="h-8 px-3 rounded-lg border border-border bg-surface hover:bg-surface-2 text-xs"
+									<CopyButton
+										size="sm"
+										text={() => safeStringify(evt.payload)}
+										aria-label={T.copyPayload(evt.type)}
+									/>
+									<Button
+										size="sm"
 										onClick={() =>
-											setExpanded((s) => ({ ...s, [key]: !s[key] }))
+											setExpanded((s) => ({ ...s, [seq]: !s[seq] }))
 										}
 										aria-expanded={isOpen}
-										aria-controls={`payload-${i}`}
+										aria-controls={payloadId}
+										aria-label={
+											isOpen ? T.hidePayload(evt.type) : T.showPayload(evt.type)
+										}
 									>
-										{isOpen ? "Hide" : "Show"}
-									</button>
+										{isOpen ? T.hide : T.show}
+									</Button>
 								</div>
 							</div>
 
 							<pre
-								id={`payload-${i}`}
-								className={[
+								id={payloadId}
+								className={cn(
 									"mt-2 max-h-64 overflow-auto rounded-lg border text-xs",
 									"border-border bg-surface",
 									isOpen ? "p-3" : "p-0 h-0 overflow-hidden border-0",
-								].join(" ")}
+								)}
 							>
-								{isOpen ? JSON.stringify(e.payload, null, 2) : null}
+								{isOpen ? safeStringify(evt.payload) : null}
 							</pre>
 						</li>
 					);
