@@ -173,7 +173,7 @@ describe("long cache for hashed build files (vercel.json)", () => {
 			"/",
 			"/index.html",
 			"/stats",
-			"/assets/tw-embed.css",
+			"/assets/legacy.css",
 			"/assets/sub/dir-abcdefgh.js",
 			"/assets/index-DEcv36sg.js.br",
 			"/prebid/prebid.js",

@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.sh text eol=lf
+# Vendored Prebid bundle: keep the exact bytes, its SHA-256 is pinned in docs/ads/PREBID_BUNDLE.md
+public/prebid/prebid.js -text
