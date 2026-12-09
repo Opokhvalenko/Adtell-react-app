@@ -35,43 +35,7 @@ function adsVirtualConfig(
         export const ADTELLIGENT_AID = ${n(env.VITE_ADTELLIGENT_AID)};
         export const GAM_NETWORK_CALLS = ${b(env.VITE_GAM_NETWORK)};
         export const ENABLE_REPORTING = ${b(env.VITE_ENABLE_REPORTING)};
-        export const ENABLE_POKHVALENKO = ${b(env.VITE_ENABLE_POKHVALENKO)};
-        export const POKHVALENKO_AID = ${n(env.VITE_POKHVALENKO_AID)};
       `.trim();
-		},
-	};
-}
-
-/* ─────────────────────── локальний мок /api/pokh/bid ─────────────────── */
-function mockPokhPlugin(env: Record<string, string>): PluginOption {
-	const DEFAULT_CPM = Number(env.VITE_POKHVALENKO_CPM ?? 0.72) || 0.72;
-	const enabledByEnv =
-		String(env.VITE_MOCK_POKH ?? "true").toLowerCase() !== "false";
-
-	return {
-		name: "mock-pokhvalenko-bid-endpoint",
-		apply: "serve",
-		configureServer(server) {
-			if (!enabledByEnv) return;
-
-			server.middlewares.use("/api/pokh/bid", (req, res) => {
-				try {
-					const u = new URL(req.url ?? "", "http://local/");
-					const qs = u.searchParams;
-					const cpm = Number(qs.get("cpm") ?? DEFAULT_CPM) || DEFAULT_CPM;
-
-					res.setHeader("Access-Control-Allow-Origin", "*");
-					res.setHeader("Content-Type", "application/json");
-
-					const adm = qs.get("adm");
-					res.end(JSON.stringify({ cpm, adm: adm || null }));
-				} catch {
-					res.statusCode = 200;
-					res.setHeader("Access-Control-Allow-Origin", "*");
-					res.setHeader("Content-Type", "application/json");
-					res.end(JSON.stringify({ cpm: DEFAULT_CPM, adm: null }));
-				}
-			});
 		},
 	};
 }
@@ -252,8 +216,6 @@ export default defineConfig(({ mode }) => {
 		preview: { proxy: previewProxy },
 
 		plugins: [
-			mockPokhPlugin(env),
-
 			tailwindcss(),
 			svgr(),
 			// The debug page exposes the raw auction log: development builds only

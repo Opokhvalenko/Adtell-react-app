@@ -1,0 +1,112 @@
+# Prebid research: `bidWon`, `getHighestCpmBids` and `onEvent('bidResponse')`
+
+Two questions from the header-bidding lectures, answered for this code base.
+Prebid claims are checked against the Prebid.js source the bundle is built from
+(`public/prebid/prebid.js`, version 10.11.0-pre, fork
+[`Opokhvalenko/Prebid.js@f8d46ac`](https://github.com/Opokhvalenko/Prebid.js/tree/f8d46acaad9bb6834714d3f66cf2136c9421b5fe)).
+Short name for that source below: **Prebid `src/…`**.
+
+## How an ad gets on the page here
+
+1. `runAuction` adds the ad units and calls `pbjs.requestBids` with a `bidsBackHandler`
+   ([`modules/prebid.auction.js`](../../modules/prebid.auction.js), `runAuction`).
+2. In the handler, `snapshotBids` reads `pbjs.getBidResponsesForAdUnitCode(code)` for every slot
+   right away, before any `await` (`getBidsForCode`, `snapshotBids`).
+3. `chooseWinners` mixes in the direct-sold line item from our own ad server (`/api/bid`,
+   [`modules/ownAdServer.js`](../../modules/ownAdServer.js)) and `pickWinner` picks one bid per slot:
+   own ad server first, then the slot's preferred bidder, then Adtelligent, then the highest CPM.
+4. `renderWinners` → `renderDirect` → `createAdFrame` writes `winner.ad` into a sandboxed iframe
+   (`srcdoc`, no `allow-same-origin`).
+5. Slots still empty get one more pass after `LATE_PASS_MS`, then `finishWithoutWinner`
+   (Adtelligent's bid or the empty bar).
+
+GPT (`setTargetingForGPTAsync` + `googletag.pubads().refresh`) runs only when `USE_GAM` is on.
+It is off in the deployed build, so on the live site step 4 is the only render path.
+
+## Q1. Why rendering on `bidWon` did not work
+
+**Short answer:** `bidWon` is not an "auction finished" event. Prebid emits it when **Prebid itself
+renders** a bid. This code renders the winner itself, so Prebid never knows the bid won, and the
+event never comes. Waiting for `bidWon` to start rendering is a deadlock: render needs the event,
+the event needs the render.
+
+**Where Prebid emits it.** `BID_WON` has one emitter, `markWinningBid` in Prebid
+[`src/adRendering.ts`](https://github.com/Opokhvalenko/Prebid.js/blob/f8d46acaad9bb6834714d3f66cf2136c9421b5fe/src/adRendering.ts#L64-L69)
+(it also fires the bid's win pixels). It is reached from:
+
+| Path | How it gets to `markWinningBid` |
+|---|---|
+| `pbjs.renderAd(doc, adId)` | `renderAdDirect` → `handleRender` → `deferRendering` → `markWinner` → `markWinningBid` ([`src/adRendering.ts`](https://github.com/Opokhvalenko/Prebid.js/blob/f8d46acaad9bb6834714d3f66cf2136c9421b5fe/src/adRendering.ts#L255-L323)) |
+| GPT + Prebid Universal Creative | the GAM line item's creative posts a render request to the page; Prebid handles it in `handleRenderRequest` → the same `handleRender` path ([`src/secureCreatives.js`](https://github.com/Opokhvalenko/Prebid.js/blob/f8d46acaad9bb6834714d3f66cf2136c9421b5fe/src/secureCreatives.js#L86), [docs](https://docs.prebid.org/overview/prebid-universal-creative.html)) |
+| `pbjs.markWinningBidAsUsed({ adId, events: true })` | calls `markWinningBid` directly; without `events: true` it only marks the bid used ([`src/prebid.ts`](https://github.com/Opokhvalenko/Prebid.js/blob/f8d46acaad9bb6834714d3f66cf2136c9421b5fe/src/prebid.ts#L1112-L1160)). Registered only in builds with the video feature |
+
+`auctionEnd` and `bidsBackHandler` do not emit it. Neither does putting `bid.ad` into an iframe by hand.
+
+**In this repo.** `pbjs.renderAd` is never called; `renderDirect` writes the markup itself
+([`modules/prebid.auction.js`](../../modules/prebid.auction.js), `renderDirect`, `createAdFrame`).
+With GAM off there is no Universal Creative either. So the `bidWon` listeners subscribe and wait
+forever:
+
+- debug log: `hookPrebidEvents` in `modules/prebid.auction.js`
+- analytics: [`src/lib/ads/prebidAnalytics.ts`](../../src/lib/ads/prebidAnalytics.ts) (`pb.onEvent?.("bidWon", …)`) and `setupPrebidAnalytics` in [`modules/analytics.module.js`](../../modules/analytics.module.js)
+- Stats page: [`src/features/ads/AuctionStats.tsx`](../../src/features/ads/AuctionStats.tsx) marks a row as the winner only on `bidWon`, or from its `pbjs.getAllWinningBids()` fallback, which is empty for the same reason (Prebid adds a bid to its winners only when it renders it or is told the bid was used)
+
+That is why the Stats page shows 0 wins while ads are on screen.
+
+**Earlier explanation that does not hold.** "`bidWon` did not fire because GPT runs its own auction"
+is true only for the GAM path, where GAM may pick its own line item over Prebid's `hb_pb` one.
+In the deployed build GAM is off and the cause is the one above.
+
+**Fixes, in order of how much they change:**
+
+1. Keep our renderer and tell Prebid: after `renderDirect`, emit the win ourselves
+   (`markWinningBidAsUsed({ adId, events: true })` if the bundle has it, or our own `bidWon`-shaped
+   analytics event). Smallest change; win pixels must not fire twice.
+2. Let Prebid render: create the sandboxed iframe as now, then call `pbjs.renderAd(frame.contentDocument, adId)`.
+   Prebid emits `bidWon`, `adRenderSucceeded` / `adRenderFailed`, and marks the bid `rendered`.
+   Conflict: our sandbox has no `allow-same-origin`, so the page cannot reach `contentDocument`.
+   Prebid's cross-origin answer is the Universal Creative (`postMessage`), which needs a creative wrapper.
+3. GAM path only: Universal Creative in the GAM line item; Prebid emits `bidWon` when GAM picks the Prebid line item.
+
+The fix itself is a separate branch (LIVE-09, branch 11).
+
+## Q2. `getHighestCpmBids` vs `onEvent('bidResponse')`
+
+| | `pbjs.getHighestCpmBids(code?)` | `pbjs.onEvent('bidResponse', fn)` |
+|---|---|---|
+| Style | pull: you ask after the auction | push: Prebid calls you per bid |
+| When | any time; useful after `bidsBackHandler` / `auctionEnd` | as each bid arrives, before the auction ends |
+| Returns | one bid per ad unit: the highest CPM | every bid, one call each |
+| Skips | bids already `rendered`, expired bids, locked bids, zero CPM (unless `allowZeroCpmBids`) | nothing: late, low and later-rejected bids all show up |
+| Source | `targeting.getWinningBids` → `getBidsReceived` with `isBidNotExpired`, `isUnusedBid`, `isBidNotLocked` ([`src/targeting.ts`](https://github.com/Opokhvalenko/Prebid.js/blob/f8d46acaad9bb6834714d3f66cf2136c9421b5fe/src/targeting.ts#L40-L59)) | `events.emit(BID_RESPONSE)` per added bid ([`src/auction.ts`](https://github.com/Opokhvalenko/Prebid.js/blob/f8d46acaad9bb6834714d3f66cf2136c9421b5fe/src/auction.ts#L591), [docs](https://docs.prebid.org/dev-docs/publisher-api-reference/onEvent.html)) |
+
+**What each is for.**
+
+- `getHighestCpmBids` is the "who won" question Prebid already answers with its own rules. It is the
+  same list Prebid uses for GAM targeting. Use it when the winner is simply the top CPM.
+- `onEvent('bidResponse')` is a stream for logging, analytics and live UI (a bid table that fills in).
+  To pick a winner from it you would collect bids yourself, wait for the end, and still filter
+  expired and used bids. That reimplements `getHighestCpmBids`, badly.
+
+**What this code does, and why.**
+
+- Winner selection uses neither. It snapshots `getBidResponsesForAdUnitCode(code)` (all bids for a
+  slot) because `pickWinner` does not want the top CPM: own ad server line item first, then the
+  slot's preferred demo bidder, then Adtelligent, then CPM. `getHighestCpmBids` would hide the bids
+  it needs, and does not know about the direct-sold bid from `/api/bid`.
+- The snapshot is taken before any `await`, because a refresh can start the next auction while the
+  handler waits for `/api/bid`.
+- `onEvent` (including `bidResponse`) is only used for the debug log and analytics, which is the right use.
+- `getHighestCpmBids` appears only in the debug status of
+  [`modules/analytics.module.js`](../../modules/analytics.module.js) (`prebidStatus`).
+
+**Known limit of the current choice.** `getBidResponsesForAdUnitCode` reads bids from every
+completed auction still in Prebid's cache, with no filter for expired or rendered bids
+([`src/prebid.ts`](https://github.com/Opokhvalenko/Prebid.js/blob/f8d46acaad9bb6834714d3f66cf2136c9421b5fe/src/prebid.ts#L601-L609)),
+unlike `getHighestCpmBids`. Because our renderer never marks bids `rendered`, after a refresh
+`pickWinner` can choose a bid from an earlier auction. `finishWithoutWinner` skips adIds already on
+screen; the main pass does not. Filtering by `auctionId` of the current auction (or letting Prebid
+mark bids rendered, Q1 fix 1 or 2) would close it.
+
+**Also worth knowing.** `bidderSettings.*.bidCpmAdjustment` in `ensurePrebid` adds +0.5 / +0.6 / +0.7
+to demo bids. Both APIs see the adjusted `cpm`, so any "highest CPM" here is the adjusted one.
