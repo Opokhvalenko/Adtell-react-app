@@ -2,6 +2,7 @@ import { Info, Play, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { reportError } from "@/reporting/errors";
 import AuctionStats from "./AuctionStats";
 import DemoSlots from "./DemoSlots";
 
@@ -31,7 +32,8 @@ export default function AdDemo() {
 			const ads = await import("virtual:ads-module");
 			await ads.initAds?.();
 			if (alive) setReady(true);
-		})().catch(() => {
+		})().catch((e: unknown) => {
+			reportError(e, { where: "AdDemo:load" });
 			if (alive) setError(AD_DEMO_TEXT.loadFailed);
 		});
 		return () => {

@@ -122,3 +122,11 @@ the one on every bid of that auction.
 
 **Also worth knowing.** `bidderSettings.*.bidCpmAdjustment` in `ensurePrebid` adds +0.5 / +0.6 / +0.7
 to demo bids. Both APIs see the adjusted `cpm`, so any "highest CPM" here is the adjusted one.
+
+## Note: the «sandboxed … cookie» console error is expected
+
+On `/` DevTools shows one `SecurityError: Failed to read the 'cookie' property from 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag` per Adtelligent banner.
+
+- **Who throws it:** `https://ads123.adtelligent.com/sync.js` (`getCookie` → `get_gdpr_consent`), the bidder's user-sync script. The bidder's creative loads it inside our ad iframe (`srcdoc`, `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"`). Checked on production 09.12.2026 with the stack of the `pageerror`.
+- **Why:** the iframe has no `allow-same-origin` on purpose. Its document has an opaque origin, so it has no cookies and reading `document.cookie` throws.
+- **Why we leave it:** the error is the sandbox doing its job. It stops the bidder's cookie sync on our page. A `document.cookie` shim in the frame would hide the error, but the sync script would then go on and send its cookie-sync requests. Our own code never reads `document.cookie`.

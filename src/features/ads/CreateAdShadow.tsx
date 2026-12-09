@@ -37,7 +37,9 @@ export default function CreateAdShadow() {
 			lastDark = dark;
 			try {
 				win.postMessage({ type: "theme", dark }, expected);
-			} catch {}
+			} catch {
+				// The frame already navigated away from the form; the next load posts the theme again
+			}
 		};
 
 		const scheduleTheme = (win: Window) => {

@@ -1,4 +1,4 @@
-import { ENABLE_GAM, GAM_NETWORK_CALLS } from "virtual:ads-config";
+import { ADS_DEBUG, ENABLE_GAM, GAM_NETWORK_CALLS } from "virtual:ads-config";
 import { composeAdsCss } from "/modules/ads.styles.js";
 
 const GPT_SRC = "https://securepubads.g.doubleclick.net/tag/js/gpt.js";
@@ -73,7 +73,7 @@ function pushLog(type, payload) {
 	const item = { ts: Date.now(), type, payload };
 	w.__adslog.unshift(item);
 	w.dispatchEvent(new CustomEvent("ads:gpt", { detail: item }));
-	console.log("[GAM]", type, payload);
+	if (ADS_DEBUG) console.log("[GAM]", type, payload);
 }
 function emitEmpty(id) {
 	ensurePlaceholder(

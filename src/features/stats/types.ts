@@ -4,6 +4,9 @@ export const METRIC_KEYS = ["count", "wins", "cpmAvg"] as const;
 export type MetricKey = (typeof METRIC_KEYS)[number];
 
 /** One row of the stats response; only the requested groups and metrics are present. */
+/** What any stats table cell holds: a group value (day, event, adapter) or a metric. */
+export type StatCell = string | number | null;
+
 export interface StatRow {
 	/** UTC calendar day, `YYYY-MM-DD`. */
 	day?: string;

@@ -8,11 +8,15 @@ const METRICS_SHOWN: MetricKey[] = ["count", "wins"];
 /** Column order of `useColumns`: day, event, adapter, then the selected metrics. */
 const ADAPTER_COLUMN = 2;
 
-function Table({ data }: { data: StatRow[] }) {
-	const { columns } = useColumns(METRICS_SHOWN);
-	return (
-		<StatsTable data={data} columns={columns} selectedMetrics={METRICS_SHOWN} />
-	);
+function Table({
+	data,
+	metrics = METRICS_SHOWN,
+}: {
+	data: StatRow[];
+	metrics?: MetricKey[];
+}) {
+	const { columns } = useColumns(metrics);
+	return <StatsTable data={data} columns={columns} selectedMetrics={metrics} />;
 }
 
 function bodyRows(): HTMLElement[] {
@@ -78,6 +82,34 @@ describe("StatsTable", () => {
 			target: { value: "second" },
 		});
 		expect(adapterOrder()).toEqual(["c-second-5", "e-second-1"]);
+	});
+
+	it("formats missing metrics as before: 0 for counts, a dash for eCPM", () => {
+		render(
+			<Table
+				data={[
+					{ day: "2026-12-09", event: "bidWon", adapter: "none", cpmAvg: null },
+					{
+						day: "2026-12-09",
+						event: "bidWon",
+						adapter: "some",
+						count: 3,
+						cpmAvg: 1.5,
+					},
+				]}
+				metrics={["count", "cpmAvg"]}
+			/>,
+		);
+		const cells = bodyRows().map((r) =>
+			within(r)
+				.getAllByRole("cell")
+				.slice(ADAPTER_COLUMN)
+				.map((c) => c.textContent),
+		);
+		expect(cells).toEqual([
+			["none", "0", "—"],
+			["some", "3", "1.50"],
+		]);
 	});
 
 	it("renders unicode values as text", () => {

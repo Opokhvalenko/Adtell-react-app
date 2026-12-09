@@ -7,19 +7,29 @@ import {
 	fetchArticleByUrl,
 } from "@/lib/api";
 import { sourceName } from "@/lib/format";
+import { toHttpUrl } from "@/lib/url";
 import { renderSafeHtml } from "./renderSafeHtml";
 import { useFeed } from "./useFeed";
 
-type LocState = { url?: string; title?: string } | undefined;
+/** What the feed card passes in router state; history state can hold anything, so it is checked. */
+type ArticleLinkState = { url?: unknown; title?: unknown };
+
+function readLinkState(state: unknown): ArticleLinkState {
+	return typeof state === "object" && state !== null ? state : {};
+}
 
 export default function ArticlePage() {
 	const { id } = useParams<{ id: string }>();
-	const { state } = useLocation() as { state: LocState };
+	const state = readLinkState(useLocation().state);
 	const { items } = useFeed();
 
 	const item = useMemo(() => items.find((i) => i.id === id), [items, id]);
-	const url = state?.url ?? item?.link;
-	const initialTitle = state?.title ?? item?.title ?? "Article";
+	// Only a web address is fetched or linked: never `javascript:`/`data:` from a feed item or state
+	const url = toHttpUrl(state.url) ?? toHttpUrl(item?.link) ?? undefined;
+	const initialTitle =
+		(typeof state.title === "string" && state.title) ||
+		item?.title ||
+		"Article";
 
 	// A new key per link: opening another article starts from a clean state, not the last
 	// article's error or text
@@ -87,7 +97,7 @@ function ArticleView({
 				<h1 className="mb-2 text-2xl font-semibold tracking-tight text-fg">
 					{title}
 				</h1>
-				<p className="mb-5 text-sm text-red-700 dark:text-red-400">{error}</p>
+				<p className="mb-5 text-sm text-danger">{error}</p>
 				{url && <OriginalLink url={url} />}
 			</div>
 		);
@@ -113,7 +123,7 @@ function ArticleView({
 			</header>
 			{/* Feed HTML brings its own headings and links: keep them at reading size */}
 			<div className="prose max-w-none break-words prose-headings:font-semibold prose-headings:tracking-tight prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg prose-a:font-medium prose-a:text-accent prose-a:no-underline hover:prose-a:underline prose-img:rounded-card">
-				{renderSafeHtml(html)}
+				{renderSafeHtml(html, url)}
 			</div>
 		</article>
 	);

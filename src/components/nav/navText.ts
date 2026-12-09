@@ -16,4 +16,7 @@ export const NAV_TEXT = {
 	signIn: "Sign in",
 	signUp: "Sign up",
 	signOut: "Sign out",
+	signingOut: "Signing out…",
+	signOutFailed: "Couldn't sign you out. Try again.",
+	tryAgain: "Try again",
 } as const;

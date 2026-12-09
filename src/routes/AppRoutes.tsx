@@ -12,9 +12,11 @@ import {
 import AdvertiserLayout from "@/components/AdvertiserLayout";
 import Loader from "@/components/Loader";
 import ReaderLayout from "@/components/ReaderLayout";
+import { Button } from "@/components/ui/Button";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { nextTargetFrom } from "@/lib/redirect";
+import { reportError } from "@/reporting/errors";
 import { useAuth } from "@/store/auth";
 import NotFound from "./NotFound";
 
@@ -100,19 +102,30 @@ function AuthBootstrap() {
 	return <Outlet />;
 }
 
-function RouteError() {
+export const ROUTE_ERROR_TEXT = {
+	title: "Something went wrong",
+	body: "This page could not be shown. Reloading usually helps, for example after the site was updated.",
+	reload: "Reload page",
+} as const;
+
+/**
+ * Fixed text only: the thrown message can be a chunk URL or a server's text, so it goes to error
+ * reporting, never to the page.
+ */
+export function RouteError() {
 	const err = useRouteError();
-	const message =
-		err &&
-		typeof err === "object" &&
-		"message" in err &&
-		typeof (err as { message: unknown }).message === "string"
-			? (err as { message: string }).message
-			: "Something went wrong.";
+	useEffect(() => {
+		reportError(err, { where: "route" });
+	}, [err]);
 	return (
-		<div className="max-w-xl mx-auto p-6">
-			<h1 className="text-xl font-semibold mb-2">Error</h1>
-			<p className="text-sm opacity-80">{message}</p>
+		<div className="mx-auto max-w-xl p-6">
+			<h1 className="mb-2 text-xl font-semibold text-fg">
+				{ROUTE_ERROR_TEXT.title}
+			</h1>
+			<p className="mb-5 text-sm text-muted">{ROUTE_ERROR_TEXT.body}</p>
+			<Button type="button" onClick={() => window.location.reload()}>
+				{ROUTE_ERROR_TEXT.reload}
+			</Button>
 		</div>
 	);
 }

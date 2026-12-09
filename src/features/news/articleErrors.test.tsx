@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -85,6 +85,80 @@ describe("article errors", () => {
 		expect(
 			screen.getByRole("link", { name: "Open original" }).getAttribute("href"),
 		).toBe(SOURCE_URL);
+	});
+
+	describe("only web links are opened", () => {
+		let client: QueryClient;
+		const renderArticle = (state: unknown) => {
+			client = new QueryClient({
+				defaultOptions: { queries: { retry: false } },
+			});
+			return render(
+				<QueryClientProvider client={client}>
+					<MemoryRouter initialEntries={[{ pathname: "/news/1", state }]}>
+						<Routes>
+							<Route path="/news/:id" element={<ArticlePage />} />
+						</Routes>
+					</MemoryRouter>
+				</QueryClientProvider>,
+			);
+		};
+		/** The feed answered and the page re-rendered with its items. */
+		const feedLoaded = () =>
+			waitFor(() => {
+				expect(client.getQueryCache().getAll()[0]?.state.status).toBe(
+					"success",
+				);
+			});
+		const articleRequests = () =>
+			mockFetch.mock.calls.filter(([input]) =>
+				String(input).includes("/article"),
+			);
+
+		it.each([
+			"javascript:alert(document.domain)",
+			"  JavaScript:alert(1)",
+			"data:text/html,<script>alert(1)</script>",
+			42,
+		])("router state url %j: no link, no article request", async (url) => {
+			mockFetch.mockImplementation(() => reply(200, { items: [] }));
+			renderArticle({ url, title: "Story" });
+			expect(
+				await screen.findByText(ARTICLE_ERROR_TEXT.missingUrl),
+			).toBeTruthy();
+			expect(screen.queryByRole("link", { name: "Open original" })).toBeNull();
+			expect(articleRequests()).toHaveLength(0);
+		});
+
+		it("a poisoned feed item link is not opened either", async () => {
+			mockFetch.mockImplementation(() =>
+				reply(200, {
+					items: [{ id: "1", title: "Story", link: "javascript:alert(1)" }],
+				}),
+			);
+			renderArticle(null);
+			await feedLoaded();
+			expect(screen.getByText(ARTICLE_ERROR_TEXT.missingUrl)).toBeTruthy();
+			expect(document.querySelector('a[href^="javascript"]')).toBeNull();
+			expect(articleRequests()).toHaveLength(0);
+		});
+
+		it("a non-object router state falls back to the feed item", async () => {
+			mockFetch.mockImplementation((input: RequestInfo | URL) =>
+				String(input).includes("/article")
+					? reply(502, { error: "Bad Gateway" })
+					: reply(200, {
+							items: [{ id: "1", title: "From feed", link: SOURCE_URL }],
+						}),
+			);
+			renderArticle("not an object");
+			expect(await screen.findByText(ARTICLE_ERROR_TEXT.source)).toBeTruthy();
+			expect(
+				screen
+					.getByRole("link", { name: "Open original" })
+					.getAttribute("href"),
+			).toBe(SOURCE_URL);
+		});
 	});
 
 	it("opening another article after an error shows that article, not the old error", async () => {

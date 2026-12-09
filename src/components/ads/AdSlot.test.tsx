@@ -1,5 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reportError } from "@/reporting/errors";
 import { composeAdsCss } from "../../../modules/ads.styles.js";
 import {
 	EMPTY_SLOT_TEXT,
@@ -11,6 +12,8 @@ import {
 } from "../../../modules/prebid.auction.js";
 import AdSlot, { AD_SLOT_TEXT, EMPTY_SLOT_HEIGHT_PX } from "./AdSlot";
 import { RECTANGLE_SIZES } from "./placements";
+
+vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 
 const SIDEBAR_ID = "ad-right-bidmatic";
 
@@ -42,6 +45,37 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	window.__ads = undefined;
+});
+
+describe("AdSlot leaving the page", () => {
+	afterEach(() => vi.mocked(reportError).mockClear());
+
+	it.each([
+		[
+			"throws",
+			() => {
+				throw new Error("gpt gone");
+			},
+		],
+		["rejects", () => Promise.reject(new Error("gpt gone"))],
+	])(
+		"an unmount that %s is reported, not swallowed",
+		async (_case, unmount) => {
+			window.__ads = { registry: {}, unmount };
+			const { unmount: leave } = render(
+				<AdSlot id={SLOT_ID} sizes={["300x250"]} />,
+			);
+			leave();
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(0);
+			});
+
+			expect(reportError).toHaveBeenCalledWith(expect.any(Error), {
+				where: "AdSlot:unmount",
+				domId: SLOT_ID,
+			});
+		},
+	);
 });
 
 describe("AdSlot", () => {

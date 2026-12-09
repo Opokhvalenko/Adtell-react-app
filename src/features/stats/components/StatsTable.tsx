@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { statsErrorMessage } from "../api";
-import type { MetricKey, StatRow } from "../types";
+import type { MetricKey, StatCell, StatRow } from "../types";
 import { pageRangeLabel } from "../utils/summary";
 
 const PAGE_SIZES = [25, 50, 100, 200, 500] as const;
@@ -31,7 +31,7 @@ const METRIC_COLUMN_WIDTH = "8.5rem";
 
 type Props = {
 	data: StatRow[];
-	columns: ColumnDef<StatRow, unknown>[];
+	columns: ColumnDef<StatRow, StatCell>[];
 	selectedMetrics: MetricKey[];
 	isLoading?: boolean;
 	error?: unknown;
@@ -39,7 +39,7 @@ type Props = {
 
 type MaybeId = { id?: unknown };
 type MaybeAccessorKey = { accessorKey?: string | number | symbol };
-function getColId(c: ColumnDef<StatRow, unknown>, index: number): string {
+function getColId(c: ColumnDef<StatRow, StatCell>, index: number): string {
 	const id = (c as MaybeId).id;
 	if (typeof id === "string" && id) return id;
 	const ak = (c as MaybeAccessorKey).accessorKey;
