@@ -110,10 +110,10 @@ modules/               # Ad modules, bundled by Vite through the virtual:ads-* m
 ├── analytics.module.js
 └── ads.styles.js
 
-public/prebid/prebid.js  # Prebid.js 10.11 bundle built from the fork (bidder adapters live here)
+public/prebid/prebid.js  # Prebid.js 10.11 bundle built from the fork, committed (see docs/ads/PREBID_BUNDLE.md)
 ```
 
-Ads deep dives: [Prebid research](docs/ads/PREBID_RESEARCH.md) (`bidWon` and `getHighestCpmBids` vs `onEvent('bidResponse')`) · [Own bidder adapter](docs/ads/POKHVALENKO_ADAPTER.md).
+Ads deep dives: [Prebid bundle: source, hash, rebuild](docs/ads/PREBID_BUNDLE.md) · [Prebid research](docs/ads/PREBID_RESEARCH.md) (`bidWon` and `getHighestCpmBids` vs `onEvent('bidResponse')`) · [Own bidder adapter](docs/ads/POKHVALENKO_ADAPTER.md).
 
 ## Getting Started
 

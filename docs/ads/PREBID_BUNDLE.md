@@ -1,0 +1,61 @@
+# Prebid.js bundle
+
+The site loads Prebid.js first-party from `/prebid/prebid.js` (`index.html`, `modules/prebid.auction.js`).
+That file is a committed build artifact, [`public/prebid/prebid.js`](../../public/prebid/prebid.js).
+It is not produced by `npm run build` and does not come from npm: the npm package `prebid.js` ships
+sources and chunks, not a ready bundle, so the project has no Prebid dependency.
+
+`src/test/prebidBundle.test.ts` compares the committed file with this page. If the file changes and
+this page does not, the unit tests fail.
+
+## Committed bundle
+
+| Field | Value |
+|---|---|
+| Prebid version | 10.11.0-pre |
+| Source | fork [`Opokhvalenko/Prebid.js`](https://github.com/Opokhvalenko/Prebid.js) @ [`f8d46ac`](https://github.com/Opokhvalenko/Prebid.js/commit/f8d46acaad9bb6834714d3f66cf2136c9421b5fe) (the merge that added `pokhvalenkoBidAdapter`; `package.json` version 10.11.0-pre) |
+| Build date (bundle header) | 2025-10-18 |
+| Size | 271520 bytes |
+| SHA-256 | `a9cc263a21b5496c1c258fcfc76948c79738c06ed0aac12e773f16d6192147a0` |
+
+Modules: adtelligentBidAdapter, bidmaticBidAdapter, pokhvalenkoBidAdapter, prebidServerBidAdapter, appnexusBidAdapter, sizeMappingV2, consentManagementTcf, consentManagementUsp, consentManagementGpp, schain, priceFloors, debugging
+
+`pokhvalenkoBidAdapter` exists only in the fork ([adapter doc](POKHVALENKO_ADAPTER.md)).
+The other modules are standard Prebid modules.
+
+## Rebuild
+
+Prebid's own toolchain builds the bundle (Node version from the fork's `.nvmrc`). Run it outside this repo:
+
+```bash
+git clone https://github.com/Opokhvalenko/Prebid.js.git prebid-fork
+cd prebid-fork
+git checkout f8d46acaad9bb6834714d3f66cf2136c9421b5fe
+npm ci
+npx gulp build --modules=adtelligentBidAdapter,bidmaticBidAdapter,pokhvalenkoBidAdapter,prebidServerBidAdapter,appnexusBidAdapter,sizeMappingV2,consentManagementTcf,consentManagementUsp,consentManagementGpp,schain,priceFloors
+cp build/dist/prebid.js ../adtell-react-app/public/prebid/prebid.js
+```
+
+Then, in this repo:
+
+1. `shasum -a 256 public/prebid/prebid.js` and `wc -c public/prebid/prebid.js`, then update the table and the
+   module list above (copy the `Modules:` line from the bundle header).
+2. `npm run test:run` (the bundle test reads the new values) and
+   `npm run test:e2e:build && npm run test:e2e` (the Ad Demo auction spec).
+3. Check a preview deploy: the ad slots fill and the console has no Prebid errors.
+
+A rebuild gives a different SHA-256 even from the same commit (toolchain and date in the header), so
+this page records the hash of the committed file, not of a reference build.
+
+## Known gaps
+
+- The committed bundle is a pre-release (`10.11.0-pre`), not a Prebid release.
+- It includes the `debugging` module, which production does not need. The command above does not list it; confirm on the first rebuild that the
+  new header's `Modules:` line has no `debugging`.
+  `pbjs.setConfig({ debug })` in `modules/prebid.auction.js` is core config and works without that module.
+- `npm audit` and Dependabot cannot see the vendored file, so Prebid advisories must be checked by hand
+  against the version above.
+- The Google Publisher Tag loader (`securepubads.g.doubleclick.net`) has no Subresource Integrity hash:
+  Google changes that file without versioning it, so a pinned hash would break the ads. The Content
+  Security Policy in `vercel.json` allows scripts from any `https:` origin (ad tech loads scripts from
+  many hosts), so it does not narrow this either; the ad creatives themselves run in sandboxed iframes.

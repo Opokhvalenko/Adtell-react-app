@@ -33,13 +33,7 @@
 		"types": ["vite/client", "react", "react-dom"],
 		"typeRoots": ["./node_modules/@types", "./src"]
 	},
-	"include": [
-		"src",
-		"src/vite-env.d.ts",
-		"modules",
-		"public/modules",
-		"public/prebid/prebid1.js"
-	],
+	"include": ["src", "src/vite-env.d.ts", "modules"],
 	"exclude": [
 		"node_modules",
 		"dist",

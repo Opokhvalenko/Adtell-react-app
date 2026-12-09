@@ -24,11 +24,8 @@
 			"!src/index.css",
 			"dist/",
 			"!build/",
-			"!public/assets",
 			"!src/tailwind.css",
-			"!**/*.min.css",
-			"!public/assets",
-			"!src/ssr/embed.css"
+			"!**/*.min.css"
 		],
 		"ignoreUnknown": false
 	},
