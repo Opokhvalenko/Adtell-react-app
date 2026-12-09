@@ -1,6 +1,7 @@
 # Research: показ реклами через Prebid + Google, використовуючи **лише Google API**
 
 ## TL;DR
+
 Єдиний офіційний клієнтський спосіб показати оголошення з Google Ad Manager (GAM) — **через GPT (Google Publisher Tag)**.  
 Схема: **Prebid** робить аукціон → записує `hb_*` ключі в GPT → **GPT** виконує мережевий запит і рендерить.  
 Будь-які REST/HTTP звернення напряму до `gampad/ads` без GPT непідтримувані (CORS/куки/політики).
@@ -8,19 +9,21 @@
 ---
 
 ## Ціль
+
 Підтвердити, що ми можемо показувати рекламу в режимі **Prebid + GAM**, викликаючи **тільки методи Google** для запиту/рендеру, і зафіксувати мінімальний робочий код/потік.
 
 ---
 
 ## Висновки дослідження
+
 - **Показ → тільки GPT**: методи `googletag.*` (ініціалізація бібліотеки, визначення слотів, `pubads().refresh()`).
 - **Ad Manager API / AdSense API** — для конфігів/звітності, але **не** повертають креативи для фронтенд-рендеру.
 - **Прямі fetch до `gampad/ads`** офіційно не для клієнтів (CORS + відсутність потрібних куків/підписів).
 - Тому **правильний потік**:
-  1) `googletag.defineSlot(...)`, `pubads.disableInitialLoad()` (коли з Prebid), `enableSingleRequest()`.
-  2) `pbjs.requestBids(...)`.
-  3) `pbjs.setTargetingForGPTAsync()` → записує `hb_*` у GPT.
-  4) `googletag.pubads().refresh()` → **єдиний виклик, який робить мережевий запит і рендер**.
+  1. `googletag.defineSlot(...)`, `pubads.disableInitialLoad()` (коли з Prebid), `enableSingleRequest()`.
+  2. `pbjs.requestBids(...)`.
+  3. `pbjs.setTargetingForGPTAsync()` → записує `hb_*` у GPT.
+  4. `googletag.pubads().refresh()` → **єдиний виклик, який робить мережевий запит і рендер**.
 
 ---
 
@@ -92,3 +95,4 @@
     });
   });
 </script>
+```
