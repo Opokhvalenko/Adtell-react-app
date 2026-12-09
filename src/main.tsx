@@ -3,11 +3,9 @@ import ReactDOM from "react-dom/client";
 import "./tailwind.css";
 
 import { initAnalytics } from "virtual:ads-analytics";
-import { buildTime } from "virtual:build-info";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { markAdsBooted } from "@/lib/ads/boot";
 import { ensureAdUid } from "@/lib/ads/uid";
-import { report } from "@/lib/analytics/reporter";
 import { queryClient } from "@/lib/query";
 import { initSentry, SentryErrorBoundary, withProfiler } from "@/lib/sentry";
 import { reportError } from "@/reporting/errors";
@@ -55,15 +53,8 @@ try {
 }
 
 if (ENABLE_REPORTING) {
-	void initAnalytics({
-		enabled: true,
-		context: { app: "news-app", env: import.meta.env.MODE, buildTime },
-	});
+	void initAnalytics();
 }
-
-try {
-	report("pageLoad");
-} catch {}
 
 ensureAdUid();
 

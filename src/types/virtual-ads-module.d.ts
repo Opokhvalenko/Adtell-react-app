@@ -21,11 +21,8 @@ declare module "virtual:ads-bridge" {
 }
 
 declare module "virtual:ads-analytics" {
-	export type AnalyticsContext = Record<string, unknown>;
 	export interface InitAnalyticsOptions {
 		enabled?: boolean;
-		context?: AnalyticsContext;
-		flushOnUnload?: boolean;
 	}
 	export function initAnalytics(
 		options?: InitAnalyticsOptions,
