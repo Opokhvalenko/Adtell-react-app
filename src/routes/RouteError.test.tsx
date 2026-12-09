@@ -9,12 +9,19 @@ vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 const CHUNK_MESSAGE =
 	"Failed to fetch dynamically imported module: https://adtell.test/assets/Feed-abc123.js";
 
+function Boom({ thrown }: { thrown: unknown }): never {
+	throw thrown;
+}
+
 function renderThrowing(thrown: unknown) {
-	const Boom = (): never => {
-		throw thrown;
-	};
 	const router = createMemoryRouter(
-		[{ path: "/", element: <Boom />, errorElement: <RouteError /> }],
+		[
+			{
+				path: "/",
+				element: <Boom thrown={thrown} />,
+				errorElement: <RouteError />,
+			},
+		],
 		{ initialEntries: ["/"] },
 	);
 	return render(<RouterProvider router={router} />);
