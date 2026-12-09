@@ -12,6 +12,18 @@ import { OWN_AD } from "./mockData";
 const BOX_SIZE = `${OWN_AD.w}x${OWN_AD.h}`;
 /** Longer than the auction (500 ms bidder timeout) plus the slot's 3 s empty-bar fallback. */
 const AUCTION_DONE_MS = 10_000;
+/** An analytics event as the backend receives it: at least a string name. */
+function isNamedEvent(value: unknown): value is { event: string } {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"event" in value &&
+		typeof value.event === "string"
+	);
+}
+
+/** Longer than both analytics flush delays the app ever had (1.5 s and 2 s). */
+const DUPLICATE_WINDOW_MS = 3_000;
 
 /** The own ad server has a direct-sold ad for the box only; the banner gets "no ad" (204). */
 function boxOnly(request: Request): MockResponse {
@@ -97,6 +109,7 @@ test.describe("ads", () => {
 			slot(page, "ad-top-adtelligent").getByTitle("Advertisement"),
 		).toHaveCount(0);
 	});
+
 	test("page analytics reach the site's own /api as a JSON batch", async ({
 		page,
 		api,
@@ -105,8 +118,7 @@ test.describe("ads", () => {
 		api.set("POST /api/analytics/events", (request) => {
 			const batch: unknown = request.postDataJSON();
 			if (Array.isArray(batch)) {
-				for (const e of batch)
-					events.push(String((e as { event?: unknown }).event));
+				for (const e of batch) if (isNamedEvent(e)) events.push(e.event);
 			}
 			return { status: 204 };
 		});
@@ -114,5 +126,8 @@ test.describe("ads", () => {
 		await expect
 			.poll(() => events, { timeout: AUCTION_DONE_MS })
 			.toContain("pageLoad");
+		// A second pageLoad (the old duplicate pipeline) would land within 2 s of the first
+		await page.waitForTimeout(DUPLICATE_WINDOW_MS);
+		expect(events.filter((e) => e === "pageLoad")).toHaveLength(1);
 	});
 });

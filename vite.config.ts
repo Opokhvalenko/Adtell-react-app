@@ -145,19 +145,6 @@ function adsBridgePlugin(): PluginOption {
 	};
 }
 
-/* ──────────────────────── virtual:build-info ─────────────────────────── */
-function virtualBuildInfo(): PluginOption {
-	return {
-		name: "virtual-build-info",
-		resolveId: (id) => (id === "virtual:build-info" ? id : null),
-		load(id) {
-			if (id !== "virtual:build-info") return null;
-			const iso = new Date().toISOString();
-			return `export const buildTime = ${JSON.stringify(iso)};`;
-		},
-	};
-}
-
 // ────────────────────────────── Vite ──────────────────────────
 export default defineConfig(({ mode }) => {
 	const fileEnv = loadEnv(mode, process.cwd(), "");
@@ -225,7 +212,6 @@ export default defineConfig(({ mode }) => {
 			adsBridgePlugin(),
 			react(),
 			checker({ typescript: true }),
-			virtualBuildInfo(),
 			mode === "production" &&
 				compression({
 					algorithm: "brotliCompress",
