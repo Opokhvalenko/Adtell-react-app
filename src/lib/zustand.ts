@@ -1,37 +1,22 @@
-import { create, type StateCreator } from "zustand";
-import { devtools, persist } from "zustand/middleware";
+import {
+	create,
+	type StateCreator,
+	type StoreApi,
+	type UseBoundStore,
+} from "zustand";
+import { devtools } from "zustand/middleware";
 
-type Options = {
-	persist?: boolean;
-	label?: string;
-};
-
-type WithPersist<T> = StateCreator<T, [["zustand/persist", unknown]], []>;
-type WithDevtools<T> = StateCreator<T, [["zustand/devtools", never]], []>;
-
+/**
+ * In-memory store with Redux DevTools (under `name`) in dev builds only. Nothing is persisted: the
+ * session lives in httpOnly cookies and the theme writes its own key, so no store state ever lands in
+ * localStorage. The `DEV` check is replaced at build time, so production bundles carry no DevTools code.
+ */
 export function createStore<T>(
 	name: string,
 	init: StateCreator<T, [], []>,
-	opts: Options = {},
-) {
-	const isDev = import.meta.env.MODE !== "production";
-	const label = opts.label ?? name;
-
-	let wrapped: StateCreator<T, [], []> = init;
-
-	if (opts.persist !== false) {
-		const p = persist(wrapped as WithPersist<T>, {
-			name,
-		}) as unknown as StateCreator<T, [], []>;
-		wrapped = p;
+): UseBoundStore<StoreApi<T>> {
+	if (!import.meta.env.DEV) {
+		return create<T>()(init);
 	}
-
-	if (isDev) {
-		const d = devtools(wrapped as WithDevtools<T>, {
-			name: label,
-		}) as unknown as StateCreator<T, [], []>;
-		wrapped = d;
-	}
-
-	return create<T>()(wrapped);
+	return create<T>()(devtools(init, { name }));
 }

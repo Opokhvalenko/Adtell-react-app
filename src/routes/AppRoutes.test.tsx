@@ -160,6 +160,16 @@ describe("page frame", () => {
 		expect(urls.some((u) => u.includes("/analytics/stats"))).toBe(false);
 	});
 
+	it("the removed /news/:id/modal preview shows the 404 page, not the article", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/news/a1/modal");
+
+		expect(
+			await screen.findByRole("heading", { name: NOT_FOUND_TEXT.title }),
+		).toBeInTheDocument();
+		expect(screen.getByText("/news/a1/modal")).toBeInTheDocument();
+	});
+
 	it("an unknown address shows a 404 page instead of jumping home", async () => {
 		useAuth.setState({ isLoggedIn: false, isLoading: false });
 		renderAt("/definitely-missing?x=1");

@@ -22,9 +22,6 @@
 			"!src/tailwind.css",
 			"!public/prebid",
 			"!src/index.css",
-			"dist/",
-			"!build/",
-			"!src/tailwind.css",
 			"!**/*.min.css"
 		],
 		"ignoreUnknown": false

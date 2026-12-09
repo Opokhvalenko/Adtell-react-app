@@ -23,15 +23,13 @@
 		"resolveJsonModule": true,
 		"baseUrl": ".",
 		"paths": {
-			"@/*": ["./src/*"],
-			"modules/*": ["./public/modules/*"]
+			"@/*": ["./src/*"]
 		},
 
 		"allowJs": true,
 		"checkJs": false,
 
-		"types": ["vite/client", "react", "react-dom"],
-		"typeRoots": ["./node_modules/@types", "./src"]
+		"types": ["vite/client", "react", "react-dom"]
 	},
 	"include": ["src", "src/vite-env.d.ts", "modules"],
 	"exclude": [
