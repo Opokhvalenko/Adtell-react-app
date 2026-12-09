@@ -2,7 +2,7 @@ import type { JSX } from "react";
 import { useEffect, useId, useMemo, useRef } from "react";
 import { ensureAdsModule, getAdsModule } from "@/lib/ads/window";
 import { cn } from "@/lib/cn";
-import { reportError } from "@/reporting/errors-lazy";
+import { reportError } from "@/reporting/errors";
 
 type Runtime = {
 	registry?: Record<string, { sizes: SizeTuple[]; type: AdSlotType }>;

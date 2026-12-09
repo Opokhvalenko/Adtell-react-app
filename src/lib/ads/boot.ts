@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { reportError } from "@/reporting/errors-lazy";
+import { reportError } from "@/reporting/errors";
 import { getAdsModule } from "./window";
 
 let booted = false;

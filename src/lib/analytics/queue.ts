@@ -1,4 +1,5 @@
 import { sendAnalyticsBatch } from "@/reporting/client-analytics";
+import { reportError } from "@/reporting/errors";
 import type { BaseEvent } from "./events";
 
 const BATCH = Number(import.meta.env.VITE_REPORTING_BATCH ?? 20);
@@ -30,7 +31,6 @@ async function flush(opts?: { unloading?: boolean }) {
 	try {
 		await sendAnalyticsBatch(copy, opts);
 	} catch (err) {
-		const { reportError } = await import("@/reporting/errors");
 		reportError(err, { where: "analytics:flush", batchSize: copy.length });
 	}
 }

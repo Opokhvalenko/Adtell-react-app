@@ -1,9 +1,12 @@
 import * as Sentry from "@sentry/react";
+import { scrubEvent } from "./sentryScrub";
 
 const APP_VERSION = import.meta.env.VITE_APP_VERSION || "1.0.0";
-/** Share of transactions traced in production; every one in development. */
-const TRACES_SAMPLE_RATE_PROD = 0.1;
-const TRACES_SAMPLE_RATE_DEV = 1;
+const BROWSER_EXTENSION_URLS = [
+	/^chrome-extension:\/\//,
+	/^moz-extension:\/\//,
+	/^safari-(web-)?extension:\/\//,
+];
 
 export function initSentry() {
 	// Without a DSN there is nowhere to send events
@@ -12,25 +15,14 @@ export function initSentry() {
 	Sentry.init({
 		dsn: import.meta.env.VITE_SENTRY_DSN,
 		environment: import.meta.env.MODE || "development",
-		tracesSampleRate:
-			import.meta.env.MODE === "production"
-				? TRACES_SAMPLE_RATE_PROD
-				: TRACES_SAMPLE_RATE_DEV,
 		debug: import.meta.env.MODE === "development",
-		// No session replay: it would record what users type and read on the page
-		beforeSend(event) {
-			if (event.request?.url?.includes("password")) return null;
-			if (event.request?.data) {
-				const data =
-					typeof event.request.data === "string"
-						? event.request.data
-						: JSON.stringify(event.request.data);
-				if (data.includes("password") || data.includes("token")) {
-					event.request.data = "[filtered]";
-				}
-			}
-			return event;
-		},
+		// No IP, cookies or user data from the SDK; scrubEvent removes the rest
+		sendDefaultPii: false,
+		// Errors from browser extensions are not ours
+		denyUrls: BROWSER_EXTENSION_URLS,
+		// Also scrubs breadcrumbs. No session replay: it would record what users type.
+		// No tracing either: transactions would need their own beforeSendTransaction scrub.
+		beforeSend: scrubEvent,
 		initialScope: { tags: { component: "frontend", version: APP_VERSION } },
 	});
 
@@ -38,11 +30,7 @@ export function initSentry() {
 }
 
 export const captureException = Sentry.captureException;
-export const captureMessage = Sentry.captureMessage;
-export const addBreadcrumb = Sentry.addBreadcrumb;
-export const setUser = Sentry.setUser;
-export const setContext = Sentry.setContext;
-export const setTag = Sentry.setTag;
+// No setUser on purpose: release-health sessions send user.id/email without beforeSend
 
 export const SentryErrorBoundary = Sentry.ErrorBoundary;
 export const withProfiler = Sentry.withProfiler;

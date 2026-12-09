@@ -1,4 +1,4 @@
-import { reportError } from "@/reporting/errors-lazy";
+import { reportError } from "@/reporting/errors";
 
 export function ensureAdUid(): string {
 	const KEY = "ad_uid";
