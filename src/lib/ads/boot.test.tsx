@@ -1,13 +1,13 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { reportError } from "@/reporting/errors-lazy";
+import { reportError } from "@/reporting/errors";
 import {
 	markAdsBooted,
 	resetAdsBootForTests,
 	useAuctionForSlots,
 } from "./boot";
 
-vi.mock("@/reporting/errors-lazy", () => ({ reportError: vi.fn() }));
+vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 
 function stubModule(initAds: () => Promise<void> | void) {
 	Object.assign(window, { __ads: { initAds } });

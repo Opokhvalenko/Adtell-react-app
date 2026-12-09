@@ -207,10 +207,16 @@ export default defineConfig(({ mode }) => {
 
 	const enableSentry = !!env.VITE_SENTRY_DSN;
 	const uploadSourcemaps =
-		enableSentry && mode === "production" && env.SENTRY_UPLOAD === "true";
+		enableSentry &&
+		mode === "production" &&
+		env.SENTRY_UPLOAD === "true" &&
+		!!env.SENTRY_AUTH_TOKEN;
 
 	const releaseName =
-		env.SENTRY_RELEASE || env.GITHUB_SHA || `build-${Date.now()}`;
+		env.SENTRY_RELEASE ||
+		env.VERCEL_GIT_COMMIT_SHA ||
+		env.GITHUB_SHA ||
+		`build-${Date.now()}`;
 
 	/**
 	 * The paths `vercel.json` sends to the backend, so the build behaves the same under
@@ -279,13 +285,21 @@ export default defineConfig(({ mode }) => {
 					project: env.SENTRY_PROJECT,
 					authToken: env.SENTRY_AUTH_TOKEN,
 					release: { name: releaseName },
-					sourcemaps: { assets: "./dist/**" },
+					telemetry: false,
+					// A failed upload only logs (the deploy goes on, stacks stay minified); the maps
+					// are still deleted, and a failed delete stops the build: none reach the host
+					sourcemaps: {
+						assets: "./dist/**",
+						// The host must never serve the maps: they expose the source
+						filesToDeleteAfterUpload: ["./dist/**/*.map"],
+					},
 				}),
 		].filter(Boolean) as PluginOption[],
 
 		build: {
 			target: "es2022",
-			sourcemap: enableSentry ? "hidden" : false,
+			// Maps only when they go to Sentry; otherwise Vercel would publish them
+			sourcemap: uploadSourcemaps ? "hidden" : false,
 			minify: "terser",
 			// No console output in production; uncaught errors still reach Sentry via its global handlers
 			terserOptions: { compress: { drop_console: true, drop_debugger: true } },

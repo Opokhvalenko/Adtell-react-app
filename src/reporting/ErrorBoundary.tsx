@@ -1,5 +1,5 @@
 import React from "react";
-import { reportError } from "@/reporting/errors-lazy";
+import { reportError } from "@/reporting/errors";
 
 type ErrorBoundaryProps = {
 	children: React.ReactNode;

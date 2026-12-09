@@ -1,38 +1,20 @@
+import { captureException } from "@/lib/sentry";
+
 type Extra = Record<string, unknown>;
 
-const LOG_ENDPOINT = import.meta.env.VITE_LOG_URL || "/analytics/events";
-
+/**
+ * Sends an error to Sentry. Without a DSN Sentry is not initialised and this is a no-op.
+ * Sensitive fields in `extra` are removed by `scrubEvent` in Sentry's `beforeSend`.
+ */
 export function reportError(err: unknown, extra: Extra = {}): void {
-	const payload =
-		err instanceof Error
-			? { name: err.name, message: err.message, stack: err.stack }
-			: { name: "UnknownError", message: String(err) };
-
-	console.error("[app:error]", { ...payload, ...extra });
-
-	const body = JSON.stringify({
-		...payload,
-		...extra,
-		ts: Date.now(),
-		url: location.href,
-	});
-
+	if (import.meta.env.DEV) {
+		console.error("[app:error]", err, extra);
+	}
 	try {
-		if ("sendBeacon" in navigator) {
-			navigator.sendBeacon(
-				LOG_ENDPOINT,
-				new Blob([body], { type: "application/json" }),
-			);
-			return;
-		}
-	} catch {}
-
-	void fetch(LOG_ENDPOINT, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body,
-		keepalive: true,
-	}).catch(() => {});
+		captureException(err, { extra });
+	} catch {
+		// Reporting must never break the page that is already handling an error
+	}
 }
 
 export async function tryOrThrow<T>(
