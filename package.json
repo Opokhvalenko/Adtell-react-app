@@ -61,7 +61,7 @@
 		"husky": "^9.1.7",
 		"jsdom": "^27.0.0",
 		"playwright": "^1.58.2",
-		"rollup-plugin-visualizer": "^6.0.3",
+		"rollup-plugin-visualizer": "^7.3.0",
 		"tailwindcss": "^4.1.14",
 		"terser": "^5.44.0",
 		"typescript": "~5.8.3",
