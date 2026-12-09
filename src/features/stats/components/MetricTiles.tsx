@@ -1,3 +1,5 @@
+import { STAT_TILE_FRAME, StatTileText } from "@/components/ui/StatTile";
+import { cn } from "@/lib/cn";
 import { METRIC_KEYS, type MetricKey } from "../types";
 import type { StatsSummary } from "../utils/summary";
 
@@ -55,26 +57,20 @@ export function MetricTiles({
 						type="button"
 						aria-pressed={active}
 						onClick={() => toggle(key)}
-						className={[
-							"min-w-0 rounded-card border p-3 text-left transition-colors duration-150 sm:p-4",
+						className={cn(
+							STAT_TILE_FRAME,
+							"transition-colors duration-150",
 							"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page",
 							active
 								? "border-accent bg-surface"
 								: "border-border bg-surface-2/50 hover:bg-surface",
-						].join(" ")}
-					>
-						<span className="block truncate text-xs font-medium text-muted">
-							{meta[key].label}
-						</span>
-						<span className="mt-1 block truncate text-lg font-semibold tabular-nums text-fg sm:text-2xl">
-							{unknown || value === null ? "—" : meta[key].fmt(value)}
-						</span>
-						{hint && (
-							// Wraps on a 375 px phone instead of cutting the explanation off
-							<span className="mt-1 line-clamp-2 text-xs text-muted">
-								{hint}
-							</span>
 						)}
+					>
+						<StatTileText
+							label={meta[key].label}
+							value={unknown || value === null ? "—" : meta[key].fmt(value)}
+							hint={hint}
+						/>
 						{/* The state is already in aria-pressed; this line is for sighted users */}
 						<span
 							aria-hidden="true"

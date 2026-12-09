@@ -1,5 +1,6 @@
 import { ANALYTICS_STATS } from "@/config/analytics";
 import { apiFetch } from "@/lib/http";
+import { HTTP_TOO_MANY, RequestError } from "@/lib/requestError";
 import type { MetricKey, StatRow } from "./types";
 
 export interface StatsQuery {
@@ -10,9 +11,9 @@ export interface StatsQuery {
 }
 
 /** A failed stats request; the UI maps the status to its own message, never the server text. */
-export class StatsRequestError extends Error {
-	constructor(readonly status: number) {
-		super(`Stats request failed with status ${status}`);
+export class StatsRequestError extends RequestError {
+	constructor(status: number) {
+		super(status, "Stats");
 		this.name = "StatsRequestError";
 	}
 }
@@ -41,7 +42,6 @@ export async function fetchStats(q: StatsQuery): Promise<StatRow[]> {
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_BAD_REQUEST = 400;
-const HTTP_TOO_MANY = 429;
 
 export const STATS_ERROR_TEXT = {
 	session: "Your session has expired. Please sign in again.",

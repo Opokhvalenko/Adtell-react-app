@@ -1,0 +1,364 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WAKE_UP_TEXT } from "@/components/WakeUpNotice";
+import { COLD_START_HINT_MS } from "@/config/timing";
+import { PATHS } from "@/routes/paths";
+import AdvertisePage from "./AdvertisePage";
+import { AD_FORMATS } from "./adFormats";
+import {
+	audienceErrorMessage,
+	fetchAudienceSummary,
+	SummaryRequestError,
+} from "./api";
+import {
+	ADVERTISE_TEXT,
+	AUDIENCE_ERROR_TEXT,
+	FORMAT_TEXT,
+	STEPS,
+} from "./text";
+
+const SUMMARY = {
+	from: "2026-11-09",
+	to: "2026-12-09",
+	pageViews: 1240,
+	auctions: 980,
+	bids: 3189,
+	wins: 412,
+};
+
+const json = (body: unknown, status = 200) =>
+	new Response(JSON.stringify(body), {
+		status,
+		headers: { "content-type": "application/json" },
+	});
+
+const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>();
+
+/** Retries stay on (the page's own rule), but without the waits between them. */
+function renderPage(): QueryClient {
+	const client = new QueryClient({
+		defaultOptions: { queries: { retryDelay: 0 } },
+	});
+	render(
+		<QueryClientProvider client={client}>
+			<MemoryRouter>
+				<AdvertisePage />
+			</MemoryRouter>
+		</QueryClientProvider>,
+	);
+	return client;
+}
+
+beforeEach(() => {
+	fetchMock.mockReset();
+	vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
+
+describe("fetchAudienceSummary", () => {
+	it("returns the summary", async () => {
+		fetchMock.mockResolvedValue(json(SUMMARY));
+		await expect(fetchAudienceSummary()).resolves.toEqual(SUMMARY);
+		expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(
+			/\/api\/analytics\/summary$/,
+		);
+	});
+
+	it.each([503, 429, 500])("throws the status of a %i", async (status) => {
+		fetchMock.mockResolvedValue(json({ message: "raw server text" }, status));
+		await expect(fetchAudienceSummary()).rejects.toEqual(
+			new SummaryRequestError(status),
+		);
+	});
+
+	it.each([
+		["a missing count", { ...SUMMARY, wins: undefined }],
+		["a negative count", { ...SUMMARY, bids: -1 }],
+		["a fraction", { ...SUMMARY, auctions: 1.5 }],
+		["a number as text", { ...SUMMARY, pageViews: "1240" }],
+		["no dates", { ...SUMMARY, from: undefined }],
+		["an array", [SUMMARY]],
+		["null", null],
+	])("treats %s as an error, never as zeros", async (_case, body) => {
+		fetchMock.mockResolvedValue(json(body));
+		await expect(fetchAudienceSummary()).rejects.toEqual(
+			new SummaryRequestError(0),
+		);
+	});
+});
+
+describe("audienceErrorMessage", () => {
+	it("tells a rate-limited visitor to wait", () => {
+		expect(audienceErrorMessage(new SummaryRequestError(429))).toBe(
+			AUDIENCE_ERROR_TEXT.busy,
+		);
+	});
+
+	it.each([
+		new SummaryRequestError(503),
+		new SummaryRequestError(0),
+		new TypeError("Failed to fetch"),
+	])("shows one plain message for anything else (%s)", (error) => {
+		expect(audienceErrorMessage(error)).toBe(AUDIENCE_ERROR_TEXT.unavailable);
+	});
+});
+
+describe("AdvertisePage", () => {
+	it("shows the audience totals with the window's dates", async () => {
+		fetchMock.mockResolvedValue(json(SUMMARY));
+		renderPage();
+
+		const list = await screen.findByRole("list", {
+			name: ADVERTISE_TEXT.audienceList,
+		});
+		const tiles = within(list).getAllByRole("listitem");
+		expect(tiles.map((t) => t.textContent)).toEqual([
+			`${ADVERTISE_TEXT.pageViews}1,240`,
+			`${ADVERTISE_TEXT.auctions}980`,
+			`${ADVERTISE_TEXT.bids}3,189`,
+			`${ADVERTISE_TEXT.wins}412`,
+		]);
+		expect(screen.getByText("9 Nov – 9 Dec 2026")).toBeInTheDocument();
+		expect(
+			screen.getByText(ADVERTISE_TEXT.audienceSub, { exact: false }),
+		).toBeInTheDocument();
+	});
+
+	it("shows large totals in short form", async () => {
+		fetchMock.mockResolvedValue(
+			json({ ...SUMMARY, pageViews: 2_147_483_647, wins: 1 }),
+		);
+		renderPage();
+
+		const list = await screen.findByRole("list", {
+			name: ADVERTISE_TEXT.audienceList,
+		});
+		expect(within(list).getByText("2.1B")).toBeInTheDocument();
+	});
+
+	it("says loading while the request runs, and why it is slow after a while", () => {
+		vi.useFakeTimers();
+		fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+		renderPage();
+
+		expect(screen.getByText(ADVERTISE_TEXT.loading)).toBeInTheDocument();
+		act(() => vi.advanceTimersByTime(COLD_START_HINT_MS - 1));
+		expect(screen.queryByText(ADVERTISE_TEXT.wakeUp)).not.toBeInTheDocument();
+		act(() => vi.advanceTimersByTime(1));
+		expect(screen.getByText(ADVERTISE_TEXT.wakeUp)).toBeInTheDocument();
+		// The page's own words, not the generic notice
+		expect(screen.queryByText(WAKE_UP_TEXT)).not.toBeInTheDocument();
+		// Formats and steps do not wait for the numbers
+		expect(
+			screen.getByRole("heading", { name: ADVERTISE_TEXT.formatsTitle }),
+		).toBeInTheDocument();
+	});
+
+	it("says «New site» instead of zeros when nothing happened in the window", async () => {
+		fetchMock.mockResolvedValue(
+			json({ ...SUMMARY, pageViews: 0, auctions: 0, bids: 0, wins: 0 }),
+		);
+		renderPage();
+
+		expect(
+			await screen.findByText(ADVERTISE_TEXT.emptyTitle),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole("list", { name: ADVERTISE_TEXT.audienceList }),
+		).not.toBeInTheDocument();
+		// The window is still named, so «New site» reads as «nothing yet», not as broken
+		expect(screen.getByText("9 Nov – 9 Dec 2026")).toBeInTheDocument();
+	});
+
+	it("shows the counts it has even without page views, not «New site»", async () => {
+		fetchMock.mockResolvedValue(
+			json({ ...SUMMARY, pageViews: 0, auctions: 5, bids: 20, wins: 2 }),
+		);
+		renderPage();
+
+		const list = await screen.findByRole("list", {
+			name: ADVERTISE_TEXT.audienceList,
+		});
+		expect(within(list).getAllByRole("listitem")[2]).toHaveTextContent(
+			`${ADVERTISE_TEXT.bids}20`,
+		);
+		expect(
+			screen.queryByText(ADVERTISE_TEXT.emptyTitle),
+		).not.toBeInTheDocument();
+	});
+
+	it("a retry that fails again brings the error and «Try again» back", async () => {
+		fetchMock.mockImplementation(() => Promise.resolve(json({}, 429)));
+		renderPage();
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: ADVERTISE_TEXT.retry }),
+		);
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			AUDIENCE_ERROR_TEXT.busy,
+		);
+		expect(
+			screen.getByRole("button", { name: ADVERTISE_TEXT.retry }),
+		).toBeInTheDocument();
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("shows an error with «Try again», and the numbers after a successful retry", async () => {
+		// A 5xx is tried three times in all before the error shows
+		const down = () => json({ message: "Summary unavailable" }, 503);
+		fetchMock
+			.mockResolvedValueOnce(down())
+			.mockResolvedValueOnce(down())
+			.mockResolvedValueOnce(down());
+		let answer: (res: Response) => void = () => {};
+		fetchMock.mockImplementationOnce(
+			() =>
+				new Promise<Response>((resolve) => {
+					answer = resolve;
+				}),
+		);
+		renderPage();
+
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			AUDIENCE_ERROR_TEXT.unavailable,
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+		expect(screen.queryByText("Summary unavailable")).not.toBeInTheDocument();
+		// The rest of the page still works
+		expect(
+			screen.getAllByRole("link", { name: ADVERTISE_TEXT.createAd }),
+		).toHaveLength(2);
+
+		const retry = screen.getByRole("button", { name: ADVERTISE_TEXT.retry });
+		retry.focus();
+		fireEvent.click(retry);
+		// While it runs: the skeleton again, a status for screen readers, focus on the heading
+		const heading = screen.getByRole("heading", {
+			name: ADVERTISE_TEXT.audienceTitle,
+		});
+		expect(heading).toHaveFocus();
+		expect(await screen.findByText(ADVERTISE_TEXT.loading)).toBeInTheDocument();
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+		expect(fetchMock).toHaveBeenCalledTimes(4);
+
+		await act(async () => answer(json(SUMMARY)));
+		expect(
+			await screen.findByRole("list", { name: ADVERTISE_TEXT.audienceList }),
+		).toBeInTheDocument();
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+		expect(heading).toHaveFocus();
+		expect(screen.queryByText(ADVERTISE_TEXT.loading)).not.toBeInTheDocument();
+	});
+
+	it.each([
+		[503, "unavailable"],
+		[429, "rate-limited"],
+	])(
+		"keeps the numbers it has when a later refresh fails (%i, %s)",
+		async (status) => {
+			fetchMock
+				.mockResolvedValueOnce(json(SUMMARY))
+				// A fresh Response per call: a body can be read only once
+				.mockImplementation(() => Promise.resolve(json({}, status)));
+			const client = renderPage();
+			await screen.findByRole("list", { name: ADVERTISE_TEXT.audienceList });
+
+			await act(() => client.refetchQueries());
+			// The refresh really failed: the query holds an error next to the old data
+			await waitFor(() =>
+				expect(client.getQueryState(["audience-summary"])?.status).toBe(
+					"error",
+				),
+			);
+
+			expect(
+				screen.getByRole("list", { name: ADVERTISE_TEXT.audienceList }),
+			).toBeInTheDocument();
+			expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+		},
+	);
+
+	it("shows a zero for wins when there were views but no wins, not «New site»", async () => {
+		fetchMock.mockResolvedValue(
+			json({ ...SUMMARY, pageViews: 50, auctions: 40, bids: 120, wins: 0 }),
+		);
+		renderPage();
+
+		const list = await screen.findByRole("list", {
+			name: ADVERTISE_TEXT.audienceList,
+		});
+		expect(within(list).getAllByRole("listitem")[3]).toHaveTextContent(
+			`${ADVERTISE_TEXT.wins}0`,
+		);
+		expect(
+			screen.queryByText(ADVERTISE_TEXT.emptyTitle),
+		).not.toBeInTheDocument();
+	});
+
+	it("tells a rate-limited visitor to wait a minute", async () => {
+		fetchMock.mockResolvedValue(json({}, 429));
+		renderPage();
+
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			AUDIENCE_ERROR_TEXT.busy,
+		);
+		// A 4xx will not pass on retry: asked once, not three times
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("has one h1, a section per block and the three formats and steps", () => {
+		fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+		renderPage();
+
+		expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+		for (const title of [
+			ADVERTISE_TEXT.audienceTitle,
+			ADVERTISE_TEXT.formatsTitle,
+			ADVERTISE_TEXT.stepsTitle,
+		]) {
+			expect(screen.getByRole("region", { name: title })).toBeInTheDocument();
+		}
+		const formats = screen.getByRole("list", {
+			name: ADVERTISE_TEXT.formatsList,
+		});
+		for (const format of AD_FORMATS) {
+			expect(
+				within(formats).getByRole("heading", {
+					name: FORMAT_TEXT[format.id].name,
+				}),
+			).toBeInTheDocument();
+		}
+		for (const step of STEPS) {
+			expect(
+				screen.getByRole("heading", { name: step.title }),
+			).toBeInTheDocument();
+		}
+	});
+
+	it("sends both calls to action to the form and the secondary one to Ad Demo", () => {
+		fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+		renderPage();
+
+		const ctas = screen.getAllByRole("link", { name: ADVERTISE_TEXT.createAd });
+		expect(ctas).toHaveLength(2);
+		for (const cta of ctas) expect(cta).toHaveAttribute("href", PATHS.createAd);
+		expect(
+			screen.getByRole("link", { name: ADVERTISE_TEXT.seeAuction }),
+		).toHaveAttribute("href", PATHS.adDemo);
+		// A link styled as a button, not a button inside a link
+		expect(screen.queryAllByRole("button")).toHaveLength(0);
+	});
+});

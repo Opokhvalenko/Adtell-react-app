@@ -1,19 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchStats, type StatsQuery, StatsRequestError } from "../api";
+import { retryUnlessClientError } from "@/lib/requestError";
+import { fetchStats, type StatsQuery } from "../api";
 import type { StatRow } from "../types";
 
-const MAX_RETRIES = 2;
-const HTTP_CLIENT_ERROR = 400;
-const HTTP_SERVER_ERROR = 500;
-
 /** A 4xx (bad range, expired session) will not succeed on retry; show it at once. */
-export const shouldRetry = (failures: number, error: unknown) =>
-	failures < MAX_RETRIES &&
-	!(
-		error instanceof StatsRequestError &&
-		error.status >= HTTP_CLIENT_ERROR &&
-		error.status < HTTP_SERVER_ERROR
-	);
+export const shouldRetry = retryUnlessClientError;
 
 export function useStatsQuery(q: StatsQuery) {
 	return useQuery<StatRow[]>({

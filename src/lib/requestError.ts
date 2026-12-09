@@ -1,0 +1,36 @@
+/**
+ * A failed API request. The UI maps `status` to its own message and never shows the server text.
+ * `status` is 0 when the answer arrived but was not the shape the page expects.
+ */
+export class RequestError extends Error {
+	constructor(
+		readonly status: number,
+		what: string,
+	) {
+		super(`${what} request failed with status ${status}`);
+		this.name = "RequestError";
+	}
+}
+
+/** Rate limit: the visitor should wait, not retry at once. */
+export const HTTP_TOO_MANY = 429;
+
+const MAX_RETRIES = 2;
+const HTTP_CLIENT_ERROR = 400;
+const HTTP_SERVER_ERROR = 500;
+
+/**
+ * TanStack Query `retry`: a 4xx (bad input, expired session, rate limit) will not succeed on
+ * retry, so it shows at once; a 5xx or a network error is tried twice more.
+ */
+export function retryUnlessClientError(
+	failures: number,
+	error: unknown,
+): boolean {
+	if (failures >= MAX_RETRIES) return false;
+	return !(
+		error instanceof RequestError &&
+		error.status >= HTTP_CLIENT_ERROR &&
+		error.status < HTTP_SERVER_ERROR
+	);
+}

@@ -1,0 +1,74 @@
+/** Every visible text of the Advertise page. */
+export const ADVERTISE_TEXT = {
+	eyebrow: "For advertisers",
+	title: "Advertise on AdTell",
+	lead: "Put your banner next to tech news. Bidders compete for every view in a live Prebid auction, and you can follow bids and wins in Stats.",
+	createAd: "Create your first ad",
+	seeAuction: "See a live auction",
+
+	audienceTitle: "Audience",
+	// Not audited reach: the event route is public and counts the author's own visits too
+	audienceSub: "Demo traffic, last 30 days",
+	audienceList: "Audience totals, last 30 days",
+	pageViews: "Page views",
+	auctions: "Auctions",
+	bids: "Bids",
+	wins: "Wins",
+	loading: "Loading audience numbers",
+	emptyTitle: "New site",
+	emptyText: "Numbers appear after the first auctions.",
+	retry: "Try again",
+	wakeUp:
+		"The demo server runs on free hosting and is waking up, so the numbers can take up to a minute.",
+
+	formatsTitle: "Formats",
+	formatsSub:
+		"The same sizes the auction asks bidders for. Previews are not to scale.",
+	formatsList: "Ad formats",
+
+	stepsTitle: "How it works",
+	stepsSub: "Three steps from upload to your first impression.",
+
+	ctaTitle: "Ready to run your first ad?",
+	ctaText: "Sign in with the demo account or create your own.",
+} as const;
+
+/** Name and placement of each ad format, by its id in AD_FORMATS. */
+export const FORMAT_TEXT = {
+	leaderboard: {
+		name: "Leaderboard",
+		where: "Top of every reader page.",
+	},
+	"medium-rectangle": {
+		name: "Medium rectangle",
+		where: "Beside the content on wide screens, inside the feed on phones.",
+	},
+	"mobile-banner": {
+		name: "Mobile banner",
+		where: "Top of the page on phones.",
+	},
+} as const;
+
+export type AdFormatId = keyof typeof FORMAT_TEXT;
+
+export const AUDIENCE_ERROR_TEXT = {
+	busy: "Too many requests. Try again in a minute.",
+	unavailable: "Audience numbers are unavailable right now.",
+} as const;
+
+export type Step = { title: string; text: string };
+
+export const STEPS: readonly Step[] = [
+	{
+		title: "Upload a creative",
+		text: "Pick a size, set min and max CPM, geo and a daily cap.",
+	},
+	{
+		title: "Bidders compete",
+		text: "Every page view runs a Prebid auction between the bidders and your line item.",
+	},
+	{
+		title: "The best bid shows",
+		text: "Wins and CPM land in Stats, by day, event and adapter.",
+	},
+];
