@@ -16,7 +16,7 @@
 			"destination": "https://addtell-backend.onrender.com/public/:path*"
 		},
 		{
-			"source": "/(.*)",
+			"source": "/((?!assets/|images/|fonts/|prebid/|.*\\.[^/]+$).*)",
 			"destination": "/"
 		}
 	],

@@ -78,11 +78,65 @@ describe("rewrites to the backend (vercel.json)", () => {
 		);
 	});
 
-	it("everything else falls back to the app", () => {
-		expect(config.rewrites?.at(-1)).toEqual({
-			source: "/(.*)",
-			destination: "/",
-		});
+	it("the app fallback is the last rewrite, after the backend ones", () => {
+		expect(config.rewrites?.at(-1)?.destination).toBe("/");
+	});
+});
+
+describe("app fallback rewrite (vercel.json)", () => {
+	const fallback = config.rewrites?.at(-1);
+	// Vercel serves real files before rewrites; this rule decides what a
+	// MISSING path returns. With only unnamed groups the source is a plain regexp.
+	// Assumed case-insensitive like path-to-regexp's default; the preview curl list
+	// in the PR is the real judge. The query string is never part of the match.
+	const toApp = (path: string) =>
+		fallback !== undefined &&
+		new RegExp(`^${fallback.source}$`, "i").test(path);
+
+	it.each([
+		"/",
+		"/login",
+		"/register",
+		"/advertise",
+		"/stats",
+		"/stats/",
+		"/ads/create",
+		"/ads/demo",
+		"/news/68e2cf52a1b2c3d4e5f60718",
+		"/news/68e2cf52a1b2c3d4e5f60718/modal",
+		"/unknown-page",
+		"/новини",
+		"//double-slash",
+		// a dot only counts in the last segment
+		"/foo.bar/",
+		// folder names without a slash are harmless: the app shows its 404 page
+		"/assets",
+		"/images",
+	])("client route %s loads the app", (path) => {
+		expect(toApp(path)).toBe(true);
+	});
+
+	// Real files are served before rewrites; a missing one now gets a 404
+	// instead of the app's HTML with status 200
+	it.each([
+		"/assets/missing-123.js",
+		"/assets/index-DEcv36sg.css",
+		"/assets/no-extension",
+		"/ASSETS/no-extension",
+		"/images/",
+		"/images/og-image.png",
+		"/fonts/inter.woff2",
+		"/prebid/prebid.js",
+		"/robots.txt",
+		"/sitemap.xml",
+		"/favicon.ico",
+		"/FAVICON.ICO",
+		"/site.webmanifest",
+		"/.env",
+		"/wp-login.php",
+		"/файл.png",
+	])("file or asset path %s is not swallowed by the app", (path) => {
+		expect(toApp(path)).toBe(false);
 	});
 });
 
