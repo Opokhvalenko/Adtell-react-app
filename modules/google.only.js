@@ -62,7 +62,11 @@ function ensurePlaceholder(id, text, size) {
 		ph.className = "ads-placeholder";
 		el.appendChild(ph);
 	}
-	ph.innerHTML = `<span class="ads-dot"></span><span>${id}: ${text}</span>`;
+	const dot = document.createElement("span");
+	dot.className = "ads-dot";
+	const label = document.createElement("span");
+	label.textContent = `${id}: ${text}`;
+	ph.replaceChildren(dot, label);
 	setWrapSize(el, size || (id === "ad-top" ? DEFAULT_TOP : DEFAULT_SIDE));
 }
 function pushLog(type, payload) {

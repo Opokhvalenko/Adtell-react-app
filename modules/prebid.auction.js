@@ -801,7 +801,8 @@ function preferredBidderFor(code) {
 function getBidsForCode(code) {
 	try {
 		const resp = w.pbjs.getBidResponsesForAdUnitCode?.(code) || {};
-		return Array.isArray(resp.bids) ? resp.bids : [];
+		// A bid that cannot be shown must not win a slot a renderable bid could fill
+		return Array.isArray(resp.bids) ? resp.bids.filter(isRenderableBid) : [];
 	} catch {
 		return [];
 	}
@@ -911,8 +912,8 @@ function renderDirect(winner) {
 		el.innerHTML = "";
 	} catch {}
 
-	// No markup and no ad URL: an honest empty slot instead of an empty frame
-	if (!winner.ad && !winner.adUrl) {
+	// No markup and no usable ad URL: an honest empty slot instead of an empty frame
+	if (!isRenderableBid(winner)) {
 		renderEmptySlot(id);
 		return;
 	}
@@ -925,15 +926,46 @@ function renderDirect(winner) {
 /**
  * Bid markup comes from third parties (and from any registered user via the own ad server),
  * so it runs in a sandboxed iframe WITHOUT `allow-same-origin`: its scripts get an opaque
- * origin and cannot read this page, its cookies or localStorage. Clicks may open new tabs.
- * An iframe filled with document.write would share the page's origin instead.
+ * origin and cannot read this page, its cookies or localStorage. An iframe filled with
+ * document.write would share the page's origin instead.
+ * Clicks may open the advertiser in a NEW tab (popups escape the sandbox, so the landing page
+ * works), but no `allow-top-navigation*`: a creative can never move this tab to a phishing page.
  */
-const AD_SANDBOX = [
+export const AD_SANDBOX = [
 	"allow-scripts",
 	"allow-popups",
 	"allow-popups-to-escape-sandbox",
-	"allow-top-navigation-by-user-activation",
 ].join(" ");
+
+/**
+ * A bid's `adUrl` becomes the frame's address, so only https is accepted: `javascript:` and
+ * `data:` would run inside the frame, `http:` is mixed content on this https site.
+ * Returns the parsed address, so the frame loads exactly the string that was checked.
+ */
+export function httpsAdUrl(value) {
+	if (typeof value !== "string") return null;
+	try {
+		const url = new URL(value);
+		return url.protocol === "https:" ? url.href : null;
+	} catch {
+		// Relative or malformed: not an ad address
+		return null;
+	}
+}
+
+export function isHttpsUrl(value) {
+	return httpsAdUrl(value) !== null;
+}
+
+/** Creative markup for the sandboxed srcdoc: a non-blank string. */
+export function hasMarkup(bid) {
+	return typeof bid?.ad === "string" && bid.ad.trim() !== "";
+}
+
+/** A bid the page can show: markup for the sandboxed srcdoc, or an https ad URL. */
+export function isRenderableBid(bid) {
+	return hasMarkup(bid) || isHttpsUrl(bid?.adUrl);
+}
 
 /**
  * A frame whose document's color-scheme differs from its <iframe> element's gets an opaque
@@ -957,10 +989,11 @@ export function createAdFrame(winner, width, height) {
 	// Exactly the creative's size, and see-through: a frame larger than the creative, or an
 	// opaque frame canvas, shows as a white edge on the dark theme
 	ifr.style.cssText = `display:block;border:0;width:${width}px;height:${height}px;overflow:hidden;background:transparent;color-scheme:${AD_FRAME_SCHEME}`;
-	if (winner.ad) {
-		ifr.srcdoc = `${AD_DOC_HEAD}${String(winner.ad)}`;
-	} else if (winner.adUrl) {
-		ifr.src = String(winner.adUrl);
+	if (hasMarkup(winner)) {
+		ifr.srcdoc = `${AD_DOC_HEAD}${winner.ad}`;
+	} else {
+		const adUrl = httpsAdUrl(winner.adUrl);
+		if (adUrl) ifr.src = adUrl;
 	}
 	return ifr;
 }
