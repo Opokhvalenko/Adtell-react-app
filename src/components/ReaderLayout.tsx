@@ -19,6 +19,7 @@ import Footer from "./Footer";
 import Header from "./Header";
 import { Logo } from "./Logo";
 import PageOutlet from "./PageOutlet";
+import SkipLink, { MAIN_CONTENT_CLASS, MAIN_CONTENT_ID } from "./SkipLink";
 
 export const AUTH_TEXT = {
 	lead: "News with a live ad auction behind every page.",
@@ -33,8 +34,16 @@ export const AUTH_TEXT = {
 function AuthShell() {
 	return (
 		<div className="min-h-screen flex flex-col">
+			<SkipLink />
 			<Header />
-			<main className="mx-auto grid w-full max-w-5xl flex-1 items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-16">
+			<main
+				id={MAIN_CONTENT_ID}
+				tabIndex={-1}
+				className={cn(
+					"mx-auto grid w-full max-w-5xl flex-1 items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-16",
+					MAIN_CONTENT_CLASS,
+				)}
+			>
 				<section className="hidden lg:block">
 					<Logo className="text-xl" />
 					<p className="mt-4 text-2xl font-semibold tracking-tight text-fg">
@@ -95,6 +104,7 @@ export default function ReaderLayout() {
 
 	return (
 		<div className="min-h-screen flex flex-col">
+			<SkipLink />
 			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
 			<Header />
 
@@ -128,7 +138,11 @@ export default function ReaderLayout() {
 					</aside>
 				)}
 
-				<main className="min-w-0">
+				<main
+					id={MAIN_CONTENT_ID}
+					tabIndex={-1}
+					className={cn("min-w-0", MAIN_CONTENT_CLASS)}
+				>
 					<PageOutlet />
 				</main>
 

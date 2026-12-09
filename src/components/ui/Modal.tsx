@@ -8,13 +8,14 @@ import {
 } from "@headlessui/react";
 import { Fragment, type PropsWithChildren, useRef } from "react";
 
-type Size = "sm" | "md" | "lg" | "xl" | "2xl";
+type Size = "sm" | "md" | "lg" | "xl" | "2xl" | "5xl";
 const sizeMap: Record<Size, string> = {
 	sm: "max-w-sm",
 	md: "max-w-md",
 	lg: "max-w-lg",
 	xl: "max-w-xl",
 	"2xl": "max-w-2xl",
+	"5xl": "max-w-5xl",
 };
 
 export type ModalProps = PropsWithChildren<{
@@ -45,7 +46,8 @@ export default function Modal({
 		<Transition appear show={open} as={Fragment}>
 			<Dialog
 				as="div"
-				className="relative z-50"
+				// Above the sticky header (z-50), whatever the DOM order
+				className="relative z-60"
 				onClose={onClose}
 				initialFocus={initialFocusRef ?? closeBtnRef}
 			>
