@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
 	fakePbjs,
+	lastAuctionId,
 	loadModule,
 	mountSlot,
 	SHORT_MS,
@@ -196,6 +197,7 @@ describe("initAds", () => {
 		let late = false;
 		const sameCreative = (code: string) => ({
 			adId: "same-creative",
+			auctionId: lastAuctionId(pbjs),
 			adUnitCode: code,
 			bidder: "other",
 			bidderCode: "other",

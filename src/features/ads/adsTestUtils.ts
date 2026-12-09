@@ -2,6 +2,7 @@ import { vi } from "vitest";
 
 export type RequestBidsArgs = {
 	adUnitCodes: string[];
+	auctionId?: string;
 	bidsBackHandler: () => Promise<void>;
 	ortb2?: {
 		site?: { page?: string; ext?: { data?: { section?: string } } };
@@ -51,10 +52,16 @@ export async function settle<T>(call: Promise<T>): Promise<T> {
 	return call;
 }
 
+/** The id the module gave its latest auction (real Prebid puts it on every bid of that auction). */
+export function lastAuctionId(pbjs: FakePbjs): string | undefined {
+	return pbjs.requestBids.mock.calls.at(-1)?.[0].auctionId;
+}
+
 /** A winning bid for `code` that renders as an ad frame. */
-export function bidFor(code: string, adId = `ad-${code}`) {
+export function bidFor(code: string, adId = `ad-${code}`, auctionId?: string) {
 	return {
 		adId,
+		auctionId,
 		adUnitCode: code,
 		bidder: "other",
 		bidderCode: "other",
@@ -65,11 +72,18 @@ export function bidFor(code: string, adId = `ad-${code}`) {
 	};
 }
 
-/** Every slot answers with its own bid. */
+/** Every slot answers with its own bid, from the latest auction. */
 export function answerWithBids(pbjs: FakePbjs): void {
 	Object.assign(pbjs, {
-		getBidResponsesForAdUnitCode: (code: string) => ({ bids: [bidFor(code)] }),
+		getBidResponsesForAdUnitCode: (code: string) => ({
+			bids: [bidFor(code, `ad-${code}`, lastAuctionId(pbjs))],
+		}),
 	});
+}
+
+/** The own ad server's answer for `/api/bid`, as the backend sends it. */
+export function ownLineItem(cpm = 5) {
+	return { adm: "<b>own ad</b>", w: 300, h: 250, cpm, lineItemId: "li-1" };
 }
 
 /** Answers the auction number `index` (0-based) and lets its render and guard finish. */
