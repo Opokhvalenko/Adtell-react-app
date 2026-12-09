@@ -4,7 +4,13 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-export const DATE_UNKNOWN = "Date unknown";
+/** Every word the article date can show. */
+export const DATE_TEXT = {
+	unknown: "Date unknown",
+	justNow: "Just now",
+	minAgo: (minutes: number): string => `${minutes} min ago`,
+	hAgo: (hours: number): string => `${hours} h ago`,
+};
 
 // One fixed locale and zone: the server stores UTC, and a fixed format keeps
 // server-side tests and screenshots stable across machines
@@ -97,12 +103,12 @@ export function formatArticleDate(
 	now: number = Date.now(),
 ): string {
 	const date = parseDate(value);
-	if (!date) return DATE_UNKNOWN;
+	if (!date) return DATE_TEXT.unknown;
 	if (isTooFarAhead(date, now)) return ABSOLUTE.format(date);
 	const age = now - date.getTime();
-	if (age < MINUTE_MS) return "Just now";
-	if (age < HOUR_MS) return `${Math.floor(age / MINUTE_MS)} min ago`;
-	if (age < DAY_MS) return `${Math.floor(age / HOUR_MS)} h ago`;
+	if (age < MINUTE_MS) return DATE_TEXT.justNow;
+	if (age < HOUR_MS) return DATE_TEXT.minAgo(Math.floor(age / MINUTE_MS));
+	if (age < DAY_MS) return DATE_TEXT.hAgo(Math.floor(age / HOUR_MS));
 	return ABSOLUTE.format(date);
 }
 
