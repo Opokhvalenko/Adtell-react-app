@@ -1,10 +1,18 @@
+/**
+ * Opens every page of a running app and saves a screenshot of each.
+ * Manual check, not part of the test suite (Node 22.12+):
+ *   BASE_URL=http://localhost:5173 node --experimental-strip-types scripts/check.ts
+ */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { requiredUrl } from "./env.ts";
 
+const USAGE =
+	"Usage: BASE_URL=http://localhost:5173 node --experimental-strip-types scripts/check.ts";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BASE = process.env.BASE_URL || "http://localhost:5173";
+const BASE = requiredUrl("BASE_URL", USAGE);
 const OUT = path.resolve(__dirname, "../screenshots");
 
 fs.mkdirSync(OUT, { recursive: true });

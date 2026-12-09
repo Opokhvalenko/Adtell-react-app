@@ -1,11 +1,19 @@
+/**
+ * Signs in and checks the Create ad form and Ad Demo of a running app.
+ * Manual check, not part of the test suite (Node 22.12+):
+ *   BASE_URL=https://<frontend> E2E_EMAIL=… E2E_PASSWORD=… node --experimental-strip-types scripts/check-shadow-form.ts
+ */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { e2eCredentials } from "./credentials";
+import { e2eCredentials } from "./credentials.ts";
+import { requiredUrl } from "./env.ts";
 
+const USAGE =
+	"Usage: BASE_URL=https://<frontend> E2E_EMAIL=… E2E_PASSWORD=… node --experimental-strip-types scripts/check-shadow-form.ts";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(__dirname, "../screenshots");
-const FE = "https://adtell-react-app.vercel.app";
+const FE = requiredUrl("BASE_URL", USAGE);
 
 async function run() {
 	const browser = await chromium.launch();

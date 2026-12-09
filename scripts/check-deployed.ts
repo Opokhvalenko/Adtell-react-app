@@ -1,11 +1,19 @@
+/**
+ * Checks a deployed frontend and its backend health, with screenshots.
+ * Manual check, not part of the test suite (Node 22.12+):
+ *   BASE_URL=https://<frontend> API_URL=https://<backend> node --experimental-strip-types scripts/check-deployed.ts
+ */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { requiredUrl } from "./env.ts";
 
+const USAGE =
+	"Usage: BASE_URL=https://<frontend> API_URL=https://<backend> node --experimental-strip-types scripts/check-deployed.ts";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(__dirname, "../screenshots");
-const FE = "https://adtell-react-app.vercel.app";
-const BE = "https://addtell-backend.onrender.com";
+const FE = requiredUrl("BASE_URL", USAGE);
+const BE = requiredUrl("API_URL", USAGE);
 
 async function run() {
 	const browser = await chromium.launch();

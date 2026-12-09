@@ -35,7 +35,21 @@ export default defineConfig({
 			provider: "v8",
 			reporter: ["text-summary", "html"],
 			reportsDirectory: "coverage",
-			include: ["src/**/*.{ts,tsx}"],
+			include: ["src/**/*.{ts,tsx}", "modules/**/*.js"],
+			exclude: [
+				// The GAM-only ad module: GAM is off in portfolio mode
+				"modules/google.only.js",
+				// Bootstrap: covered by the e2e suite
+				"src/main.tsx",
+				"src/**/*.{test,spec}.{ts,tsx}",
+				"src/**/*.d.ts",
+				"src/test/**",
+				// Test helper, not app code
+				"src/features/ads/adsTestUtils.ts",
+			],
+			// A ratchet, not a goal: 5 points under the 09.12.2026 result (statements 80.72,
+			// branches 71.32, functions 74.75, lines 82.54). Raise it when coverage grows.
+			thresholds: { statements: 75, branches: 66, functions: 69, lines: 77 },
 		},
 		watch: false,
 		reporters: "dot",

@@ -49,3 +49,6 @@ test-results/
 
 screenshots/deployed-*
 screenshots/auction-*
+
+# Playwright
+playwright-report/
