@@ -67,7 +67,9 @@ jobs:
   e2e:
     name: E2E (Playwright, mocked API)
     needs: ci
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is 26.04, which Playwright 1.58 cannot install browsers on.
+    # Move to ubuntu-latest together with a Playwright upgrade.
+    runs-on: ubuntu-24.04
     # A preview server that never starts must not hold a runner for hours
     timeout-minutes: 20
     # No secrets: every backend call is answered by e2e/fixtures.ts
