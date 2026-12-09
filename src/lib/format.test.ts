@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-	DATE_UNKNOWN,
+	DATE_TEXT,
 	firstValidDate,
 	formatAbsoluteDate,
 	formatArticleDate,
@@ -40,7 +40,11 @@ describe("formatArticleDate", () => {
 		["Room 101, 2024"],
 		["2026/12/07"],
 	])("reads %s as unknown", (value) => {
-		expect(formatArticleDate(value, NOW)).toBe(DATE_UNKNOWN);
+		expect(formatArticleDate(value, NOW)).toBe(DATE_TEXT.unknown);
+	});
+
+	it("keeps the visible unknown-date text", () => {
+		expect(formatArticleDate("foo 2001", NOW)).toBe("Date unknown");
 	});
 
 	it("uses minutes under an hour and hours under a day", () => {
