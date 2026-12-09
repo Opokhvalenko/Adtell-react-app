@@ -3,6 +3,7 @@ import { createMemoryRouter, Link, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/store/auth";
 import Header from "./Header";
+import { BRAND_NAME } from "./Logo";
 import { NAV_TEXT } from "./nav/navText";
 
 vi.mock("virtual:ads-config", async () => ({
@@ -65,14 +66,53 @@ describe("Header navigation", () => {
 		expect(screen.getAllByRole("banner")).toHaveLength(1);
 	});
 
-	it("shows Login and Sign up to a guest", () => {
+	it("shows a guest News in the nav and Sign in / Sign up beside it", () => {
 		useAuth.setState({ isLoggedIn: false, isLoading: false });
 		renderHeaderAt("/");
 
 		const nav = screen.getByRole("navigation", { name: NAV_TEXT.mainNav });
-		expect(within(nav).getByRole("link", { name: /login/i })).toBeVisible();
-		expect(within(nav).getByRole("link", { name: /sign up/i })).toBeVisible();
+		expect(
+			within(nav).getByRole("link", { name: NAV_TEXT.news }),
+		).toHaveAttribute("aria-current", "page");
 		expect(within(nav).queryByRole("link", { name: /stats/i })).toBeNull();
+		const banner = screen.getByRole("banner");
+		expect(
+			within(banner).getByRole("link", { name: /sign in/i }),
+		).toHaveAttribute("href", "/login");
+		expect(
+			within(banner).getByRole("link", { name: /sign up/i }),
+		).toBeVisible();
+	});
+
+	it.each(["/login?next=%2Fstats", "/register?next=%2Fstats"])(
+		"hides its own Sign in / Sign up on %s, where the form is the action",
+		(path) => {
+			useAuth.setState({ isLoggedIn: false, isLoading: false });
+			renderHeaderAt(path);
+			const banner = screen.getByRole("banner");
+			expect(
+				within(banner).queryByRole("link", { name: /sign in/i }),
+			).toBeNull();
+			expect(
+				within(banner).queryByRole("link", { name: /sign up/i }),
+			).toBeNull();
+		},
+	);
+
+	it("gives signed-in readers a way back to the news", () => {
+		renderHeaderAt("/news/42");
+		const nav = screen.getByRole("navigation", { name: NAV_TEXT.mainNav });
+		expect(
+			within(nav).getByRole("link", { name: NAV_TEXT.news }),
+		).toHaveAttribute("aria-current", "page");
+	});
+
+	it("shows the AdTell brand", () => {
+		renderHeaderAt("/");
+		expect(screen.getByRole("link", { name: BRAND_NAME })).toHaveAttribute(
+			"href",
+			"/",
+		);
 	});
 });
 
@@ -87,7 +127,9 @@ describe("Header mobile menu", () => {
 		expect(
 			within(menu).getByRole("link", { name: /create ad/i }),
 		).toBeVisible();
-		expect(within(menu).getByRole("button", { name: /logout/i })).toBeVisible();
+		expect(
+			within(menu).getByRole("button", { name: NAV_TEXT.signOut }),
+		).toBeVisible();
 
 		fireEvent.click(screen.getByRole("button", { name: NAV_TEXT.menu }));
 		expect(
@@ -175,15 +217,17 @@ describe("Header mobile menu", () => {
 		expect(button).not.toHaveAttribute("aria-controls");
 	});
 
-	it("gives a guest Login and Sign up in the menu", () => {
+	it("gives a guest Sign in and Sign up in the menu", () => {
 		useAuth.setState({ isLoggedIn: false, isLoading: false });
 		renderHeaderAt("/");
 		openMenu();
 		const menu = screen.getByRole("navigation", { name: NAV_TEXT.mobileNav });
 
-		expect(within(menu).getByRole("link", { name: /login/i })).toBeVisible();
+		expect(within(menu).getByRole("link", { name: /sign in/i })).toBeVisible();
 		expect(within(menu).getByRole("link", { name: /sign up/i })).toBeVisible();
-		expect(within(menu).queryByRole("button", { name: /logout/i })).toBeNull();
+		expect(
+			within(menu).queryByRole("button", { name: NAV_TEXT.signOut }),
+		).toBeNull();
 	});
 
 	it("after choosing an item, focus is on the menu button, not lost", () => {
@@ -197,14 +241,16 @@ describe("Header mobile menu", () => {
 		expect(button).toHaveAttribute("aria-expanded", "false");
 	});
 
-	it("Logout from the menu closes it, signs out and keeps focus on the button", () => {
+	it("Sign out from the menu closes it, signs out and keeps focus on the button", () => {
 		const logout = vi.fn(async () => {});
 		useAuth.setState({ logout });
 		const router = renderHeaderAt("/stats");
 		const button = openMenu();
 		const menu = screen.getByRole("navigation", { name: NAV_TEXT.mobileNav });
 
-		fireEvent.click(within(menu).getByRole("button", { name: /logout/i }));
+		fireEvent.click(
+			within(menu).getByRole("button", { name: NAV_TEXT.signOut }),
+		);
 
 		expect(logout).toHaveBeenCalledTimes(1);
 		expect(router.state.location.pathname).toBe("/");
@@ -212,6 +258,32 @@ describe("Header mobile menu", () => {
 			screen.queryByRole("navigation", { name: NAV_TEXT.mobileNav }),
 		).toBeNull();
 		expect(button).toHaveFocus();
+	});
+
+	it("shows the menu at once while the session check runs; only the sign-in area waits", () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: true });
+		renderHeaderAt("/");
+
+		const nav = screen.getByRole("navigation", { name: NAV_TEXT.mainNav });
+		expect(
+			within(nav).getByRole("link", { name: NAV_TEXT.news }),
+		).toBeVisible();
+		expect(screen.getAllByTestId("auth-placeholder").length).toBeGreaterThan(0);
+		expect(screen.queryByRole("link", { name: NAV_TEXT.signIn })).toBeNull();
+
+		openMenu();
+		const menu = screen.getByRole("navigation", { name: NAV_TEXT.mobileNav });
+		expect(
+			within(menu).getByRole("link", { name: NAV_TEXT.news }),
+		).toBeVisible();
+	});
+
+	it("says Sign out, not Logout", () => {
+		renderHeaderAt("/");
+		expect(
+			screen.getAllByRole("button", { name: NAV_TEXT.signOut }).length,
+		).toBeGreaterThan(0);
+		expect(screen.queryByText(/log ?out/i)).toBeNull();
 	});
 
 	it("the menu button keeps one name; aria-expanded tells the state", () => {

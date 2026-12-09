@@ -1,42 +1,50 @@
-import { buildTime } from "virtual:build-info";
 import { Link } from "react-router-dom";
-import { formatAbsoluteDate } from "@/lib/format";
+import { Logo } from "./Logo";
 
-const FOOTER_LINKS = [
-	{ to: "/", label: "Home" },
-	{ to: "/ads/demo", label: "Ad Demo" },
-	{ to: "/stats", label: "Stats" },
-	{ to: "/ads/create", label: "Create ad" },
-] as const;
+export const FOOTER_TEXT = {
+	nav: "Footer",
+	tagline: "News with a live header-bidding auction.",
+	news: "News",
+	adDemo: "Ad Demo",
+	github: "GitHub",
+} as const;
+
+const GITHUB_URL = "https://github.com/Opokhvalenko/Adtell-react-app";
 
 const LINK_CLASSES =
 	"rounded-control hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-function builtAt(): string | null {
-	const iso =
-		buildTime ||
-		(typeof __BUILD_TIME__ !== "undefined" ? (__BUILD_TIME__ as string) : "");
-	return formatAbsoluteDate(iso);
-}
-
+/** Product footer: brand and product links only; the stack and build time live in the README. */
 export default function Footer() {
-	const built = builtAt();
 	return (
 		<footer className="border-t border-border bg-surface">
-			<div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-3 text-sm text-muted md:flex-row md:items-center md:justify-between">
-				<p>
-					© {new Date().getFullYear()} News App · React, Vite, TypeScript
-					{built && <> · Built {built} UTC</>}
-				</p>
-				<nav aria-label="Footer">
+			<div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-4 text-sm text-muted md:flex-row md:items-center md:justify-between">
+				<div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+					<Logo />
+					<p>{FOOTER_TEXT.tagline}</p>
+				</div>
+				<nav aria-label={FOOTER_TEXT.nav}>
 					<ul className="flex flex-wrap gap-x-5 gap-y-2">
-						{FOOTER_LINKS.map((link) => (
-							<li key={link.to}>
-								<Link to={link.to} className={LINK_CLASSES}>
-									{link.label}
-								</Link>
-							</li>
-						))}
+						<li>
+							<Link to="/" className={LINK_CLASSES}>
+								{FOOTER_TEXT.news}
+							</Link>
+						</li>
+						<li>
+							<Link to="/ads/demo" className={LINK_CLASSES}>
+								{FOOTER_TEXT.adDemo}
+							</Link>
+						</li>
+						<li>
+							<a
+								href={GITHUB_URL}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={LINK_CLASSES}
+							>
+								{FOOTER_TEXT.github}
+							</a>
+						</li>
 					</ul>
 				</nav>
 			</div>

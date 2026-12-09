@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { API_ORIGIN } from "@/lib/apiBase";
 
 /** Same origin in production too (Vercel rewrite), so the page gets the session cookie. */
@@ -96,16 +97,12 @@ export default function CreateAdShadow() {
 
 	return (
 		<div className="space-y-6">
-			<header className="border-b border-border pb-4">
-				<h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
-					Create Advertisement
-				</h1>
-				<p className="mt-1 text-sm text-muted">
-					Design and configure your campaigns
-				</p>
-			</header>
+			<PageHeader
+				title="Create ad"
+				description="Upload a creative and set its size, price and targeting."
+			/>
 
-			<div className="relative rounded-card border border-border bg-surface shadow-sm overflow-hidden  ">
+			<div className="relative overflow-hidden rounded-card border border-border bg-surface">
 				{loading && !broken && (
 					<div className="absolute inset-0 grid place-items-center">
 						<div className="animate-pulse text-sm text-muted">
@@ -114,10 +111,10 @@ export default function CreateAdShadow() {
 					</div>
 				)}
 				{broken && (
-					<div className="p-6 text-sm text-red-600 dark:text-red-400">
+					<div className="p-6 text-sm text-danger">
 						Couldn’t load the form. Open it in a new tab:{" "}
 						<a
-							className="underline"
+							className="link break-all"
 							href={src}
 							target="_blank"
 							rel="noreferrer"

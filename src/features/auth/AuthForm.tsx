@@ -25,6 +25,7 @@ type AuthFormProps<T extends FieldValues> = {
 	onSubmit: SubmitHandler<T>;
 	submitLabel: string;
 	title: string;
+	subtitle: string;
 	defaultValues?: DefaultValues<T>;
 	footer?: React.ReactNode;
 	error?: React.ReactNode;
@@ -33,8 +34,27 @@ type AuthFormProps<T extends FieldValues> = {
 	notice?: React.ReactNode;
 };
 
+/** One pair of words across the site: «Sign in» / «Sign out» (+ «Sign up»), never «Login». */
 export const LOGIN_TEXT = {
+	title: "Sign in",
+	subtitle: "Welcome back. Sign in to your account.",
+	submit: "Sign in",
+	demo: "Try the demo account",
+	noAccount: "Don’t have an account?",
 	continueNotice: "Sign in to continue to the page you opened.",
+} as const;
+
+export const AUTH_FIELD_TEXT = {
+	email: "Email",
+	password: "Password",
+	confirmPassword: "Confirm Password",
+	pending: "Please wait…",
+} as const;
+
+export const REGISTER_TEXT = {
+	title: "Sign up",
+	subtitle: "Create your account to get started.",
+	submit: "Create account",
 } as const;
 
 export default function AuthForm<T extends FieldValues>({
@@ -43,6 +63,7 @@ export default function AuthForm<T extends FieldValues>({
 	onSubmit,
 	submitLabel,
 	title,
+	subtitle,
 	defaultValues,
 	footer,
 	error,
@@ -56,11 +77,7 @@ export default function AuthForm<T extends FieldValues>({
 				<h1 className="mb-1 text-2xl font-semibold tracking-tight text-fg">
 					{title}
 				</h1>
-				<p className="text-sm text-muted">
-					{title === "Login"
-						? "Welcome back! Please sign in to your account"
-						: "Create your account to get started"}
-				</p>
+				<p className="text-sm text-muted">{subtitle}</p>
 				{notice ? (
 					<p className="mt-4 rounded-card bg-surface-2 px-4 py-3 text-sm text-fg">
 						{notice}
@@ -108,7 +125,7 @@ export default function AuthForm<T extends FieldValues>({
 								aria-hidden="true"
 								className="size-4 animate-spin"
 							/>
-							Please wait…
+							{AUTH_FIELD_TEXT.pending}
 						</>
 					) : (
 						submitLabel

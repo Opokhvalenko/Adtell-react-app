@@ -9,7 +9,22 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
+import { Button } from "@/components/ui/Button";
 import type { MetricKey, StatRow } from "../types";
+
+/** Theme tokens, so the chart follows light and dark like the rest of the page */
+const SERIES_COLORS = [
+	"var(--app-accent)",
+	"var(--app-chart-2)",
+	"var(--app-chart-3)",
+] as const;
+const AXIS_TICK = { fill: "var(--app-muted)", fontSize: 12 };
+const TOOLTIP_STYLE = {
+	background: "var(--app-surface)",
+	border: "1px solid var(--app-border)",
+	color: "var(--app-fg)",
+	borderRadius: "var(--radius-control, 6px)",
+};
 
 export function ChartModal({
 	open,
@@ -28,7 +43,8 @@ export function ChartModal({
 	if (!open) return null;
 
 	return (
-		<div className="fixed inset-0 flex items-center justify-center p-4">
+		// Above the sticky header (z-50)
+		<div className="fixed inset-0 z-60 flex items-center justify-center p-4">
 			<button
 				type="button"
 				aria-label="Close chart modal"
@@ -43,7 +59,7 @@ export function ChartModal({
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby={titleId}
-				className="relative bg-white dark:bg-gray-900 rounded-card p-4 w-full max-w-5xl"
+				className="relative w-full max-w-5xl rounded-dialog border border-border bg-surface p-4 text-fg shadow-xl"
 				onClick={(e) => e.stopPropagation()}
 				onKeyDown={(e) => e.stopPropagation()}
 			>
@@ -51,28 +67,29 @@ export function ChartModal({
 					<h2 id={titleId} className="text-xl font-semibold">
 						Metrics Comparison
 					</h2>
-					<button
-						type="button"
-						className="px-6 py-3 rounded-card text-base font-semibold border border-border shadow-sm transition-all bg-surface text-gray-800 hover:shadow-md dark:bg-zinc-800 dark:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-						onClick={onClose}
-					>
+					<Button size="sm" onClick={onClose}>
 						Close
-					</button>
+					</Button>
 				</div>
 				<div className="h-[420px]">
 					<ResponsiveContainer width="100%" height="100%">
 						<LineChart data={data}>
-							<CartesianGrid strokeDasharray="3 3" />
-							<XAxis dataKey={(d: StatRow) => d.day ?? ""} />
-							<YAxis />
-							<Tooltip />
+							<CartesianGrid strokeDasharray="3 3" stroke="var(--app-border)" />
+							<XAxis
+								dataKey={(d: StatRow) => d.day ?? ""}
+								stroke="var(--app-border)"
+								tick={AXIS_TICK}
+							/>
+							<YAxis stroke="var(--app-border)" tick={AXIS_TICK} />
+							<Tooltip contentStyle={TOOLTIP_STYLE} />
 							<Legend />
-							{metrics.map((m) => (
+							{metrics.map((m, index) => (
 								<Line
 									key={m}
 									type="monotone"
 									dataKey={m}
 									name={metricMeta[m].label}
+									stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
 									dot
 								/>
 							))}

@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { NAV_TEXT } from "@/components/nav/navText";
+import { BRAND_NAME } from "@/components/Logo";
 
 export const NOT_FOUND_TEXT = {
 	title: "Page not found",
-	documentTitle: `Page not found · ${NAV_TEXT.brand}`,
+	documentTitle: `Page not found · ${BRAND_NAME}`,
 	lead: "There is no page at this address:",
 	home: "Go to the news",
 } as const;
@@ -23,7 +23,10 @@ export default function NotFound() {
 
 	return (
 		<div className="text-center py-12">
-			<p aria-hidden="true" className="text-6xl font-bold text-border mb-4">
+			<p
+				aria-hidden="true"
+				className="mb-4 text-6xl font-semibold tabular-nums text-muted"
+			>
 				404
 			</p>
 			<h1 className="text-2xl font-semibold text-fg mb-2">

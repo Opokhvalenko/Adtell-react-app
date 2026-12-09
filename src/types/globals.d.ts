@@ -55,6 +55,4 @@ declare global {
 		): number;
 		cancelIdleCallback?(id: number): void;
 	}
-
-	const __BUILD_TIME__: string;
 }

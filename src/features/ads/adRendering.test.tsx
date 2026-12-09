@@ -5,8 +5,8 @@ import {
 	createAdFrame,
 	OWN_AD_SERVER,
 	pickWinner,
-	sizesThatFit,
 	slotsWithoutWinner,
+	topBannerSizes,
 } from "../../../modules/prebid.auction.js";
 import { renderSafeHtml } from "../news/renderSafeHtml";
 
@@ -27,6 +27,23 @@ describe("createAdFrame (third-party bid markup)", () => {
 	it("puts the markup into srcdoc instead of writing into the page's origin", () => {
 		const frame = createAdFrame({ ad: MARKUP }, 300, 250);
 		expect(frame.srcdoc).toContain(MARKUP);
+	});
+
+	it("keeps the frame and its document on one color scheme, so no white canvas shows", () => {
+		const frame = createAdFrame({ ad: MARKUP }, 300, 250);
+		// The bidder's own nested frames declare no scheme (= light), so the chain is light
+		expect(frame.style.colorScheme).toBe("light");
+		expect(frame.srcdoc).toContain(
+			'<meta name="color-scheme" content="light">',
+		);
+		expect(frame.srcdoc).toContain("background:transparent");
+		expect(frame.style.background).toBe("transparent");
+	});
+
+	it("is exactly the creative's size, not stretched to its slot", () => {
+		const frame = createAdFrame({ ad: MARKUP }, 728, 90);
+		expect(frame.style.width).toBe("728px");
+		expect(frame.style.height).toBe("90px");
 	});
 
 	it("loads an ad URL in the same sandbox", () => {
@@ -163,31 +180,13 @@ describe("renderSafeHtml (article body)", () => {
 	});
 });
 
-describe("sizesThatFit", () => {
-	const TOP = [
-		[970, 90],
-		[728, 90],
-		[468, 60],
-		[320, 50],
-	];
-
-	it("asks a phone only for the phone banner", () => {
-		expect(sizesThatFit(TOP, 375)).toEqual([[320, 50]]);
-	});
-
-	it("drops the leaderboard on a tablet", () => {
-		expect(sizesThatFit(TOP, 800)).toEqual([
-			[728, 90],
-			[468, 60],
-			[320, 50],
-		]);
-	});
-
-	it("keeps every size on a desktop", () => {
-		expect(sizesThatFit(TOP, 1280)).toEqual(TOP);
-	});
-
-	it("keeps the smallest size when nothing fits", () => {
-		expect(sizesThatFit(TOP, 200)).toEqual([[320, 50]]);
+describe("topBannerSizes", () => {
+	it.each([
+		[375, [[320, 50]]],
+		[800, [[728, 90]]],
+		[1280, [[970, 90]]],
+		[200, [[320, 50]]],
+	])("asks a %i px screen for one size", (width, sizes) => {
+		expect(topBannerSizes(width)).toEqual(sizes);
 	});
 });

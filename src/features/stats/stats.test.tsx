@@ -155,6 +155,17 @@ describe("saved views from the browser", () => {
 			{ name: "Old", groupBy: "day", metrics: ["count"] },
 		]);
 	});
+
+	it("drop repeated metrics and keep the tile order", () => {
+		localStorage.setItem(
+			"stats_views",
+			JSON.stringify([
+				{ name: "Edited", groupBy: "day", metrics: ["wins", "count", "wins"] },
+			]),
+		);
+		const { result } = renderHook(() => useSavedViews());
+		expect(result.current.views[0].metrics).toEqual(["count", "wins"]);
+	});
 });
 
 describe("useDebouncedValue", () => {

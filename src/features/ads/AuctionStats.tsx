@@ -1,18 +1,41 @@
 import { Trophy } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type BidInfo, summarizeBids } from "./auctionSummary";
 
 interface AuctionEvent {
 	ts: number;
 	type: string;
 	payload: unknown;
 }
-interface BidInfo {
-	adapter: string;
-	cpm: number;
-	currency: string;
-	adUnitCode: string;
-	winner: boolean;
-}
+/** Events can share a millisecond (replayed log, several wins at once), so each gets its own id. */
+type LoggedEvent = AuctionEvent & { id: number };
+
+export const AUCTION_TEXT = {
+	title: "Auction",
+	live: "Live",
+	waiting: "Waiting for the first auction",
+	bids: "Bids",
+	wins: "Wins",
+	avgCpm: "Avg winning CPM",
+	won: "Won",
+	notWon: "Bid",
+	colBidder: "Bidder",
+	colSlot: "Slot",
+	colCpm: "CPM",
+	colStatus: "Status",
+	showing: (shown: number, total: number) =>
+		`Showing the latest ${shown} of ${total}`,
+	noBids: "No bids yet. Start an auction to see them here.",
+	noWins: "No wins yet",
+	testMode: "Test bidders",
+	showLog: "Show event log",
+	hideLog: "Hide event log",
+} as const;
+
+/** The bids table shows the newest rows first. */
+const MAX_BID_ROWS = 10;
+const MAX_EVENTS = 100;
+const MAX_LOG_ROWS = 20;
 
 function toStr(x: unknown, fallback = "unknown") {
 	return typeof x === "string" && x ? x : fallback;
@@ -23,21 +46,22 @@ function toNum(x: unknown, fallback = 0) {
 }
 
 export default function AuctionStats() {
-	const [events, setEvents] = useState<AuctionEvent[]>([]);
+	const [events, setEvents] = useState<LoggedEvent[]>([]);
+	const nextEventId = useRef(0);
 	const [bids, setBids] = useState<BidInfo[]>([]);
 	const [isExpanded, setIsExpanded] = useState(false);
 
 	const applyEvent = useCallback((detail: AuctionEvent) => {
-		setEvents((prev) => [detail, ...prev].slice(0, 100));
+		nextEventId.current += 1;
+		const logged = { ...detail, id: nextEventId.current };
+		setEvents((prev) => [logged, ...prev].slice(0, MAX_EVENTS));
 
 		if (detail.type === "bidResponse" || detail.type === "hb:bidResponse") {
 			const pl = detail.payload as Record<string, unknown>;
 			const adUnit = toStr(pl?.adUnitCode);
 			const adapter = toStr(pl?.adapter ?? pl?.bidder);
 			const cpm = toNum(pl?.cpm);
-			const currency =
-				typeof pl?.currency === "string" ? (pl.currency as string) : "USD";
-			if (!adapter) return;
+			const currency = typeof pl?.currency === "string" ? pl.currency : "USD";
 
 			setBids((prev) => {
 				const next = [...prev];
@@ -53,7 +77,10 @@ export default function AuctionStats() {
 						winner: false,
 					});
 				} else {
-					next[i] = { ...next[i], cpm, currency };
+					// A new bid starts a new round: last round's win does not carry over.
+					// Move it to the end: the table shows the most recent activity first
+					const [updated] = next.splice(i, 1);
+					next.push({ ...updated, cpm, currency, winner: false });
 				}
 				return next;
 			});
@@ -66,8 +93,7 @@ export default function AuctionStats() {
 			if (!adapter) return;
 
 			const cpm = toNum(pl?.cpm);
-			const currency =
-				typeof pl?.currency === "string" ? (pl.currency as string) : "USD";
+			const currency = typeof pl?.currency === "string" ? pl.currency : "USD";
 
 			setBids((prev) => {
 				const next = [...prev];
@@ -83,12 +109,13 @@ export default function AuctionStats() {
 						winner: true,
 					});
 				} else {
-					next[i] = {
-						...next[i],
-						cpm: cpm || next[i].cpm,
+					const [updated] = next.splice(i, 1);
+					next.push({
+						...updated,
+						cpm: cpm || updated.cpm,
 						currency,
 						winner: true,
-					};
+					});
 				}
 				return next;
 			});
@@ -114,7 +141,8 @@ export default function AuctionStats() {
 			);
 		});
 
-		for (const e of interesting) {
+		// The module keeps the log newest first (unshift); replay it in the order it happened
+		for (const e of [...interesting].reverse()) {
 			const t = getEvtType(e);
 			if (!t) continue;
 			applyEvent({
@@ -142,8 +170,13 @@ export default function AuctionStats() {
 			cur?: unknown;
 		};
 
+		// Prebid's own win list is only a fallback: when the log already has wins it is newer
+		// (a bid that came after a win must not be marked "Won" again)
+		const logHasWins = interesting.some((e) =>
+			getEvtType(e)?.endsWith("bidWon"),
+		);
 		const pb = window.pbjs as PB;
-		if (pb?.getAllWinningBids) {
+		if (!logHasWins && pb?.getAllWinningBids) {
 			try {
 				const wins = pb.getAllWinningBids() || [];
 				for (const w of wins as WinLike[]) {
@@ -171,11 +204,14 @@ export default function AuctionStats() {
 						payload: { adUnitCode, adapter, bidder, cpm, currency },
 					});
 				}
-			} catch {}
+			} catch {
+				// An older Prebid build without winning bids: the live events below still fill the table
+			}
 		}
 
 		const handlePrebidEvent = (event: CustomEvent<AuctionEvent>) => {
-			applyEvent(event.detail);
+			// Any script can dispatch "ads:prebid"; ignore events without a payload
+			if (event.detail) applyEvent(event.detail);
 		};
 		window.addEventListener("ads:prebid", handlePrebidEvent as EventListener);
 		return () => {
@@ -186,106 +222,169 @@ export default function AuctionStats() {
 		};
 	}, [applyEvent]);
 
-	const totalBids = bids.length;
-	const winningBids = bids.filter((b) => b.winner).length;
-	const totalRevenue = bids
-		.filter((b) => b.winner)
-		.reduce((sum, b) => sum + b.cpm, 0);
+	const summary = summarizeBids(bids);
+	const latestBids = bids.slice(-MAX_BID_ROWS).reverse();
+	const logId = useId();
+	const live = events.length > 0;
+	// Bids came in, but none won yet: say so instead of a bare 0 and dash
+	const winsHint =
+		summary.bids > 0 && summary.wins === 0 ? AUCTION_TEXT.noWins : null;
+	const tiles = [
+		{ label: AUCTION_TEXT.bids, value: String(summary.bids), hint: null },
+		{ label: AUCTION_TEXT.wins, value: String(summary.wins), hint: winsHint },
+		{
+			label: AUCTION_TEXT.avgCpm,
+			value: summary.avgWinCpm === null ? "—" : summary.avgWinCpm.toFixed(2),
+			hint: winsHint,
+		},
+	];
 
 	return (
-		<div className="rounded-card border border-border bg-white/80 p-4 shadow-sm  dark:bg-zinc-900/60">
-			<div className="flex items-center justify-between mb-4">
-				<h3 className="text-lg font-semibold text-fg">Auction Statistics</h3>
+		<section aria-labelledby={`${logId}-title`} className="space-y-4">
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<div className="flex items-center gap-3">
+					<h2 id={`${logId}-title`} className="text-lg font-semibold text-fg">
+						{AUCTION_TEXT.title}
+					</h2>
+					<span className="inline-flex items-center gap-1.5 text-xs text-muted">
+						<span aria-hidden="true" className="relative flex size-2">
+							{live && (
+								<span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />
+							)}
+							<span
+								className={`relative inline-flex size-2 rounded-full ${live ? "bg-accent" : "bg-border"}`}
+							/>
+						</span>
+						{live ? AUCTION_TEXT.live : AUCTION_TEXT.waiting}
+					</span>
+					<span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted">
+						{AUCTION_TEXT.testMode}
+					</span>
+				</div>
 				<button
 					type="button"
+					aria-expanded={isExpanded}
+					aria-controls={`${logId}-log`}
 					onClick={() => setIsExpanded((v) => !v)}
-					className="h-9 px-3 rounded-card border border-border bg-white text-sm hover:bg-zinc-50  dark:bg-zinc-800 dark:hover:bg-zinc-700"
+					className="link text-sm"
 				>
-					{isExpanded ? "Hide Details" : "Show Details"}
+					{isExpanded ? AUCTION_TEXT.hideLog : AUCTION_TEXT.showLog}
 				</button>
 			</div>
 
-			<div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-				<div className="rounded-card border border-border bg-white/70 p-3 text-center  dark:bg-zinc-900/40">
-					<div className="text-2xl font-bold text-fg">{totalBids}</div>
-					<div className="text-xs text-muted">Total Bids</div>
-				</div>
-				<div className="rounded-card border border-border bg-white/70 p-3 text-center  dark:bg-zinc-900/40">
-					<div className="text-2xl font-bold text-emerald-600 dark:text-emerald-300">
-						{winningBids}
+			<dl className="grid grid-cols-3 gap-2 sm:gap-3">
+				{tiles.map((tile) => (
+					<div
+						key={tile.label}
+						className="min-w-0 rounded-card border border-border bg-surface p-3 sm:p-4"
+					>
+						<dt className="line-clamp-2 text-xs font-medium text-muted">
+							{tile.label}
+						</dt>
+						<dd className="mt-1 truncate text-lg font-semibold tabular-nums text-fg sm:text-2xl">
+							{tile.value}
+						</dd>
+						{tile.hint && (
+							<dd className="mt-1 line-clamp-2 text-xs text-muted">
+								{tile.hint}
+							</dd>
+						)}
 					</div>
-					<div className="text-xs text-muted">Winning Bids</div>
-				</div>
-				<div className="rounded-card border border-border bg-white/70 p-3 text-center  dark:bg-zinc-900/40">
-					<div className="text-2xl font-bold text-fg">
-						${totalRevenue.toFixed(2)}
-					</div>
-					<div className="text-xs text-muted">Total Revenue</div>
-				</div>
-			</div>
+				))}
+			</dl>
 
-			{bids.length > 0 && (
-				<div className="mb-4">
-					<h4 className="text-sm font-medium text-fg mb-2">Recent Bids</h4>
-					<div className="space-y-2 max-h-32 overflow-y-auto">
-						{bids.slice(0, 10).map((bid) => (
-							<div
-								key={`${bid.adUnitCode}-${bid.adapter}`}
-								className={[
-									"flex items-center justify-between p-2 rounded text-xs border",
-									bid.winner
-										? "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800"
-										: "bg-white border-border dark:bg-zinc-800 ",
-								].join(" ")}
-							>
-								<div className="flex items-center gap-2">
-									<span className="px-2 py-1 rounded bg-zinc-100 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100">
-										{bid.adapter}
-									</span>
-									<span className="text-muted">{bid.adUnitCode}</span>
-								</div>
-								<div className="flex items-center gap-2">
-									<span className="font-medium">
-										${bid.cpm.toFixed(2)} {bid.currency}
-									</span>
-									{bid.winner && (
-										<span className="inline-flex items-center gap-1 text-xs font-medium text-accent">
-											<Trophy aria-hidden="true" className="size-3.5" />
-											Winner
-										</span>
-									)}
-								</div>
-							</div>
-						))}
-					</div>
-				</div>
+			<div className="overflow-hidden rounded-card border border-border bg-surface">
+				{bids.length === 0 ? (
+					<p className="px-4 py-6 text-center text-sm text-muted">
+						{AUCTION_TEXT.noBids}
+					</p>
+				) : (
+					<section
+						aria-label={AUCTION_TEXT.bids}
+						// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable table must be reachable by keyboard (WCAG 2.1.1)
+						tabIndex={0}
+						className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+					>
+						<table className="min-w-full text-sm">
+							<thead className="bg-surface-2/60 text-left text-xs font-medium uppercase tracking-wider text-muted">
+								<tr>
+									<th scope="col" className="px-3 py-2 font-medium">
+										{AUCTION_TEXT.colBidder}
+									</th>
+									<th scope="col" className="px-3 py-2 font-medium">
+										{AUCTION_TEXT.colSlot}
+									</th>
+									<th scope="col" className="px-3 py-2 text-right font-medium">
+										{AUCTION_TEXT.colCpm}
+									</th>
+									<th scope="col" className="px-3 py-2 font-medium">
+										<span className="sr-only">{AUCTION_TEXT.colStatus}</span>
+									</th>
+								</tr>
+							</thead>
+							<tbody className="divide-y divide-border border-t border-border">
+								{latestBids.map((bid) => (
+									<tr key={`${bid.adUnitCode}-${bid.adapter}`}>
+										<td className="whitespace-nowrap px-3 py-2.5 font-medium text-fg">
+											{bid.adapter}
+										</td>
+										<td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-muted">
+											{bid.adUnitCode}
+										</td>
+										<td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-fg">
+											{bid.cpm.toFixed(2)}{" "}
+											<span className="text-xs text-muted">{bid.currency}</span>
+										</td>
+										<td className="whitespace-nowrap px-3 py-2.5">
+											{bid.winner ? (
+												<span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-ink">
+													<Trophy aria-hidden="true" className="size-3" />
+													{AUCTION_TEXT.won}
+												</span>
+											) : (
+												<span className="text-xs text-muted">
+													{AUCTION_TEXT.notWon}
+												</span>
+											)}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</section>
+				)}
+			</div>
+			{bids.length > MAX_BID_ROWS && (
+				<p className="text-xs text-muted">
+					{AUCTION_TEXT.showing(MAX_BID_ROWS, bids.length)}
+				</p>
 			)}
 
 			{isExpanded && (
-				<div>
-					<h4 className="text-sm font-medium text-fg mb-2">Event Log</h4>
-					<div className="max-h-64 overflow-y-auto space-y-1">
-						{events.slice(0, 20).map((event) => (
-							<div
-								key={`${event.ts}-${event.type}`}
-								className="text-xs p-2 rounded border border-border bg-surface  "
-							>
-								<div className="flex items-center justify-between mb-1">
-									<span className="font-mono text-muted">
-										{new Date(event.ts).toLocaleTimeString()}
-									</span>
-									<span className="font-semibold text-emerald-600 dark:text-emerald-300">
-										{event.type}
-									</span>
-								</div>
-								<pre className="text-fg whitespace-pre-wrap">
-									{JSON.stringify(event.payload, null, 2)}
-								</pre>
+				<ol
+					id={`${logId}-log`}
+					className="max-h-80 space-y-1 overflow-y-auto rounded-card border border-border bg-surface p-2"
+				>
+					{events.slice(0, MAX_LOG_ROWS).map((event) => (
+						<li
+							key={event.id}
+							className="rounded-control p-2 text-xs odd:bg-surface-2/50"
+						>
+							<div className="mb-1 flex items-center justify-between gap-3">
+								<span className="font-mono font-medium text-fg">
+									{event.type}
+								</span>
+								<span className="font-mono tabular-nums text-muted">
+									{new Date(event.ts).toLocaleTimeString()}
+								</span>
 							</div>
-						))}
-					</div>
-				</div>
+							<pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-muted">
+								{JSON.stringify(event.payload, null, 2)}
+							</pre>
+						</li>
+					))}
+				</ol>
 			)}
-		</div>
+		</section>
 	);
 }

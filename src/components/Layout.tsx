@@ -1,39 +1,43 @@
-import type { ReactNode } from "react";
+import { Check } from "lucide-react";
 import { Suspense, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { cn } from "@/lib/cn";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import AdSlot from "./ads/AdSlot";
+import {
+	INLINE_SLOT_ID,
+	LEFT_SIDEBAR_QUERY,
+	RECTANGLE_SIZES,
+	SIDEBARS_QUERY,
+} from "./ads/placements";
 import Footer from "./Footer";
 import Header from "./Header";
 import Loader from "./Loader";
+import { Logo } from "./Logo";
 
-/** From here the ad sidebars sit next to the content. */
-const SIDEBARS_QUERY = "(min-width: 1400px)";
 /**
- * Card padding and border plus page gutters around the top banner from `sm` up; the same
- * number as `BANNER_CHROME_PX` in `modules/prebid.auction.js`, which asks bidders only for
- * sizes that fit. Below `sm` the chrome is thinner (30 px), so 320×50 fits a 360 px phone.
+ * Page gutters around the top banner (16 px each side) plus the slot's 1 px frame on each
+ * side (the slot is content-box); the same number as
+ * `BANNER_CHROME_PX` in `modules/prebid.auction.js`, whose `topBannerSizes` asks bidders for
+ * the same one size (a test keeps the two tables equal).
  */
-const BANNER_CHROME_PX = 58;
+const BANNER_CHROME_PX = 34;
 const LEADERBOARD_W = 970;
 const BANNER_W = 728;
 
-// Module constants: AdSlot re-mounts when `sizes` changes identity. The first size sets the
-// slot width, and the auction picks the creative that fits that width.
-const WIDE_BANNER_SIZES: SizeStr[] = ["970x90", "728x90"];
-const MEDIUM_BANNER_SIZES: SizeStr[] = ["728x90", "468x60"];
+// One size per breakpoint, so every page shows the same banner at the same width.
+// Module constants: AdSlot re-mounts when `sizes` changes identity.
+const WIDE_BANNER_SIZES: SizeStr[] = ["970x90"];
+const MEDIUM_BANNER_SIZES: SizeStr[] = ["728x90"];
 const PHONE_BANNER_SIZES: SizeStr[] = ["320x50"];
 
-/** The top-banner sizes for this screen, by the same rule the auction uses. */
+/** The top-banner size for this screen, the single source for every page. */
 export function bannerSizesFor(viewportWidth: number): SizeStr[] {
 	if (LEADERBOARD_W + BANNER_CHROME_PX <= viewportWidth)
 		return WIDE_BANNER_SIZES;
 	if (BANNER_W + BANNER_CHROME_PX <= viewportWidth) return MEDIUM_BANNER_SIZES;
 	return PHONE_BANNER_SIZES;
 }
-
-const RECTANGLE_SIZES: SizeStr[] = ["300x250"];
 
 /** A lazy page loads inside the frame, so the header and ad slots never disappear. */
 function PageOutlet() {
@@ -44,20 +48,48 @@ function PageOutlet() {
 	);
 }
 
-/** A labelled box for one ad; the label names the bidder the demo slot is wired to. */
-function AdCard({
-	label,
-	children,
-	padding = "p-3",
-}: {
-	label: string;
-	children: ReactNode;
-	padding?: string;
-}) {
+export const AUTH_TEXT = {
+	lead: "News with a live ad auction behind every page.",
+	benefits: [
+		"Read full articles from the feed",
+		"Run a live header-bidding auction",
+		"See your ad stats by day",
+	],
+} as const;
+
+/** Sign in and sign up: brand and reasons on the left, the form on the right (one column on phones). */
+function AuthShell() {
 	return (
-		<div className={cn("card max-w-full", padding)}>
-			<p className="mb-2 text-xs font-medium text-muted">{label}</p>
-			{children}
+		<div className="min-h-screen flex flex-col">
+			<Header />
+			<main className="mx-auto grid w-full max-w-5xl flex-1 items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-16">
+				<section className="hidden lg:block">
+					<Logo className="text-xl" />
+					<p className="mt-4 text-2xl font-semibold tracking-tight text-fg">
+						{AUTH_TEXT.lead}
+					</p>
+					<ul className="mt-6 space-y-3 text-sm text-muted">
+						{AUTH_TEXT.benefits.map((benefit) => (
+							<li key={benefit} className="flex items-center gap-2">
+								<Check
+									aria-hidden="true"
+									className="size-4 shrink-0 text-accent"
+								/>
+								{benefit}
+							</li>
+						))}
+					</ul>
+				</section>
+				<div className="w-full">
+					<p className="mb-4 text-center text-sm text-muted lg:hidden">
+						{AUTH_TEXT.lead}
+					</p>
+					<div className="card mx-auto w-full max-w-sm p-6 sm:p-8">
+						<PageOutlet />
+					</div>
+				</div>
+			</main>
+			<Footer />
 		</div>
 	);
 }
@@ -65,128 +97,79 @@ function AdCard({
 export default function Layout() {
 	const { pathname } = useLocation();
 	const onAuthPage = pathname === "/login" || pathname === "/register";
-	const hasSidebars = useMediaQuery(SIDEBARS_QUERY);
+	const hasRightAd = useMediaQuery(SIDEBARS_QUERY);
+	const hasLeftAd = useMediaQuery(LEFT_SIDEBAR_QUERY);
 	// Chosen once: a new size on resize would empty the slot, and nothing re-runs the auction
 	const [bannerSizes] = useState(() =>
 		bannerSizesFor(typeof window === "undefined" ? 0 : window.innerWidth),
 	);
 
-	if (onAuthPage) {
-		return (
-			<div className="min-h-screen flex flex-col">
-				<main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-					<div className="card w-full max-w-md p-6 sm:p-8">
-						<PageOutlet />
-					</div>
-				</main>
-				<Footer />
-			</div>
-		);
-	}
+	if (onAuthPage) return <AuthShell />;
 
 	return (
-		<div className="min-h-screen flex flex-col overflow-x-hidden">
+		<div className="min-h-screen flex flex-col">
 			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
 			<Header />
 
-			<section aria-label="Top banner" className="w-full px-2 pt-6 sm:px-4">
-				<div className="flex justify-center">
-					<AdCard label="Top banner · Adtelligent" padding="p-1.5 sm:p-3">
-						{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
-						<AdSlot
-							id="ad-top-adtelligent"
-							sizes={bannerSizes}
-							type="banner"
-							className="max-w-full"
-						/>
-					</AdCard>
-				</div>
-			</section>
-
-			<div className="flex-1 w-full">
-				<div
-					className="mx-auto px-4 sm:px-6 py-6"
-					style={{ maxWidth: hasSidebars ? 1700 : 1024 }}
-				>
-					<div
-						style={{
-							display: "grid",
-							gridTemplateColumns: hasSidebars ? "326px 1fr 326px" : "1fr",
-							gap: "1.5rem",
-							alignItems: "start",
-						}}
-					>
-						{hasSidebars && (
-							<aside className="sticky top-24">
-								<AdCard label="Adtelligent">
-									{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
-									<AdSlot
-										id="ad-left-adtelligent"
-										sizes={RECTANGLE_SIZES}
-										type="inline"
-									/>
-								</AdCard>
-							</aside>
-						)}
-
-						<main className="card min-w-0 p-4 sm:p-6">
-							<PageOutlet />
-						</main>
-
-						{hasSidebars && (
-							<aside className="flex flex-col gap-4 sticky top-24">
-								<AdCard label="Bidmatic">
-									{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
-									<AdSlot
-										id="ad-right-bidmatic"
-										sizes={RECTANGLE_SIZES}
-										type="inline"
-									/>
-								</AdCard>
-								<AdCard label="Beautiful">
-									{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
-									<AdSlot
-										id="ad-right-beautiful"
-										sizes={RECTANGLE_SIZES}
-										type="inline"
-									/>
-								</AdCard>
-							</aside>
-						)}
-					</div>
-				</div>
+			<div className="flex justify-center px-4 pt-6">
+				{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
+				<AdSlot
+					id="ad-top-adtelligent"
+					sizes={bannerSizes}
+					type="banner"
+					label="Adtelligent"
+				/>
 			</div>
 
-			{/* On narrower screens the sidebar ads move into one row under the content */}
-			{!hasSidebars && (
-				<section aria-label="More ads" className="px-4 pb-8">
-					<div className="mx-auto max-w-screen-lg flex flex-wrap justify-center gap-4">
-						<AdCard label="Adtelligent">
-							{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
-							<AdSlot
-								id="ad-mobile-adtelligent"
-								sizes={RECTANGLE_SIZES}
-								type="inline"
-							/>
-						</AdCard>
-						<AdCard label="Bidmatic">
-							{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
-							<AdSlot
-								id="ad-mobile-bidmatic"
-								sizes={RECTANGLE_SIZES}
-								type="inline"
-							/>
-						</AdCard>
-						<AdCard label="Beautiful">
-							{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
-							<AdSlot
-								id="ad-mobile-beautiful"
-								sizes={RECTANGLE_SIZES}
-								type="inline"
-							/>
-						</AdCard>
-					</div>
-				</section>
+			<div
+				className={cn(
+					"mx-auto w-full flex-1 px-4 py-8 sm:px-6",
+					hasLeftAd && "grid max-w-400 grid-ads-both items-start gap-10",
+					hasRightAd &&
+						!hasLeftAd &&
+						"grid max-w-7xl grid-ads-right items-start gap-10",
+					!hasRightAd && "max-w-5xl",
+				)}
+			>
+				{hasLeftAd && (
+					<aside aria-label="Ads" className="sticky top-20">
+						{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
+						<AdSlot
+							id="ad-left-adtelligent"
+							sizes={RECTANGLE_SIZES}
+							type="inline"
+							label="Adtelligent"
+						/>
+					</aside>
+				)}
+
+				<main className="min-w-0">
+					<PageOutlet />
+				</main>
+
+				{hasRightAd && (
+					<aside aria-label="More ads" className="sticky top-20">
+						{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
+						<AdSlot
+							id="ad-right-bidmatic"
+							sizes={RECTANGLE_SIZES}
+							type="inline"
+							label="Bidmatic"
+						/>
+					</aside>
+				)}
+			</div>
+
+			{/* Narrow screens: one slot under the page; Home shows it inside the feed instead */}
+			{!hasRightAd && pathname !== "/" && (
+				<div className="flex justify-center px-4 pb-10">
+					<AdSlot
+						id={INLINE_SLOT_ID}
+						sizes={RECTANGLE_SIZES}
+						type="inline"
+						label="Bidmatic"
+					/>
+				</div>
 			)}
 
 			<Footer />

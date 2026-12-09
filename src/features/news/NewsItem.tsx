@@ -22,9 +22,7 @@ export default function NewsItem({ item, className }: Props) {
 
 			<div className="p-4">
 				<h3 className="text-lg font-semibold mb-2 text-fg">{item.title}</h3>
-				<p className="text-sm text-gray-600 dark:text-gray-300">
-					{item.description}
-				</p>
+				<p className="text-sm text-muted">{item.description}</p>
 			</div>
 		</article>
 	);

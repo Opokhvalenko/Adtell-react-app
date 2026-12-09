@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { NAV_TEXT } from "@/components/nav/navText";
 import {
 	AUTH_ERROR_TEXT,
 	apiDemoLogin,
@@ -8,7 +9,7 @@ import {
 } from "@/lib/auth";
 import { hasPendingRedirect } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
-import AuthForm, { LOGIN_TEXT } from "./AuthForm";
+import AuthForm, { AUTH_FIELD_TEXT, LOGIN_TEXT } from "./AuthForm";
 import { LoginSchema, type LoginValues } from "./schemas";
 
 export default function LoginForm() {
@@ -34,9 +35,10 @@ export default function LoginForm() {
 
 	return (
 		<AuthForm<LoginValues>
-			title="Login"
+			title={LOGIN_TEXT.title}
+			subtitle={LOGIN_TEXT.subtitle}
 			schema={LoginSchema}
-			submitLabel="Login"
+			submitLabel={LOGIN_TEXT.submit}
 			submitting={pending}
 			error={err}
 			notice={
@@ -45,10 +47,15 @@ export default function LoginForm() {
 					: null
 			}
 			fields={[
-				{ name: "email", label: "Email", type: "email", autoComplete: "email" },
+				{
+					name: "email",
+					label: AUTH_FIELD_TEXT.email,
+					type: "email",
+					autoComplete: "email",
+				},
 				{
 					name: "password",
-					label: "Password",
+					label: AUTH_FIELD_TEXT.password,
 					type: "password",
 					autoComplete: "current-password",
 				},
@@ -64,17 +71,17 @@ export default function LoginForm() {
 						disabled={pending}
 						className="btn-ghost w-full"
 					>
-						Try the demo account
+						{LOGIN_TEXT.demo}
 					</button>
 					<p className="text-sm text-muted text-center">
-						Don’t have an account?{" "}
+						{LOGIN_TEXT.noAccount}{" "}
 						<Link
 							// Signing up instead keeps the page the visitor was going to
 							to={{ pathname: "/register", search: location.search }}
 							state={location.state}
 							className="link"
 						>
-							Sign up
+							{NAV_TEXT.signUp}
 						</Link>
 					</p>
 				</>

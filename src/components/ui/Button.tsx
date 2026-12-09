@@ -2,22 +2,31 @@ import { forwardRef } from "react";
 import { cn } from "@/lib/cn";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
+/** `cn` only joins classes, so sizes live here instead of being overridden by className. */
+type Size = "md" | "sm" | "icon";
 
 type Props = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 	variant?: Variant;
+	size?: Size;
 };
 
 const base = [
 	"inline-flex items-center justify-center gap-2 select-none",
-	"h-10 px-4 rounded-card text-sm font-medium",
+	"rounded-card text-sm font-medium",
 	"transition-colors duration-150",
 	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-page",
 	"disabled:opacity-50 disabled:cursor-not-allowed",
 ].join(" ");
 
+const sizes: Record<Size, string> = {
+	md: "h-10 px-4",
+	sm: "h-9 px-3",
+	icon: "size-9 shrink-0",
+};
+
 const variants: Record<Variant, string> = {
 	primary:
-		"bg-accent-solid text-white font-semibold hover:bg-accent-solid-hover focus-visible:ring-accent",
+		"bg-accent-solid text-on-accent font-semibold hover:bg-accent-solid-hover focus-visible:ring-accent",
 	secondary:
 		"border border-border bg-surface text-fg hover:bg-surface-2 focus-visible:ring-accent",
 	ghost: "text-fg hover:bg-surface-2 focus-visible:ring-accent",
@@ -26,14 +35,14 @@ const variants: Record<Variant, string> = {
 };
 
 export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
-	{ className, variant = "secondary", type = "button", ...props },
+	{ className, variant = "secondary", size = "md", type = "button", ...props },
 	ref,
 ) {
 	return (
 		<button
 			ref={ref}
 			type={type}
-			className={cn(base, variants[variant], className)}
+			className={cn(base, sizes[size], variants[variant], className)}
 			{...props}
 		/>
 	);

@@ -151,19 +151,19 @@ export default function AdsDebugPage() {
 			<header className="flex items-center justify-between gap-3">
 				<h1 className="text-2xl font-semibold">Ad events (Prebid &amp; GPT)</h1>
 				<div className="flex items-center gap-2 text-xs">
-					<span className="rounded-full px-2 py-1 bg-emerald-600 text-white">
+					<span className="rounded-full px-2 py-1 bg-accent-solid text-on-accent">
 						{counts.total} total
 					</span>
-					<span className="rounded-full px-2 py-1 bg-zinc-200 dark:bg-zinc-800">
+					<span className="rounded-full px-2 py-1 bg-surface-2">
 						prebid: {counts.prebid}
 					</span>
-					<span className="rounded-full px-2 py-1 bg-zinc-200 dark:bg-zinc-800">
+					<span className="rounded-full px-2 py-1 bg-surface-2">
 						gpt: {counts.gpt}
 					</span>
 				</div>
 			</header>
 
-			<div className="rounded-card border border-border bg-white/80 p-4 shadow-sm  dark:bg-zinc-900/60">
+			<div className="rounded-card border border-border bg-surface p-4">
 				<div className="flex flex-wrap items-center gap-3">
 					<button
 						type="button"
@@ -182,7 +182,7 @@ export default function AdsDebugPage() {
 						{busy === "refresh" ? "Refreshing…" : "Refresh bids"}
 					</button>
 
-					<div className="mx-2 hidden sm:block h-6 w-px bg-zinc-200 dark:bg-zinc-700" />
+					<div className="mx-2 hidden sm:block h-6 w-px bg-border" />
 
 					<button
 						type="button"
@@ -191,8 +191,8 @@ export default function AdsDebugPage() {
 						className={[
 							"h-10 px-4 rounded-card border",
 							live
-								? "bg-emerald-600 text-white border-emerald-600"
-								: "border-border bg-white hover:bg-zinc-50  dark:bg-zinc-800 dark:hover:bg-zinc-700",
+								? "bg-accent-solid text-on-accent border-accent-solid"
+								: "border-border bg-surface hover:bg-surface-2",
 						].join(" ")}
 						title="Pause/Resume live events"
 					>
@@ -223,7 +223,7 @@ export default function AdsDebugPage() {
 									onChange={(e) =>
 										setSrcOn((s) => ({ ...s, prebid: e.target.checked }))
 									}
-									className="rounded border-border text-emerald-600 focus:ring-emerald-600 dark:bg-zinc-800 "
+									className="rounded border-border text-accent focus:ring-accent bg-surface"
 								/>
 								<span>Prebid</span>
 							</label>
@@ -234,7 +234,7 @@ export default function AdsDebugPage() {
 									onChange={(e) =>
 										setSrcOn((s) => ({ ...s, gpt: e.target.checked }))
 									}
-									className="rounded border-border text-emerald-600 focus:ring-emerald-600 dark:bg-zinc-800 "
+									className="rounded border-border text-accent focus:ring-accent bg-surface"
 								/>
 								<span>GPT</span>
 							</label>
@@ -244,7 +244,7 @@ export default function AdsDebugPage() {
 							placeholder="Filter by type…"
 							value={query}
 							onChange={(e) => setQuery(e.target.value)}
-							className="h-10 w-56 rounded-card border border-border bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600  dark:bg-zinc-800"
+							className="h-10 w-56 rounded-card border border-border bg-surface px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
 						/>
 
 						<label className="flex items-center gap-2 text-sm">
@@ -252,7 +252,7 @@ export default function AdsDebugPage() {
 							<select
 								value={limit}
 								onChange={(e) => setLimit(Number(e.target.value))}
-								className="h-10 rounded-card border border-border bg-white px-2 focus:outline-none focus:ring-2 focus:ring-emerald-600  dark:bg-zinc-800"
+								className="h-10 rounded-card border border-border bg-surface px-2 focus:outline-none focus:ring-2 focus:ring-accent"
 							>
 								{[100, 250, 500, 1000].map((n) => (
 									<option key={n} value={n}>
@@ -265,11 +265,11 @@ export default function AdsDebugPage() {
 				</div>
 			</div>
 
-			<ul className="rounded-card border border-border bg-white/70 shadow-sm  dark:bg-zinc-900/40 divide-y divide-zinc-200 dark:divide-zinc-700">
+			<ul className="rounded-card border border-border bg-surface divide-y divide-border">
 				{filtered.length === 0 && (
 					<li className="p-4 text-sm text-muted">
 						No events yet. In GAM-only mode, check{" "}
-						<code className="px-1 rounded bg-zinc-200/60 dark:bg-zinc-700">
+						<code className="px-1 rounded bg-surface-2">
 							gpt:slotRenderEnded
 						</code>
 						.
@@ -291,8 +291,8 @@ export default function AdsDebugPage() {
 										className={[
 											"inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
 											src === "gpt"
-												? "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300"
-												: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
+												? "bg-surface-2 text-fg"
+												: "bg-accent-soft text-accent-ink",
 										].join(" ")}
 									>
 										{src}
@@ -303,7 +303,7 @@ export default function AdsDebugPage() {
 								<div className="flex items-center gap-2">
 									<button
 										type="button"
-										className="h-8 px-3 rounded-lg border border-border bg-white hover:bg-zinc-50 text-xs  dark:bg-zinc-800 dark:hover:bg-zinc-700"
+										className="h-8 px-3 rounded-lg border border-border bg-surface hover:bg-surface-2 text-xs"
 										onClick={async () => {
 											await navigator.clipboard.writeText(
 												JSON.stringify(e.payload, null, 2),
@@ -315,7 +315,7 @@ export default function AdsDebugPage() {
 									</button>
 									<button
 										type="button"
-										className="h-8 px-3 rounded-lg border border-border bg-white hover:bg-zinc-50 text-xs  dark:bg-zinc-800 dark:hover:bg-zinc-700"
+										className="h-8 px-3 rounded-lg border border-border bg-surface hover:bg-surface-2 text-xs"
 										onClick={() =>
 											setExpanded((s) => ({ ...s, [key]: !s[key] }))
 										}
@@ -331,7 +331,7 @@ export default function AdsDebugPage() {
 								id={`payload-${i}`}
 								className={[
 									"mt-2 max-h-64 overflow-auto rounded-lg border text-xs",
-									"border-border bg-white/60  dark:bg-zinc-900/50",
+									"border-border bg-surface",
 									isOpen ? "p-3" : "p-0 h-0 overflow-hidden border-0",
 								].join(" ")}
 							>

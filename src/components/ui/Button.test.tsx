@@ -1,0 +1,31 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { Button } from "./Button";
+
+describe("Button", () => {
+	it("is medium by default", () => {
+		render(<Button>Save</Button>);
+		const button = screen.getByRole("button", { name: "Save" });
+		expect(button).toHaveClass("h-10", "px-4");
+		expect(button).toHaveAttribute("type", "button");
+	});
+
+	it("has a small size for toolbars", () => {
+		render(<Button size="sm">Chart</Button>);
+		const button = screen.getByRole("button", { name: "Chart" });
+		expect(button).toHaveClass("h-9", "px-3");
+		expect(button).not.toHaveClass("h-10");
+	});
+
+	it("uses only the classes of the chosen size", () => {
+		render(
+			<Button size="icon" aria-label="Copy">
+				x
+			</Button>,
+		);
+		const button = screen.getByRole("button", { name: "Copy" });
+		expect(button).toHaveClass("size-9");
+		expect(button).not.toHaveClass("h-10");
+		expect(button).not.toHaveClass("px-4");
+	});
+});

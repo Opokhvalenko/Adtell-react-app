@@ -9,7 +9,7 @@ export default {
 	],
 	theme: {
 		extend: {
-			fontFamily: { sans: ['"Open Sans"', "ui-sans-serif", "system-ui"] },
+			fontFamily: { sans: ['"Inter"', "ui-sans-serif", "system-ui"] },
 		},
 	},
 };
