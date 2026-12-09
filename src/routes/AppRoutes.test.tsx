@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	act,
+	cleanup,
 	fireEvent,
 	render,
 	screen,
@@ -316,10 +317,17 @@ describe("advertiser shell", () => {
 	const realHydrate = useAuth.getState().hydrate;
 
 	beforeEach(() => {
-		useAuth.setState({ isLoggedIn: true, isLoading: false });
+		// The session is set by each test; a real check would update the store outside act()
+		useAuth.setState({
+			isLoggedIn: true,
+			isLoading: false,
+			hydrate: vi.fn(async () => true),
+		});
 	});
 
 	afterEach(() => {
+		// Unmount first: restoring the store under a mounted tree would re-run the session check
+		cleanup();
 		useAuth.setState({ hydrate: realHydrate });
 	});
 
