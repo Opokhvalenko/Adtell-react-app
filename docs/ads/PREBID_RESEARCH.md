@@ -68,7 +68,18 @@ In the deployed build GAM is off and the cause is the one above.
    Prebid's cross-origin answer is the Universal Creative (`postMessage`), which needs a creative wrapper.
 3. GAM path only: Universal Creative in the GAM line item; Prebid emits `bidWon` when GAM picks the Prebid line item.
 
-The fix itself is a separate branch (LIVE-09, branch 11).
+**Chosen (LIVE-09 fix):** option 1 without Prebid's call. `renderDirect` reports each ad it puts in
+a slot through `reportWin`: one `hb:bidWon` entry in the `ads:prebid` log (Ad Demo's table) and one
+`bidWon` event to the backend stats (`window.__analytics.bidWon`). Option 2 stays off because of the
+sandbox. `markWinningBidAsUsed` is not used: own ad server bids are not Prebid bids, and the
+pre-release bundle may not have it. The win event is kept inside the backend's analytics schema
+(`winPayload`: CPM 0..1000, three-letter currency, short strings), because one bad event makes the
+backend reject the whole batch.
+
+**Stale bids (AFE-R36).** `getBidResponsesForAdUnitCode` returns the bids of every finished auction
+still in Prebid's cache. Each auction now passes its own `auctionId` (a UUID) to `requestBids`, and
+only bids with that id can win. Checked live 09.12 on Prebid 10.11.0-pre: the id passed in is the
+one on every bid and on `auctionInit` / `bidResponse` / `auctionEnd`.
 
 ## Q2. `getHighestCpmBids` vs `onEvent('bidResponse')`
 
@@ -100,13 +111,14 @@ The fix itself is a separate branch (LIVE-09, branch 11).
 - `getHighestCpmBids` appears only in the debug status of
   [`modules/analytics.module.js`](../../modules/analytics.module.js) (`prebidStatus`).
 
-**Known limit of the current choice.** `getBidResponsesForAdUnitCode` reads bids from every
-completed auction still in Prebid's cache, with no filter for expired or rendered bids
+**A limit of this choice, now closed (AFE-R36).** `getBidResponsesForAdUnitCode` reads bids from
+every completed auction still in Prebid's cache, with no filter for expired or rendered bids
 ([`src/prebid.ts`](https://github.com/Opokhvalenko/Prebid.js/blob/f8d46acaad9bb6834714d3f66cf2136c9421b5fe/src/prebid.ts#L601-L609)),
-unlike `getHighestCpmBids`. Because our renderer never marks bids `rendered`, after a refresh
-`pickWinner` can choose a bid from an earlier auction. `finishWithoutWinner` skips adIds already on
-screen; the main pass does not. Filtering by `auctionId` of the current auction (or letting Prebid
-mark bids rendered, Q1 fix 1 or 2) would close it.
+unlike `getHighestCpmBids`. Our renderer never marks bids `rendered`, so after a refresh
+`pickWinner` could choose a bid from an earlier auction. Each auction now passes its own UUID as
+`requestBids({ auctionId })`, and `getBidsForCode` keeps only bids with that id (in the main pass,
+the late pass and the Adtelligent fallback). Checked live on Prebid 10.11.0-pre: the id passed in is
+the one on every bid of that auction.
 
 **Also worth knowing.** `bidderSettings.*.bidCpmAdjustment` in `ensurePrebid` adds +0.5 / +0.6 / +0.7
 to demo bids. Both APIs see the adjusted `cpm`, so any "highest CPM" here is the adjusted one.

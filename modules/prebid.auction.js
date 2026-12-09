@@ -798,11 +798,19 @@ function preferredBidderFor(code) {
 	return null;
 }
 
-function getBidsForCode(code) {
+/**
+ * Renderable bids for one slot. Prebid keeps the bids of every finished auction in its cache,
+ * so with `auctionId` only this auction's bids count: an older (maybe expired) bid never wins
+ * after a Refresh. Without it (a direct call from outside an auction) every cached bid counts.
+ */
+function getBidsForCode(code, auctionId) {
 	try {
 		const resp = w.pbjs.getBidResponsesForAdUnitCode?.(code) || {};
+		if (!Array.isArray(resp.bids)) return [];
 		// A bid that cannot be shown must not win a slot a renderable bid could fill
-		return Array.isArray(resp.bids) ? resp.bids.filter(isRenderableBid) : [];
+		return resp.bids.filter(
+			(b) => isRenderableBid(b) && (!auctionId || b.auctionId === auctionId),
+		);
 	} catch {
 		return [];
 	}
@@ -822,10 +830,10 @@ export function slotsWithoutWinner(codes, winners) {
  * End state for slots with no winner: Adtelligent's bid if it answered, otherwise the slim
  * empty bar. Every slot of an auction ends here or in renderDirect, never as a blank box.
  */
-export function finishWithoutWinner(codes) {
+export function finishWithoutWinner(codes, auctionId) {
 	for (const code of codes) {
 		// A creative already on the page (same adId) is not shown in a second slot
-		const adtBid = getBidsForCode(code).find(
+		const adtBid = getBidsForCode(code, auctionId).find(
 			(b) =>
 				String(b.bidderCode) === "adtelligent" &&
 				!(b.adId && w.__ads.renderedByAdId?.has(b.adId)),
@@ -858,19 +866,17 @@ function lookupDirectSold(units) {
 }
 
 /** Bids per slot, read right away: once the handler awaits, Prebid may start the next auction. */
-function snapshotBids(adUnitCodes) {
-	return new Map(adUnitCodes.map((code) => [code, getBidsForCode(code)]));
+function snapshotBids(adUnitCodes, auctionId) {
+	return new Map(
+		adUnitCodes.map((code) => [code, getBidsForCode(code, auctionId)]),
+	);
 }
 
 /**
- * @param {Map<string, object>} [directSold] own ad server winners per slot code
- * @param {Map<string, object[]>} [bidsByCode] bids captured before any await
+ * @param {Map<string, object>} directSold own ad server winners per slot code
+ * @param {Map<string, object[]>} bidsByCode this auction's bids, captured before any await
  */
-function chooseWinners(
-	adUnitCodes,
-	directSold = new Map(),
-	bidsByCode = snapshotBids(adUnitCodes),
-) {
+function chooseWinners(adUnitCodes, directSold, bidsByCode) {
 	const winners = [];
 	for (const code of adUnitCodes) {
 		const direct = directSold.get(code);
@@ -921,6 +927,74 @@ function renderDirect(winner) {
 	el.appendChild(createAdFrame(winner, W, H));
 	w.__ads.rendered[id] = true;
 	if (winner.adId) w.__ads.renderedByAdId.add(winner.adId);
+	reportWin(winner);
+}
+
+/* ────────────────────────────────── wins ───────────────────────────────── */
+
+/** Limits of the backend's analytics schema: one event outside them fails the whole batch. */
+export const WIN_LIMITS = Object.freeze({
+	maxCpm: 1000,
+	maxAdUnitCode: 128,
+	maxBidder: 64,
+	maxCreativeId: 128,
+});
+const CURRENCY_CODE = /^[A-Z]{3}$/;
+
+/** First `max` characters by code point: a cut never splits an emoji into a lone surrogate. */
+function clip(value, max) {
+	return Array.from(String(value ?? ""))
+		.slice(0, max)
+		.join("");
+}
+const DEFAULT_CURRENCY = "USD";
+/** The adapter name Prebid's own events carry in the backend stats. */
+const PREBID_ADAPTER = "prebid";
+
+/**
+ * A rendered winner as one analytics event. Own ad server bids carry only `bidderCode`, and
+ * every field is kept inside the backend's limits (CPM 0..1000, three-letter currency, short
+ * strings), because the backend rejects the whole batch for one bad event.
+ */
+export function winPayload(winner) {
+	// Same order as pickWinner: own ad server bids carry only `bidderCode`
+	const bidder = clip(winner.bidderCode || winner.bidder, WIN_LIMITS.maxBidder);
+	const cpm = Number(winner.cpm);
+	const cur = String(winner.currency ?? winner.cur ?? "").toUpperCase();
+	return {
+		adUnitCode: clip(winner.adUnitCode, WIN_LIMITS.maxAdUnitCode),
+		bidder,
+		adapter: bidder === OWN_AD_SERVER ? OWN_AD_SERVER : PREBID_ADAPTER,
+		cpm: Number.isFinite(cpm)
+			? Math.min(Math.max(cpm, 0), WIN_LIMITS.maxCpm)
+			: 0,
+		cur: CURRENCY_CODE.test(cur) ? cur : DEFAULT_CURRENCY,
+		creativeId: clip(winner.creativeId, WIN_LIMITS.maxCreativeId),
+	};
+}
+
+/**
+ * Our renderer, not Prebid's, puts the winner on the page, so Prebid never emits `bidWon` for
+ * it. Each ad that reaches a slot is reported here instead: once to Ad Demo's table (the
+ * `ads:prebid` log) and once to the backend stats. Every slot reaches `renderDirect` at most
+ * once per auction, so this runs once per slot per auction.
+ */
+function reportWin(winner) {
+	const payload = winPayload(winner);
+	// Ad Demo keys its rows by bidder, so the log entry has no `adapter`
+	logEvent("hb:bidWon", {
+		adUnitCode: payload.adUnitCode,
+		bidder: payload.bidder,
+		cpm: payload.cpm,
+		currency: payload.cur,
+		auctionId: winner.auctionId,
+		source: "adtell-render",
+	});
+	try {
+		w.__analytics?.bidWon?.(payload);
+	} catch {
+		// Reporting must never break the ad on the page
+	}
 }
 
 /**
@@ -1083,6 +1157,11 @@ const AUCTION_WATCHDOG_MS = BIDDER_TIMEOUT + 4500;
 /** Programmatic bids that arrive just after the first pass still get a chance. */
 const LATE_PASS_MS = 250;
 
+/** Prebid's auction ids are UUIDs (bidders see them); the sequence number is only a fallback. */
+function newAuctionId(seq) {
+	return w.crypto?.randomUUID?.() ?? `adtell-auction-${seq}-${Date.now()}`;
+}
+
 function startAuction() {
 	const id = ++_auctionSeq;
 	_auctionInFlight = true;
@@ -1198,6 +1277,7 @@ async function runAuction({
 	if (!codes.length) return;
 
 	const id = startAuction();
+	const auctionId = newAuctionId(id);
 
 	try {
 		applyPageTargeting();
@@ -1213,7 +1293,7 @@ async function runAuction({
 		const directSold = lookupDirectSold(units);
 
 		const onBids = async () => {
-			const bidsByCode = snapshotBids(codes);
+			const bidsByCode = snapshotBids(codes, auctionId);
 			const winners = chooseWinners(codes, await directSold, bidsByCode);
 			// Slots still without a winner (programmatic bids often arrive a moment later)
 			const pending = slotsWithoutWinner(codes, winners);
@@ -1245,7 +1325,13 @@ async function runAuction({
 
 			setTimeout(async () => {
 				try {
-					const late = uniqueByAdId(chooseWinners(pending, await directSold));
+					const late = uniqueByAdId(
+						chooseWinners(
+							pending,
+							await directSold,
+							snapshotBids(pending, auctionId),
+						),
+					);
 					if (late.length) {
 						logEvent("hb:bidsBackHandler:late", {
 							adUnitCodes: pending,
@@ -1256,7 +1342,7 @@ async function runAuction({
 						logEvent("hb:bidsBackHandler:none", { adUnitCodes: pending });
 					}
 					// Slots the late pass did not fill must not stay as blank boxes
-					finishWithoutWinner(slotsWithoutWinner(pending, late));
+					finishWithoutWinner(slotsWithoutWinner(pending, late), auctionId);
 				} catch (err) {
 					logAuctionError(err);
 				} finally {
@@ -1274,6 +1360,8 @@ async function runAuction({
 
 			w.pbjs.requestBids?.({
 				adUnitCodes: codes,
+				// Prebid puts this id on every bid of this auction (checked live 09.12)
+				auctionId,
 				timeout: BIDDER_TIMEOUT,
 				ortb2: pageOrtb2(),
 				bidsBackHandler: () =>
