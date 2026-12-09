@@ -5,6 +5,7 @@ import "./tailwind.css";
 import { initAnalytics } from "virtual:ads-analytics";
 import { buildTime } from "virtual:build-info";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { markAdsBooted } from "@/lib/ads/boot";
 import { ensureAdUid } from "@/lib/ads/uid";
 import { report } from "@/lib/analytics/reporter";
 import { queryClient } from "@/lib/query";
@@ -68,33 +69,17 @@ ensureAdUid();
 
 scheduleIdle(() => {
 	(async () => {
+		if (!ENABLE_ADS) return;
 		try {
-			if (!ENABLE_ADS) return;
-
-			type NavigatorWithConnection = Navigator & {
-				connection?: { saveData?: boolean };
-			};
-			const saveData =
-				(navigator as NavigatorWithConnection).connection?.saveData === true;
-			if (saveData) {
-				console.info("[main] Save-Data enabled; loading ads anyway for dev");
-			}
-
 			await whenVisible();
-			console.log("[main] Loading ads module...");
 			const mod = await import("virtual:ads-module");
-			console.log("[main] Ads module loaded:", Object.keys(mod));
-
 			await afterNextPaints(2);
-
-			if (typeof mod.initAds === "function") {
-				console.log("[main] Initializing ads…");
-				await mod.initAds();
-				console.log("[main] Ads initialized");
-			}
+			await mod.initAds?.();
 		} catch (err) {
-			console.error("[main] Ads module error:", err);
 			reportError(err, { where: "bootstrap:ads-module" });
+		} finally {
+			// Even after a failed boot: a later slot change asks again (the bridge re-imports)
+			markAdsBooted();
 		}
 	})();
 });

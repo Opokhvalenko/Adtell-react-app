@@ -1,7 +1,7 @@
 import { ADS_DEBUG, ENABLE_REPORTING } from "virtual:ads-config";
 import {
+	ArrowLeft,
 	ChartColumn,
-	Home,
 	LogOut,
 	type LucideIcon,
 	Megaphone,
@@ -38,7 +38,10 @@ const SIGN_UP_CLASSES = `${SMALL_ACTION} border border-border text-fg hover:bg-s
 const SIGN_OUT_CLASSES =
 	"inline-flex items-center gap-2 whitespace-nowrap h-8 px-3 rounded-card text-sm font-medium border border-border text-fg transition-colors duration-150 cursor-pointer select-none hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
 
-function useNavLinks(isLoggedIn: boolean): NavLink[] {
+/** "public": the reader site (feed, articles); "advertiser": Stats, Create ad, Ad Demo. */
+export type HeaderVariant = "public" | "advertiser";
+
+function useNavLinks(isLoggedIn: boolean, variant: HeaderVariant): NavLink[] {
 	const { pathname } = useLocation();
 	const on = (prefix: string) => pathname.startsWith(prefix);
 
@@ -49,12 +52,7 @@ function useNavLinks(isLoggedIn: boolean): NavLink[] {
 		isActive: pathname === "/" || on("/news"),
 	};
 
-	// Signing in and up are buttons on the right (HeaderActions), not pages of the site
-	if (!isLoggedIn) return [news];
-
-	const isAdsDebug = on(ADS_DEBUG_PATH);
-	return [
-		news,
+	const tools: NavLink[] = [
 		...(ENABLE_REPORTING
 			? [
 					{
@@ -77,18 +75,33 @@ function useNavLinks(isLoggedIn: boolean): NavLink[] {
 			label: NAV_TEXT.createAd,
 			isActive: on("/ads/create"),
 		},
+		// Development builds only; the debug page lives in the advertiser shell
 		...(ADS_DEBUG
 			? [
 					{
-						to: isAdsDebug ? "/" : ADS_DEBUG_PATH,
-						icon: isAdsDebug ? Home : Wrench,
-						label: isAdsDebug ? NAV_TEXT.debugHome : NAV_TEXT.debug,
-						// On the debug page this item leads away (to /), so it is not "current"
-						isActive: false,
+						to: ADS_DEBUG_PATH,
+						icon: Wrench,
+						label: NAV_TEXT.debug,
+						isActive: on(ADS_DEBUG_PATH),
 					},
 				]
 			: []),
 	];
+
+	// The advertiser shell shows its own tools while the session is checked; RequireAuth decides
+	if (variant === "advertiser") {
+		const backToSite: NavLink = {
+			to: "/",
+			icon: ArrowLeft,
+			label: NAV_TEXT.backToSite,
+			isActive: false,
+		};
+		return [...tools, backToSite];
+	}
+
+	// Signing in and up are buttons on the right (HeaderActions), not pages of the site
+	if (!isLoggedIn) return [news];
+	return [news, ...tools];
 }
 
 type NavLinksProps = {
@@ -162,10 +175,14 @@ function MenuIcon({ isOpen }: { isOpen: boolean }) {
 	return <Icon aria-hidden="true" className="size-5" />;
 }
 
-export default function Header() {
+export default function Header({
+	variant = "public",
+}: {
+	variant?: HeaderVariant;
+}) {
 	const { isLoggedIn, isLoading, logout } = useAuth();
 	const navigate = useNavigate();
-	const links = useNavLinks(isLoggedIn);
+	const links = useNavLinks(isLoggedIn, variant);
 	const { pathname } = useLocation();
 	const onAuthPage = pathname === "/login" || pathname === "/register";
 	const menu = useMobileMenu();
@@ -188,9 +205,18 @@ export default function Header() {
 					>
 						<Logo />
 					</Link>
+					{variant === "advertiser" && (
+						<span className="hidden sm:inline-flex h-6 items-center rounded-control border border-border px-2 text-xs font-medium text-muted">
+							{NAV_TEXT.advertiserBadge}
+						</span>
+					)}
 
 					<nav
-						aria-label={NAV_TEXT.mainNav}
+						aria-label={
+							variant === "advertiser"
+								? NAV_TEXT.advertiserNav
+								: NAV_TEXT.mainNav
+						}
 						className="hidden lg:flex items-center gap-1"
 					>
 						<NavLinks links={links} layout="row" />

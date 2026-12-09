@@ -1,4 +1,5 @@
 import React from "react";
+import DemoSlots from "./DemoSlots";
 
 type Src = "prebid" | "gpt";
 const PREBID: Src = "prebid";
@@ -162,6 +163,9 @@ export default function AdsDebugPage() {
 					</span>
 				</div>
 			</header>
+
+			{/* The advertiser shell has no ad slots: these are what "Request & display" fills */}
+			<DemoSlots />
 
 			<div className="rounded-card border border-border bg-surface p-4">
 				<div className="flex flex-wrap items-center gap-3">

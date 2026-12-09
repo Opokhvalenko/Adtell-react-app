@@ -12,3 +12,41 @@ export const INLINE_SLOT_ID = "ad-mobile-bidmatic";
 
 // Module constants: AdSlot re-mounts when `sizes` changes identity
 export const RECTANGLE_SIZES: SizeStr[] = ["300x250"];
+
+/**
+ * Page gutters around the top banner (16 px each side) plus the slot's 1 px frame on each
+ * side (the slot is content-box); the same number as `BANNER_CHROME_PX` in
+ * `modules/prebid.auction.js`, whose `topBannerSizes` asks bidders for the same one size
+ * (a test keeps the two tables equal).
+ */
+const BANNER_CHROME_PX = 34;
+const LEADERBOARD_W = 970;
+const BANNER_W = 728;
+
+// One size per breakpoint, so every page shows the same banner at the same width.
+const WIDE_BANNER_SIZES: SizeStr[] = ["970x90"];
+const MEDIUM_BANNER_SIZES: SizeStr[] = ["728x90"];
+const PHONE_BANNER_SIZES: SizeStr[] = ["320x50"];
+
+/** The top-banner size for this width, the single source for every banner slot. */
+export function bannerSizesFor(viewportWidth: number): SizeStr[] {
+	if (LEADERBOARD_W + BANNER_CHROME_PX <= viewportWidth)
+		return WIDE_BANNER_SIZES;
+	if (BANNER_W + BANNER_CHROME_PX <= viewportWidth) return MEDIUM_BANNER_SIZES;
+	return PHONE_BANNER_SIZES;
+}
+
+/** The top banner's DOM id: the auction module finds the slot by it (`grab` in prebid.auction.js). */
+export const TOP_SLOT_ID = "ad-top-adtelligent";
+/** The 300×250 slot right of the content (reader shell) and in the Ad Demo preview. */
+export const RIGHT_SLOT_ID = "ad-right-bidmatic";
+/** The 300×250 slot left of the content on very wide screens (reader shell only). */
+export const LEFT_SLOT_ID = "ad-left-adtelligent";
+
+/** Every slot id the auction module looks up; one id = one role, one element per page. */
+export const AD_SLOT_IDS = [
+	TOP_SLOT_ID,
+	LEFT_SLOT_ID,
+	RIGHT_SLOT_ID,
+	INLINE_SLOT_ID,
+] as const;

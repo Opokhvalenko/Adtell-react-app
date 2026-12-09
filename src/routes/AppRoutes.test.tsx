@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	act,
+	cleanup,
 	fireEvent,
 	render,
 	screen,
@@ -17,8 +18,16 @@ import {
 	it,
 	vi,
 } from "vitest";
+import {
+	AD_SLOT_IDS,
+	RIGHT_SLOT_ID,
+	TOP_SLOT_ID,
+} from "@/components/ads/placements";
 import { BRAND_NAME } from "@/components/Logo";
+import { NAV_TEXT } from "@/components/nav/navText";
+import { AD_DEMO_TEXT } from "@/features/ads/AdDemo";
 import { LOGIN_TEXT } from "@/features/auth/AuthForm";
+import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
 import { useAuth } from "@/store/auth";
@@ -298,5 +307,142 @@ describe("after signing in", () => {
 		renderAt("/login");
 
 		await waitFor(() => expect(lastRouter?.state.location.pathname).toBe("/"));
+	});
+});
+
+describe("advertiser shell", () => {
+	const slotsOnPage = () =>
+		AD_SLOT_IDS.flatMap((id) => [...document.querySelectorAll(`[id="${id}"]`)]);
+
+	const realHydrate = useAuth.getState().hydrate;
+
+	beforeEach(() => {
+		// The session is set by each test; a real check would update the store outside act()
+		useAuth.setState({
+			isLoggedIn: true,
+			isLoading: false,
+			hydrate: vi.fn(async () => true),
+		});
+	});
+
+	afterEach(() => {
+		// Unmount first: restoring the store under a mounted tree would re-run the session check
+		cleanup();
+		useAuth.setState({ hydrate: realHydrate });
+	});
+
+	it.each(["/stats", "/ads/create"])(
+		"%s has the advertiser menu and no ad slot",
+		async (path) => {
+			renderAt(path);
+
+			const nav = await screen.findByRole("navigation", {
+				name: NAV_TEXT.advertiserNav,
+			});
+			expect(
+				within(nav).getByRole("link", { name: NAV_TEXT.backToSite }),
+			).toHaveAttribute("href", "/");
+			expect(slotsOnPage()).toHaveLength(0);
+			expect(screen.getAllByRole("main")).toHaveLength(1);
+		},
+	);
+
+	it("Ad Demo shows its two preview slots, each id exactly once", async () => {
+		renderAt("/ads/demo");
+
+		await screen.findByRole("heading", { name: AD_DEMO_TEXT.title });
+		for (const id of [TOP_SLOT_ID, RIGHT_SLOT_ID]) {
+			expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+		}
+		expect(slotsOnPage()).toHaveLength(2);
+	});
+
+	it("the reader shell keeps its ad slots", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/");
+
+		await screen.findByText("Loading news...");
+		expect(document.querySelectorAll(`[id="${TOP_SLOT_ID}"]`)).toHaveLength(1);
+		expect(
+			screen.getByRole("navigation", { name: NAV_TEXT.mainNav }),
+		).toBeInTheDocument();
+	});
+
+	it("a guest on /stats sees the advertiser menu while the session is checked, then the sign-in page", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: true });
+		renderAt("/stats");
+
+		expect(
+			await screen.findByRole("navigation", { name: NAV_TEXT.advertiserNav }),
+		).toBeInTheDocument();
+		expect(screen.getByText("Checking your session...")).toBeInTheDocument();
+
+		act(() => useAuth.setState({ isLoading: false }));
+
+		await waitFor(() =>
+			expect(lastRouter?.state.location.pathname).toBe("/login"),
+		);
+		expect(lastRouter?.state.location.state).toMatchObject({
+			from: { pathname: "/stats" },
+		});
+	});
+
+	it("checks the session once while moving between the two shells", async () => {
+		const hydrate = vi.fn(async () => true);
+		useAuth.setState({ hydrate });
+		renderAt("/");
+		await screen.findByText("Loading news...");
+
+		await act(() => lastRouter?.navigate("/stats"));
+		await screen.findByRole("heading", { name: "Stats page" });
+		await act(() => lastRouter?.navigate("/"));
+		await screen.findByText("Loading news...");
+
+		expect(hydrate).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("ads after the first boot", () => {
+	const initAds = vi.fn();
+
+	beforeEach(() => {
+		initAds.mockClear();
+		Object.assign(window, { __ads: { initAds } });
+		markAdsBooted();
+	});
+
+	afterEach(() => {
+		resetAdsBootForTests();
+		Reflect.deleteProperty(window, "__ads");
+	});
+
+	it("back from Ad Demo, the feed's new slots get an auction, with each id once at every step", async () => {
+		useAuth.setState({ isLoggedIn: true, isLoading: false });
+		renderAt("/");
+		await screen.findByText("Loading news...");
+		expect(initAds).toHaveBeenCalledTimes(1);
+		expect(document.querySelectorAll(`[id="${TOP_SLOT_ID}"]`)).toHaveLength(1);
+
+		await act(() => lastRouter?.navigate("/ads/demo"));
+		await screen.findByRole("heading", { name: AD_DEMO_TEXT.title });
+		expect(document.querySelectorAll(`[id="${TOP_SLOT_ID}"]`)).toHaveLength(1);
+
+		await act(() => lastRouter?.navigate("/"));
+		await screen.findByText("Loading news...");
+		expect(document.querySelectorAll(`[id="${TOP_SLOT_ID}"]`)).toHaveLength(1);
+		// Mount on /, then the return; Ad Demo starts its own auction through the module import
+		expect(initAds).toHaveBeenCalledTimes(2);
+	});
+
+	it("signing in from /login (no slots) to the feed starts an auction for the feed's slots", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/login");
+		await screen.findByRole("heading", { name: /sign in/i });
+		expect(initAds).not.toHaveBeenCalled();
+
+		act(() => useAuth.setState({ isLoggedIn: true }));
+
+		await waitFor(() => expect(lastRouter?.state.location.pathname).toBe("/"));
+		await waitFor(() => expect(initAds).toHaveBeenCalledTimes(1));
 	});
 });

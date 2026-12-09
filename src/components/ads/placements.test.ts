@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { topBannerSizes } from "../../modules/prebid.auction.js";
-import { bannerSizesFor } from "./Layout";
+import { topBannerSizes } from "../../../modules/prebid.auction.js";
+import { bannerSizesFor } from "./placements";
 
 describe("bannerSizesFor", () => {
 	it.each([

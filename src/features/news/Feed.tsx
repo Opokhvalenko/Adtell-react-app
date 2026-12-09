@@ -16,6 +16,7 @@ import {
 } from "@/components/ads/placements";
 import { Button } from "@/components/ui/Button";
 import WakeUpNotice from "@/components/WakeUpNotice";
+import { useAuctionForSlots } from "@/lib/ads/boot";
 import {
 	formatAbsoluteDate,
 	formatArticleDate,
@@ -70,6 +71,11 @@ export default function Feed() {
 	// One label for everyone: sign-in is asked for only when a guest opens an article
 	const actionLabel = FEED_TEXT.readMore;
 	const showInFeedAd = !useMediaQuery(SIDEBARS_QUERY);
+	// The in-feed slot mounts only after the stories arrive (after the shell's own auction), and
+	// only with IN_FEED_AD_AFTER stories counting the lead: it follows rest[IN_FEED_AD_AFTER - 2]
+	const hasInFeedSlot =
+		showInFeedAd && !isLoading && !isError && items.length >= IN_FEED_AD_AFTER;
+	useAuctionForSlots(hasInFeedSlot ? INLINE_SLOT_ID : "");
 
 	if (isLoading) return <FeedSkeleton />;
 
