@@ -64,7 +64,6 @@ w.__adslog = w.__adslog || [];
 w.__ads.rendered = w.__ads.rendered || {};
 w.__ads.renderedByAdId = w.__ads.renderedByAdId || new Set();
 w.__ads.alias = w.__ads.alias || {};
-w.__ads.lastAuctionAt = w.__ads.lastAuctionAt || 0;
 
 const loadedScripts = new Set();
 function loadScript(src, id) {
@@ -403,10 +402,29 @@ function ensurePlaceholder(id, size) {
 
 let _prebidReady = false;
 let _prebidPromise = null;
+/** The config is applied once, even when a retry queues it again behind a stuck first try. */
+let _prebidConfigured = false;
+
+/**
+ * How long a loaded Prebid may take to run its queue. It normally runs within one tick; after
+ * this the page would look stuck, so the call fails and the next one retries the setup.
+ * Every wait starts after the Prebid script has loaded (`ensurePrebid` awaits it first), so a
+ * slow download of the build does not count against it.
+ */
+export const PREBID_QUEUE_TIMEOUT_MS = 5000;
 
 function pbjsQueueFlush() {
 	w.pbjs = w.pbjs || { que: [] };
-	return new Promise((res) => w.pbjs.que.push(res));
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(
+			() => reject(new Error("Prebid queue did not run")),
+			PREBID_QUEUE_TIMEOUT_MS,
+		);
+		w.pbjs.que.push(() => {
+			clearTimeout(timer);
+			resolve();
+		});
+	});
 }
 
 export async function ensurePrebid() {
@@ -419,6 +437,7 @@ export async function ensurePrebid() {
 		if (!w.pbjs.libLoaded) await loadScript(PREBID_SRC, "pbjs-lib");
 
 		w.pbjs.que.push(() => {
+			if (_prebidConfigured) return;
 			const consent = {
 				gdpr: { cmpApi: "iab", timeout: 100, allowAuctionWithoutConsent: true },
 				usp: { cmpApi: "iab", timeout: 50 },
@@ -499,18 +518,11 @@ export async function ensurePrebid() {
 						{ asi: location.hostname || "localhost", sid: "pub-0001", hp: 1 },
 					],
 				},
-				ortb2: {
-					site: {
-						domain: location.hostname || "localhost",
-						page: location.href,
-						ext: {
-							data: {
-								section: location.pathname.replace(/\//g, "_") || "home",
-							},
-						},
-					},
-				},
+				// Page and section change between pages: each auction sends its own (`pageOrtb2`)
+				ortb2: { site: { domain: location.hostname || "localhost" } },
 			});
+			// Only after it applied: a throwing setConfig leaves the retry to apply it
+			_prebidConfigured = true;
 		});
 
 		await pbjsQueueFlush();
@@ -537,24 +549,87 @@ async function ensureGpt() {
 	});
 	return _gptPromise;
 }
-function slotExists(id) {
+/** GPT caps a key-value at 40 characters. */
+const SECTION_MAX_LENGTH = 40;
+
+/**
+ * The page's section for the ad server: `/` → `home`, `/ads/demo/` → `ads_demo`. Lowercase
+ * Latin letters and digits only, at most 40 characters (GPT's limit for a value).
+ */
+export function currentSection(pathname = location.pathname) {
+	let path = pathname;
 	try {
-		return (w.googletag?.pubads?.().getSlots?.() || []).some(
-			(s) => s.getSlotElementId?.() === id,
-		);
+		path = decodeURIComponent(pathname);
 	} catch {
-		return false;
+		// A broken escape: keep the raw path, the cleanup below still applies
+	}
+	const section = path
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "_")
+		.replace(/^_+|_+$/g, "")
+		.slice(0, SECTION_MAX_LENGTH)
+		.replace(/_+$/, "");
+	return section || "home";
+}
+
+/** Prebid first-party data for this auction's page; merged over the one-time config. */
+function pageOrtb2() {
+	return {
+		site: { page: location.href, ext: { data: { section: currentSection() } } },
+	};
+}
+
+/**
+ * GPT slot per element id, with the element it was defined for. React mounts a new element
+ * with the same id after a route change, so the id alone cannot tell whether a slot is current.
+ */
+const _gptSlots = new Map();
+
+function isCurrentGptSlot(id) {
+	const entry = _gptSlots.get(id);
+	return (
+		!!entry && entry.el.isConnected && entry.el === document.getElementById(id)
+	);
+}
+
+/** Slots whose element left the page or was replaced: destroyed, so GPT never refreshes them. */
+function destroyStaleGptSlots() {
+	const stale = [];
+	for (const [id, entry] of _gptSlots) {
+		if (isCurrentGptSlot(id)) continue;
+		_gptSlots.delete(id);
+		stale.push(entry.slot);
+	}
+	if (!stale.length) return;
+	try {
+		w.googletag.destroySlots(stale);
+	} catch (err) {
+		logAuctionError(err);
 	}
 }
+
+/** The current GPT slots of these codes; slots without GPT (Prebid only) are left out. */
+function gptSlotsFor(codes) {
+	return codes.filter(isCurrentGptSlot).map((id) => _gptSlots.get(id).slot);
+}
+
+/**
+ * AdSlot's cleanup calls this with the slot's id. It destroys every GPT slot whose element is
+ * gone or replaced, not "the slot with this id": AdSlot cleans up in a passive effect, which runs
+ * after React removed the element, and GPT runs commands later still, when a new element with
+ * the same id may already be defined. A slot whose element is still on the page (its sizes
+ * changed) is kept. A missed unmount is caught before the next slots are defined.
+ */
+export function unmount(_id) {
+	if (!USE_GAM || !w.googletag?.cmd) return;
+	w.googletag.cmd.push(destroyStaleGptSlots);
+}
+
 function applyNetworkTargeting() {
 	if (!USE_GAM) return;
 	w.googletag.cmd.push(() => {
 		const pubads = w.googletag.pubads();
 		pubads.setTargeting("site", location.hostname || "localhost");
-		pubads.setTargeting(
-			"section",
-			location.pathname.replace(/\//g, "_") || "home",
-		);
 		pubads.setTargeting("env", import.meta.env.MODE || "dev");
 		pubads.setTargeting("prebid", "1");
 		try {
@@ -574,6 +649,8 @@ function defineGptSlots({ topAdtelligent, leftAdtelligent, rightBidmatic }) {
 			pubads.setCentering?.(true);
 			pubads.addEventListener("slotRenderEnded", (ev) => {
 				const id = ev.slot.getSlotElementId();
+				// A late event for a destroyed slot: the element with this id is a new one now
+				if (!isCurrentGptSlot(id) || _gptSlots.get(id).slot !== ev.slot) return;
 				if (ev.isEmpty) {
 					if (!w.__ads.rendered[id]) renderEmptySlot(id);
 				} else {
@@ -590,13 +667,16 @@ function defineGptSlots({ topAdtelligent, leftAdtelligent, rightBidmatic }) {
 			w.googletag.enableServices?.();
 		}
 
+		destroyStaleGptSlots();
+
 		const added = [];
 		const define = (node, path, sizes, pos) => {
-			if (!node || slotExists(node.id)) return;
+			if (!node || isCurrentGptSlot(node.id)) return;
 			const s = w.googletag.defineSlot(path, sizes, node.id);
 			if (!s) return;
 			s.addService(pubads);
 			s.setTargeting("pos", pos);
+			_gptSlots.set(node.id, { slot: s, el: node });
 			added.push(node.id);
 		};
 		define(
@@ -930,7 +1010,8 @@ export async function initAds() {
 	await ensureAdsReady();
 	defineGptSlots(slots);
 
-	await requestAndDisplay();
+	// Only the slots that have no ad yet: a slot showing one must not be filled twice
+	await runAuction({ fillEmpty: true });
 }
 
 function hasAny(s) {
@@ -956,6 +1037,8 @@ function initAnalytics() {
 let _auctionInFlight = false;
 /** A call that came while an auction ran: one more auction runs right after it (new slots). */
 let _rerunRequested = false;
+/** One of the waiting calls asked for every slot (Start, Refresh), not only the empty ones. */
+let _rerunFull = false;
 let _auctionWatchdog;
 /** Each auction's id: a late answer from an older auction must not end the current one. */
 let _auctionSeq = 0;
@@ -964,8 +1047,6 @@ let _auctionSeq = 0;
  * auction never reports back (Prebid threw inside its queue), the guard still opens.
  */
 const AUCTION_WATCHDOG_MS = BIDDER_TIMEOUT + 4500;
-/** "Refresh" right after an auction would only repeat it. */
-const REFRESH_MIN_GAP_MS = 1200;
 /** Programmatic bids that arrive just after the first pass still get a chance. */
 const LATE_PASS_MS = 250;
 
@@ -982,10 +1063,11 @@ function finishAuction(id) {
 	if (!_auctionInFlight || id !== _auctionSeq) return;
 	_auctionInFlight = false;
 	clearTimeout(_auctionWatchdog);
-	w.__ads.lastAuctionAt = Date.now();
 	if (_rerunRequested) {
+		const fillEmpty = !_rerunFull;
 		_rerunRequested = false;
-		requestAndDisplay().catch(logAuctionError);
+		_rerunFull = false;
+		runAuction({ fillEmpty }).catch(logAuctionError);
 	}
 }
 
@@ -1014,17 +1096,56 @@ function uniqueByAdId(winners) {
 	});
 }
 
+/**
+ * Whether a slot already shows something: an ad frame, a creative or the empty bar. Only the
+ * module's empty placeholder (or nothing) means the slot still needs an ad; AdSlot's fallback
+ * timer uses the same rule.
+ */
+function hasAd(el) {
+	if (!el) return true;
+	return Array.from(el.children).some(
+		(child) =>
+			!child.classList.contains("ads-placeholder") &&
+			!isEmptyGptContainer(child),
+	);
+}
+
+/** GPT's own box, added on `display()` before any ad: it holds an ad only once it has a frame. */
+const GPT_CONTAINER_PREFIX = "google_ads_iframe_";
+function isEmptyGptContainer(child) {
+	return (
+		child.id.startsWith(GPT_CONTAINER_PREFIX) && !child.querySelector("iframe")
+	);
+}
+
+/** GPT's section for this auction's page (site, env and prebid are set once). */
+function applyPageTargeting() {
+	if (!USE_GAM) return;
+	w.googletag.cmd.push(() => {
+		w.googletag.pubads().setTargeting("section", currentSection());
+	});
+}
+
 function logAuctionError(err) {
 	logEvent("hb:auctionError", { message: String(err) });
 }
 
 /**
- * One auction for `requestAndDisplay` and `refreshAds`, behind one guard: a call while an
- * auction runs is queued (never dropped, never run in parallel), and every end path releases it.
- * A queued call re-runs as a full auction of every slot on the page, so a queued `refreshAds`
- * loses its `codes` list (no caller passes one today).
+ * One auction for `initAds`, `requestAndDisplay` and `refreshAds`, behind one guard: a call
+ * while an auction runs is queued (never dropped, never run in parallel), and every end path
+ * releases it. Queued calls merge into one re-run: of every slot if any of them asked for every
+ * slot, otherwise of the slots without an ad. A queued `refreshAds` becomes a plain full auction
+ * and loses its `codes` list (no caller passes one today).
+ *
+ * `fillEmpty`: only slots without an ad, decided here (after the guard) so a queued call sees
+ * the page as it is when it runs. With nothing to fill, no auction runs and none is counted.
  */
-async function runAuction({ adUnits, codes: onlyCodes, refresh = false }) {
+async function runAuction({
+	adUnits,
+	codes: onlyCodes,
+	refresh = false,
+	fillEmpty = false,
+}) {
 	await ensureAdsReady();
 	await pbjsQueueFlush();
 	await pbjsQueueFlush();
@@ -1032,23 +1153,21 @@ async function runAuction({ adUnits, codes: onlyCodes, refresh = false }) {
 	if (_auctionInFlight) {
 		// Slots that mounted meanwhile (another shell, Ad Demo) need this auction
 		_rerunRequested = true;
+		if (!fillEmpty) _rerunFull = true;
 		return;
 	}
-	if (
-		refresh &&
-		Date.now() - (w.__ads.lastAuctionAt || 0) < REFRESH_MIN_GAP_MS
-	) {
-		return;
-	}
+
+	const allUnits = adUnits || makeAdUnits(ensureContainers());
+	const units = fillEmpty
+		? allUnits.filter((u) => !hasAd(document.getElementById(u.code)))
+		: allUnits;
+	const codes = onlyCodes || units.map((u) => u.code);
+	if (!codes.length) return;
+
 	const id = startAuction();
 
 	try {
-		const units = adUnits || makeAdUnits(ensureContainers());
-		const codes = onlyCodes || units.map((u) => u.code);
-		if (!codes.length) {
-			finishAuction(id);
-			return;
-		}
+		applyPageTargeting();
 		resetRenderFlags(codes);
 
 		if (!refresh) {
@@ -1056,7 +1175,6 @@ async function runAuction({ adUnits, codes: onlyCodes, refresh = false }) {
 				const first = (u.mediaTypes?.banner?.sizes || [[300, 250]])[0];
 				ensurePlaceholder(u.code, first);
 			}
-			w.__lastCodes = codes.slice();
 		}
 
 		const directSold = lookupDirectSold(units);
@@ -1071,7 +1189,11 @@ async function runAuction({ adUnits, codes: onlyCodes, refresh = false }) {
 				logEvent("hb:bidsBackHandler", { adUnitCodes: codes, winners });
 				if (USE_GAM && w.googletag?.apiReady) {
 					w.pbjs.setTargetingForGPTAsync?.(codes);
-					w.googletag.cmd.push(() => w.googletag.pubads().refresh());
+					w.googletag.cmd.push(() => {
+						// Only this auction's slots that are still on the page
+						const slots = gptSlotsFor(codes);
+						if (slots.length) w.googletag.pubads().refresh(slots);
+					});
 					setTimeout(() => {
 						try {
 							renderWinners(winners);
@@ -1120,6 +1242,7 @@ async function runAuction({ adUnits, codes: onlyCodes, refresh = false }) {
 			w.pbjs.requestBids?.({
 				adUnitCodes: codes,
 				timeout: BIDDER_TIMEOUT,
+				ortb2: pageOrtb2(),
 				bidsBackHandler: () =>
 					onBids().catch((err) => {
 						logAuctionError(err);
@@ -1138,7 +1261,7 @@ export function requestAndDisplay(adUnits) {
 	return runAuction({ adUnits });
 }
 
-/** A new auction for the same slots; skipped right after one. */
+/** A new auction for the same slots; one clicked during an auction runs right after it. */
 export function refreshAds(codes) {
 	return runAuction({ codes, refresh: true });
 }
@@ -1148,5 +1271,5 @@ export default {
 	requestAndDisplay,
 	refreshAds,
 	mount: initAds,
-	unmount: () => {},
+	unmount,
 };
