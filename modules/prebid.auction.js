@@ -27,7 +27,7 @@ const USE_GAM = !PORTFOLIO_MODE && ENABLE_GAM && !!GAM_NETWORK_CALLS;
 
 /**
  * One top-banner size per breakpoint, widest first: the same table as `bannerSizesFor` in
- * src/components/Layout.tsx (a test keeps them equal). One size, so every page shows the
+ * src/components/ads/placements.ts (a test keeps them equal). One size, so every page shows the
  * same banner at the same width instead of whichever size happened to win.
  */
 const TOP_BANNER_TIERS = [
@@ -79,7 +79,11 @@ function loadScript(src, id) {
 			loadedScripts.add(src);
 			resolve();
 		};
-		s.onerror = (e) => reject(e);
+		s.onerror = (e) => {
+			// A failed tag must not count as loaded: the next call tries again
+			s.remove();
+			reject(e);
+		};
 		document.head.appendChild(s);
 	});
 }
@@ -89,7 +93,7 @@ const allowSize = (sizes) =>
 		BIDMATIC_ALLOWED.some(([aw, ah]) => aw === w0 && ah === h0),
 	);
 
-/** Page gutters plus the slot's 1px frame (see BANNER_CHROME_PX in src/components/Layout.tsx). */
+/** Page gutters plus the slot's 1px frame (see BANNER_CHROME_PX in src/components/ads/placements.ts). */
 const BANNER_CHROME_PX = 34;
 
 /**
@@ -511,7 +515,10 @@ export async function ensurePrebid() {
 
 		await pbjsQueueFlush();
 		_prebidReady = true;
-	})();
+	})().catch((err) => {
+		_prebidPromise = null;
+		throw err;
+	});
 
 	return _prebidPromise;
 }
@@ -524,7 +531,10 @@ async function ensureGpt() {
 	if (w.googletag?.apiReady) return;
 	if (_gptPromise) return _gptPromise;
 	w.googletag = w.googletag || { cmd: [] };
-	_gptPromise = loadScript(GPT_SRC, "gpt-lib");
+	_gptPromise = loadScript(GPT_SRC, "gpt-lib").catch((err) => {
+		_gptPromise = null;
+		throw err;
+	});
 	return _gptPromise;
 }
 function slotExists(id) {
@@ -556,55 +566,49 @@ function defineGptSlots({ topAdtelligent, leftAdtelligent, rightBidmatic }) {
 	if (!USE_GAM) return;
 	w.googletag.cmd.push(() => {
 		const pubads = w.googletag.pubads();
-		pubads.disableInitialLoad?.();
-		pubads.enableSingleRequest?.();
-		pubads.setCentering?.(true);
-
-		if (topAdtelligent && !slotExists(topAdtelligent.id)) {
-			const s = w.googletag.defineSlot(
-				"/1234567/ad-top",
-				topBannerSizes(window.innerWidth),
-				topAdtelligent.id,
-			);
-			if (s) {
-				s.addService(pubads);
-				s.setTargeting("pos", "top");
-			}
-		}
-		[leftAdtelligent, rightBidmatic].forEach((node) => {
-			if (node && !slotExists(node.id)) {
-				const s = w.googletag.defineSlot(
-					"/1234567/ad-side",
-					SIDE_SIZES,
-					node.id,
-				);
-				if (s) {
-					s.addService(pubads);
-					s.setTargeting("pos", "side");
+		// Page-wide setup and the render listener: once, however many times slots are added
+		if (!w.__ads.gptConfigured) {
+			w.__ads.gptConfigured = true;
+			pubads.disableInitialLoad?.();
+			pubads.enableSingleRequest?.();
+			pubads.setCentering?.(true);
+			pubads.addEventListener("slotRenderEnded", (ev) => {
+				const id = ev.slot.getSlotElementId();
+				if (ev.isEmpty) {
+					if (!w.__ads.rendered[id]) renderEmptySlot(id);
+				} else {
+					removePlaceholder(id);
+					w.__ads.rendered[id] = true;
 				}
-			}
-		});
+				if (ADS_DEBUG)
+					console.log("[GAM] slotRenderEnded", {
+						id,
+						empty: ev.isEmpty,
+						size: ev.size,
+					});
+			});
+			w.googletag.enableServices?.();
+		}
 
-		pubads.addEventListener("slotRenderEnded", (ev) => {
-			const id = ev.slot.getSlotElementId();
-			if (ev.isEmpty) {
-				if (!w.__ads.rendered[id]) renderEmptySlot(id);
-			} else {
-				removePlaceholder(id);
-				w.__ads.rendered[id] = true;
-			}
-			if (ADS_DEBUG)
-				console.log("[GAM] slotRenderEnded", {
-					id,
-					empty: ev.isEmpty,
-					size: ev.size,
-				});
-		});
+		const added = [];
+		const define = (node, path, sizes, pos) => {
+			if (!node || slotExists(node.id)) return;
+			const s = w.googletag.defineSlot(path, sizes, node.id);
+			if (!s) return;
+			s.addService(pubads);
+			s.setTargeting("pos", pos);
+			added.push(node.id);
+		};
+		define(
+			topAdtelligent,
+			"/1234567/ad-top",
+			topBannerSizes(window.innerWidth),
+			"top",
+		);
+		define(leftAdtelligent, "/1234567/ad-side", SIDE_SIZES, "side");
+		define(rightBidmatic, "/1234567/ad-side", SIDE_SIZES, "side");
 
-		w.googletag.enableServices?.();
-		if (topAdtelligent) w.googletag.display(topAdtelligent.id);
-		if (leftAdtelligent) w.googletag.display(leftAdtelligent.id);
-		if (rightBidmatic) w.googletag.display(rightBidmatic.id);
+		for (const id of added) w.googletag.display(id);
 	});
 }
 
@@ -809,10 +813,8 @@ function removePlaceholder(id) {
 function renderDirect(winner) {
 	const id = String(winner.adUnitCode || "");
 	const el = document.getElementById(id);
-	if (!el) {
-		console.warn("[Prebid] renderDirect: container not found:", id);
-		return;
-	}
+	// The visitor switched pages mid-auction: the slot is gone, nothing to render
+	if (!el) return;
 
 	w.__ads.rendered[id] = false;
 
@@ -885,38 +887,47 @@ export function createAdFrame(winner, width, height) {
 
 /* ───────────────────────────── public API ──────────────────────────────── */
 
-let _initOnce = false;
+/** How many idle ticks `initAds` waits for React to mount the slot containers. */
+const SLOT_WAIT_TRIES = 10;
 
+let _readyPromise = null;
+
+/**
+ * Analytics, Prebid, GPT and the event hooks: set up once per page, but only when a slot first
+ * needs them. A page opened without slots (sign-in, Stats) must not use this up, or slots that
+ * mount later (Ad Demo after a hard reload) would get an auction without event hooks.
+ */
+function ensureAdsReady() {
+	_readyPromise ??= (async () => {
+		initAnalytics();
+		await ensurePrebid();
+		await pbjsQueueFlush();
+		await pbjsQueueFlush();
+		await ensureGpt();
+		hookPrebidEvents();
+		applyNetworkTargeting();
+	})().catch((err) => {
+		// A failed load (offline, blocked script) may be retried by the next call
+		_readyPromise = null;
+		throw err;
+	});
+	return _readyPromise;
+}
+
+/** Fills the slot containers on the page now; safe to call again whenever new slots mount. */
 export async function initAds() {
-	if (_initOnce) {
-		const slots = ensureContainers();
-		if (!hasAny(slots)) return;
-		return requestAndDisplay();
-	}
-
-	_initOnce = true;
-
 	let slots = ensureContainers();
-	let tries = 0;
-	while (!hasAny(slots) && tries < 10) {
+	for (let tries = 0; !hasAny(slots) && tries < SLOT_WAIT_TRIES; tries++) {
 		await new Promise((r) =>
 			"requestIdleCallback" in window
 				? requestIdleCallback(r)
 				: setTimeout(r, 50),
 		);
 		slots = ensureContainers();
-		tries++;
 	}
 	if (!hasAny(slots)) return;
 
-	initAnalytics();
-	await ensurePrebid();
-	await pbjsQueueFlush();
-	await pbjsQueueFlush();
-
-	await ensureGpt();
-	hookPrebidEvents();
-	applyNetworkTargeting();
+	await ensureAdsReady();
 	defineGptSlots(slots);
 
 	await requestAndDisplay();
@@ -943,6 +954,40 @@ function initAnalytics() {
 }
 
 let _auctionInFlight = false;
+/** A call that came while an auction ran: one more auction runs right after it (new slots). */
+let _rerunRequested = false;
+let _auctionWatchdog;
+/** Each auction's id: a late answer from an older auction must not end the current one. */
+let _auctionSeq = 0;
+/**
+ * Bidder timeout + own ad server request + late pass + GPT delay, with room to spare. If the
+ * auction never reports back (Prebid threw inside its queue), the guard still opens.
+ */
+const AUCTION_WATCHDOG_MS = BIDDER_TIMEOUT + 4500;
+/** "Refresh" right after an auction would only repeat it. */
+const REFRESH_MIN_GAP_MS = 1200;
+/** Programmatic bids that arrive just after the first pass still get a chance. */
+const LATE_PASS_MS = 250;
+
+function startAuction() {
+	const id = ++_auctionSeq;
+	_auctionInFlight = true;
+	clearTimeout(_auctionWatchdog);
+	_auctionWatchdog = setTimeout(() => finishAuction(id), AUCTION_WATCHDOG_MS);
+	return id;
+}
+
+/** Ends auction `id` once; a call that waited for it starts the next one (a full auction). */
+function finishAuction(id) {
+	if (!_auctionInFlight || id !== _auctionSeq) return;
+	_auctionInFlight = false;
+	clearTimeout(_auctionWatchdog);
+	w.__ads.lastAuctionAt = Date.now();
+	if (_rerunRequested) {
+		_rerunRequested = false;
+		requestAndDisplay().catch(logAuctionError);
+	}
+}
 
 function resetRenderFlags(codes) {
 	if (!codes) return;
@@ -951,183 +996,151 @@ function resetRenderFlags(codes) {
 	});
 }
 
-export async function requestAndDisplay(adUnits) {
-	await ensurePrebid();
-	await pbjsQueueFlush();
-	await pbjsQueueFlush();
+function renderWinners(winners) {
+	for (const wb of winners) renderDirect(wb);
+}
 
-	if (_auctionInFlight) return;
-	_auctionInFlight = true;
-
-	const slots = ensureContainers();
-	const units = adUnits || makeAdUnits(slots);
-	if (!units.length) {
-		_auctionInFlight = false;
-		return;
-	}
-
-	const codes = units.map((u) => u.code);
-	resetRenderFlags(codes);
-
-	for (const u of units) {
-		const first = (u.mediaTypes?.banner?.sizes || [[300, 250]])[0];
-		ensurePlaceholder(u.code, first);
-	}
-
-	w.__lastCodes = codes.slice();
-
-	const directSold = lookupDirectSold(units);
-
-	w.pbjs.que.push(() => {
-		try {
-			w.pbjs.removeAdUnit?.();
-		} catch {}
-		w.pbjs.addAdUnits?.(units);
-		logEvent("hb:addAdUnits", units);
-
-		w.pbjs.requestBids?.({
-			adUnitCodes: codes,
-			timeout: BIDDER_TIMEOUT,
-			bidsBackHandler: async () => {
-				const bidsByCode = snapshotBids(codes);
-				const winners = chooseWinners(codes, await directSold, bidsByCode);
-				// Slots still without a winner (programmatic bids often arrive a moment later)
-				const pending = slotsWithoutWinner(codes, winners);
-
-				if (winners.length) {
-					logEvent("hb:bidsBackHandler", { codes, winners });
-					if (USE_GAM && w.googletag?.apiReady) {
-						w.pbjs.setTargetingForGPTAsync?.(codes);
-						w.googletag.cmd.push(() => w.googletag.pubads().refresh());
-						setTimeout(() => {
-							for (const wb of winners) {
-								renderDirect(wb);
-							}
-							_auctionInFlight = false;
-							w.__ads.lastAuctionAt = Date.now();
-						}, GPT_SAFE_FALLBACK_DELAY);
-					} else {
-						for (const wb of winners) {
-							renderDirect(wb);
-						}
-						_auctionInFlight = false;
-						w.__ads.lastAuctionAt = Date.now();
-					}
-					if (!pending.length) return;
-				}
-
-				setTimeout(async () => {
-					const late = chooseWinners(pending, await directSold);
-					if (late.length) {
-						logEvent("hb:bidsBackHandler:late", {
-							codes: pending,
-							winners: late,
-						});
-						for (const wb of late) {
-							renderDirect(wb);
-						}
-						// Slots the late pass did not fill must not stay as blank boxes
-						finishWithoutWinner(slotsWithoutWinner(pending, late));
-						_auctionInFlight = false;
-						w.__ads.lastAuctionAt = Date.now();
-						return;
-					}
-
-					finishWithoutWinner(pending);
-					logEvent("hb:bidsBackHandler:none", { adUnitCodes: pending });
-					_auctionInFlight = false;
-					w.__ads.lastAuctionAt = Date.now();
-				}, 250);
-			},
-		});
+/**
+ * Late winners without repeats (a late pass can return one bid twice). The slots left out are
+ * then finished from this list, so none stays a blank box.
+ */
+function uniqueByAdId(winners) {
+	const seen = new Set();
+	return winners.filter((wb) => {
+		if (!wb.adId) return true;
+		if (seen.has(wb.adId)) return false;
+		seen.add(wb.adId);
+		return true;
 	});
 }
 
-export async function refreshAds(codes) {
-	await ensurePrebid();
+function logAuctionError(err) {
+	logEvent("hb:auctionError", { message: String(err) });
+}
+
+/**
+ * One auction for `requestAndDisplay` and `refreshAds`, behind one guard: a call while an
+ * auction runs is queued (never dropped, never run in parallel), and every end path releases it.
+ * A queued call re-runs as a full auction of every slot on the page, so a queued `refreshAds`
+ * loses its `codes` list (no caller passes one today).
+ */
+async function runAuction({ adUnits, codes: onlyCodes, refresh = false }) {
+	await ensureAdsReady();
 	await pbjsQueueFlush();
 	await pbjsQueueFlush();
 
-	if (Date.now() - (w.__ads.lastAuctionAt || 0) < 1200) return;
+	if (_auctionInFlight) {
+		// Slots that mounted meanwhile (another shell, Ad Demo) need this auction
+		_rerunRequested = true;
+		return;
+	}
+	if (
+		refresh &&
+		Date.now() - (w.__ads.lastAuctionAt || 0) < REFRESH_MIN_GAP_MS
+	) {
+		return;
+	}
+	const id = startAuction();
 
-	const slots = ensureContainers();
-	const units = makeAdUnits(slots);
-	const adUnitCodes = codes || units.map((u) => u.code);
-	if (!adUnitCodes.length) return;
+	try {
+		const units = adUnits || makeAdUnits(ensureContainers());
+		const codes = onlyCodes || units.map((u) => u.code);
+		if (!codes.length) {
+			finishAuction(id);
+			return;
+		}
+		resetRenderFlags(codes);
 
-	resetRenderFlags(adUnitCodes);
+		if (!refresh) {
+			for (const u of units) {
+				const first = (u.mediaTypes?.banner?.sizes || [[300, 250]])[0];
+				ensurePlaceholder(u.code, first);
+			}
+			w.__lastCodes = codes.slice();
+		}
 
-	const directSold = lookupDirectSold(units);
+		const directSold = lookupDirectSold(units);
 
-	w.pbjs.que.push(() => {
-		try {
-			w.pbjs.removeAdUnit?.();
-		} catch {}
-		w.pbjs.addAdUnits?.(units);
+		const onBids = async () => {
+			const bidsByCode = snapshotBids(codes);
+			const winners = chooseWinners(codes, await directSold, bidsByCode);
+			// Slots still without a winner (programmatic bids often arrive a moment later)
+			const pending = slotsWithoutWinner(codes, winners);
 
-		w.pbjs.requestBids?.({
-			adUnitCodes,
-			timeout: BIDDER_TIMEOUT,
-			bidsBackHandler: async () => {
-				const bidsByCode = snapshotBids(adUnitCodes);
-				const winners = chooseWinners(
-					adUnitCodes,
-					await directSold,
-					bidsByCode,
-				);
-				// Slots still without a winner (programmatic bids often arrive a moment later)
-				const pending = slotsWithoutWinner(adUnitCodes, winners);
-
-				if (winners.length) {
-					logEvent("hb:bidsBackHandler", { adUnitCodes, winners });
-					if (USE_GAM && w.googletag?.apiReady) {
-						w.pbjs.setTargetingForGPTAsync?.(adUnitCodes);
-						w.googletag.cmd.push(() => w.googletag.pubads().refresh());
-						setTimeout(() => {
-							for (const wb of winners) {
-								renderDirect(wb);
-							}
-							w.__ads.lastAuctionAt = Date.now();
-						}, GPT_SAFE_FALLBACK_DELAY);
-					} else {
-						for (const wb of winners) {
-							renderDirect(wb);
+			if (winners.length) {
+				logEvent("hb:bidsBackHandler", { adUnitCodes: codes, winners });
+				if (USE_GAM && w.googletag?.apiReady) {
+					w.pbjs.setTargetingForGPTAsync?.(codes);
+					w.googletag.cmd.push(() => w.googletag.pubads().refresh());
+					setTimeout(() => {
+						try {
+							renderWinners(winners);
+						} catch (err) {
+							logAuctionError(err);
+						} finally {
+							if (!pending.length) finishAuction(id);
 						}
-						w.__ads.lastAuctionAt = Date.now();
-					}
-					if (!pending.length) return;
+					}, GPT_SAFE_FALLBACK_DELAY);
+				} else {
+					renderWinners(winners);
+					if (!pending.length) finishAuction(id);
 				}
+				if (!pending.length) return;
+			}
 
-				setTimeout(async () => {
-					const late = chooseWinners(pending, await directSold);
+			setTimeout(async () => {
+				try {
+					const late = uniqueByAdId(chooseWinners(pending, await directSold));
 					if (late.length) {
-						const seen2 = new Set();
-						const uniq = late.filter((wb) => {
-							const id = wb.adId;
-							if (!id) return true;
-							if (seen2.has(id)) return false;
-							seen2.add(id);
-							return true;
-						});
 						logEvent("hb:bidsBackHandler:late", {
 							adUnitCodes: pending,
-							winners: uniq,
+							winners: late,
 						});
-						for (const wb of uniq) {
-							renderDirect(wb);
-						}
-						finishWithoutWinner(slotsWithoutWinner(pending, uniq));
-						w.__ads.lastAuctionAt = Date.now();
-						return;
+						renderWinners(late);
+					} else {
+						logEvent("hb:bidsBackHandler:none", { adUnitCodes: pending });
 					}
+					// Slots the late pass did not fill must not stay as blank boxes
+					finishWithoutWinner(slotsWithoutWinner(pending, late));
+				} catch (err) {
+					logAuctionError(err);
+				} finally {
+					finishAuction(id);
+				}
+			}, LATE_PASS_MS);
+		};
 
-					finishWithoutWinner(pending);
-					logEvent("hb:bidsBackHandler:none", { adUnitCodes: pending });
-					w.__ads.lastAuctionAt = Date.now();
-				}, 250);
-			},
+		w.pbjs.que.push(() => {
+			try {
+				w.pbjs.removeAdUnit?.();
+			} catch {}
+			w.pbjs.addAdUnits?.(units);
+			logEvent("hb:addAdUnits", units);
+
+			w.pbjs.requestBids?.({
+				adUnitCodes: codes,
+				timeout: BIDDER_TIMEOUT,
+				bidsBackHandler: () =>
+					onBids().catch((err) => {
+						logAuctionError(err);
+						finishAuction(id);
+					}),
+			});
 		});
-	});
+	} catch (err) {
+		finishAuction(id);
+		throw err;
+	}
+}
+
+/** A full auction for the slots on the page (or the given units). */
+export function requestAndDisplay(adUnits) {
+	return runAuction({ adUnits });
+}
+
+/** A new auction for the same slots; skipped right after one. */
+export function refreshAds(codes) {
+	return runAuction({ codes, refresh: true });
 }
 
 export default {

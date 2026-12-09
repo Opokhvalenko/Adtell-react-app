@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import AuctionStats from "./AuctionStats";
+import DemoSlots from "./DemoSlots";
 
 export const AD_DEMO_TEXT = {
 	title: "Ad Demo",
@@ -14,7 +15,7 @@ export const AD_DEMO_TEXT = {
 	loadFailed: "The ad module did not load. Reload the page to try again.",
 	runFailed: "The auction did not finish. Try again.",
 	slotsNote:
-		"The auction fills the ad slots on this page: the banner above and the slots beside or below the content.",
+		"The auction fills the preview slots below: a banner and a 300×250 box.",
 } as const;
 
 export default function AdDemo() {
@@ -81,12 +82,14 @@ export default function AdDemo() {
 				</p>
 			)}
 
-			<AuctionStats />
-
 			<p className="flex items-start gap-2 text-sm text-muted">
 				<Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
 				{AD_DEMO_TEXT.slotsNote}
 			</p>
+
+			<DemoSlots />
+
+			<AuctionStats />
 		</div>
 	);
 }

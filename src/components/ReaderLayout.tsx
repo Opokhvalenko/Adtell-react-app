@@ -1,52 +1,24 @@
 import { Check } from "lucide-react";
-import { Suspense, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { useLocation } from "react-router-dom";
+import { useAuctionForSlots } from "@/lib/ads/boot";
 import { cn } from "@/lib/cn";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import AdSlot from "./ads/AdSlot";
 import {
+	bannerSizesFor,
 	INLINE_SLOT_ID,
 	LEFT_SIDEBAR_QUERY,
+	LEFT_SLOT_ID,
 	RECTANGLE_SIZES,
+	RIGHT_SLOT_ID,
 	SIDEBARS_QUERY,
+	TOP_SLOT_ID,
 } from "./ads/placements";
 import Footer from "./Footer";
 import Header from "./Header";
-import Loader from "./Loader";
 import { Logo } from "./Logo";
-
-/**
- * Page gutters around the top banner (16 px each side) plus the slot's 1 px frame on each
- * side (the slot is content-box); the same number as
- * `BANNER_CHROME_PX` in `modules/prebid.auction.js`, whose `topBannerSizes` asks bidders for
- * the same one size (a test keeps the two tables equal).
- */
-const BANNER_CHROME_PX = 34;
-const LEADERBOARD_W = 970;
-const BANNER_W = 728;
-
-// One size per breakpoint, so every page shows the same banner at the same width.
-// Module constants: AdSlot re-mounts when `sizes` changes identity.
-const WIDE_BANNER_SIZES: SizeStr[] = ["970x90"];
-const MEDIUM_BANNER_SIZES: SizeStr[] = ["728x90"];
-const PHONE_BANNER_SIZES: SizeStr[] = ["320x50"];
-
-/** The top-banner size for this screen, the single source for every page. */
-export function bannerSizesFor(viewportWidth: number): SizeStr[] {
-	if (LEADERBOARD_W + BANNER_CHROME_PX <= viewportWidth)
-		return WIDE_BANNER_SIZES;
-	if (BANNER_W + BANNER_CHROME_PX <= viewportWidth) return MEDIUM_BANNER_SIZES;
-	return PHONE_BANNER_SIZES;
-}
-
-/** A lazy page loads inside the frame, so the header and ad slots never disappear. */
-function PageOutlet() {
-	return (
-		<Suspense fallback={<Loader />}>
-			<Outlet />
-		</Suspense>
-	);
-}
+import PageOutlet from "./PageOutlet";
 
 export const AUTH_TEXT = {
 	lead: "News with a live ad auction behind every page.",
@@ -94,7 +66,8 @@ function AuthShell() {
 	);
 }
 
-export default function Layout() {
+/** The reader shell: feed, articles, sign-in pages. The only shell with ad slots. */
+export default function ReaderLayout() {
 	const { pathname } = useLocation();
 	const onAuthPage = pathname === "/login" || pathname === "/register";
 	const hasRightAd = useMediaQuery(SIDEBARS_QUERY);
@@ -102,6 +75,20 @@ export default function Layout() {
 	// Chosen once: a new size on resize would empty the slot, and nothing re-runs the auction
 	const [bannerSizes] = useState(() =>
 		bannerSizesFor(typeof window === "undefined" ? 0 : window.innerWidth),
+	);
+
+	const hasInlineSlot = !hasRightAd && pathname !== "/";
+	useAuctionForSlots(
+		onAuthPage
+			? ""
+			: [
+					TOP_SLOT_ID,
+					hasLeftAd && LEFT_SLOT_ID,
+					hasRightAd && RIGHT_SLOT_ID,
+					hasInlineSlot && INLINE_SLOT_ID,
+				]
+					.filter(Boolean)
+					.join(" "),
 	);
 
 	if (onAuthPage) return <AuthShell />;
@@ -112,9 +99,8 @@ export default function Layout() {
 			<Header />
 
 			<div className="flex justify-center px-4 pt-6">
-				{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 				<AdSlot
-					id="ad-top-adtelligent"
+					id={TOP_SLOT_ID}
 					sizes={bannerSizes}
 					type="banner"
 					label="Adtelligent"
@@ -133,9 +119,8 @@ export default function Layout() {
 			>
 				{hasLeftAd && (
 					<aside aria-label="Ads" className="sticky top-20">
-						{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 						<AdSlot
-							id="ad-left-adtelligent"
+							id={LEFT_SLOT_ID}
 							sizes={RECTANGLE_SIZES}
 							type="inline"
 							label="Adtelligent"
@@ -149,9 +134,8 @@ export default function Layout() {
 
 				{hasRightAd && (
 					<aside aria-label="More ads" className="sticky top-20">
-						{/* biome-ignore lint/correctness/useUniqueElementIds: Prebid requires specific IDs */}
 						<AdSlot
-							id="ad-right-bidmatic"
+							id={RIGHT_SLOT_ID}
 							sizes={RECTANGLE_SIZES}
 							type="inline"
 							label="Bidmatic"
@@ -161,7 +145,7 @@ export default function Layout() {
 			</div>
 
 			{/* Narrow screens: one slot under the page; Home shows it inside the feed instead */}
-			{!hasRightAd && pathname !== "/" && (
+			{hasInlineSlot && (
 				<div className="flex justify-center px-4 pb-10">
 					<AdSlot
 						id={INLINE_SLOT_ID}

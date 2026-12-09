@@ -3,13 +3,15 @@ import { lazy, type ReactElement, Suspense, useEffect, useState } from "react";
 import {
 	createBrowserRouter,
 	Navigate,
+	Outlet,
 	type RouteObject,
 	RouterProvider,
 	useLocation,
 	useRouteError,
 } from "react-router-dom";
-import Layout from "@/components/Layout";
+import AdvertiserLayout from "@/components/AdvertiserLayout";
 import Loader from "@/components/Loader";
+import ReaderLayout from "@/components/ReaderLayout";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { nextTargetFrom } from "@/lib/redirect";
@@ -90,12 +92,12 @@ function PublicOnly({ children }: { children: ReactElement }) {
  * Starts the session check but never blocks the page: while the backend wakes up, the header,
  * feed and ad slots are already visible; only routes that need the answer wait for it.
  */
-function AuthBootstrap({ children }: { children: React.ReactNode }) {
+function AuthBootstrap() {
 	const hydrate = useAuth((s) => s.hydrate);
 	useEffect(() => {
 		void hydrate();
 	}, [hydrate]);
-	return <>{children}</>;
+	return <Outlet />;
 }
 
 function RouteError() {
@@ -115,86 +117,67 @@ function RouteError() {
 	);
 }
 
+const readerPages: RouteObject[] = [
+	{ index: true, element: <Feed /> },
+	{
+		path: "login",
+		element: (
+			<PublicOnly>
+				<LoginForm />
+			</PublicOnly>
+		),
+	},
+	{
+		path: "register",
+		element: (
+			<PublicOnly>
+				<RegisterForm />
+			</PublicOnly>
+		),
+	},
+	{
+		path: "news/:id",
+		element: (
+			<RequireAuth>
+				<ArticlePage />
+			</RequireAuth>
+		),
+	},
+	// Inside the frame: the header stays, so the visitor still has every way out
+	{ path: "*", element: <NotFound /> },
+];
+
+/** Signed-in tools; one RequireAuth for all of them, inside the shell, so the header stays. */
+const advertiserPages: RouteObject[] = [
+	{ path: "stats", element: <StatsPage /> },
+	{ path: "ads/create", element: <CreateAdShadow /> },
+	{ path: "ads/demo", element: <AdDemo /> },
+	...(ADS_DEBUG ? [{ path: "ads/debug", element: <AdsDebugPage /> }] : []),
+];
+
 export const routes = [
 	{
-		element: (
-			<AuthBootstrap>
-				<Layout />
-			</AuthBootstrap>
-		),
+		// One root for the whole app: the session check runs once, whichever shell is open
+		element: <AuthBootstrap />,
 		errorElement: <RouteError />,
 		children: [
-			{ index: true, element: <Feed /> },
-
+			{ element: <ReaderLayout />, children: readerPages },
 			{
-				path: "login",
-				element: (
-					<PublicOnly>
-						<LoginForm />
-					</PublicOnly>
-				),
+				element: <AdvertiserLayout />,
+				children: [
+					{
+						element: (
+							<RequireAuth>
+								<Outlet />
+							</RequireAuth>
+						),
+						children: advertiserPages,
+					},
+				],
 			},
-			{
-				path: "register",
-				element: (
-					<PublicOnly>
-						<RegisterForm />
-					</PublicOnly>
-				),
-			},
-
-			{
-				path: "news/:id",
-				element: (
-					<RequireAuth>
-						<ArticlePage />
-					</RequireAuth>
-				),
-			},
-			{
-				path: "ads/create",
-				element: (
-					<RequireAuth>
-						<CreateAdShadow />
-					</RequireAuth>
-				),
-			},
-			{
-				path: "ads/demo",
-				element: (
-					<RequireAuth>
-						<AdDemo />
-					</RequireAuth>
-				),
-			},
-			{
-				path: "stats",
-				element: (
-					<RequireAuth>
-						<StatsPage />
-					</RequireAuth>
-				),
-			},
-
 			...(ADS_DEBUG
-				? [
-						{
-							path: "ads/debug",
-							element: (
-								<RequireAuth>
-									<AdsDebugPage />
-								</RequireAuth>
-							),
-						},
-						{
-							path: "ads-debug",
-							element: <Navigate to="/ads/debug" replace />,
-						},
-					]
+				? [{ path: "ads-debug", element: <Navigate to="/ads/debug" replace /> }]
 				: []),
-
-			// Inside the frame: the header stays, so the visitor still has every way out
-			{ path: "*", element: <NotFound /> },
 		],
 	},
 	{

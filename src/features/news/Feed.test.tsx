@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INLINE_SLOT_ID } from "@/components/ads/placements";
 import { COLD_START_HINT_MS } from "@/config/timing";
+import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
 import { useAuth } from "@/store/auth";
 import Feed, { FEED_TEXT, storyCount } from "./Feed";
 
@@ -240,6 +241,42 @@ describe("Feed layout", () => {
 
 		expect(await screen.findByText("Story 1")).toBeInTheDocument();
 		expect(document.getElementById(INLINE_SLOT_ID)).toBeNull();
+	});
+
+	describe("after the ad module booted", () => {
+		const initAds = vi.fn();
+
+		beforeEach(() => {
+			initAds.mockClear();
+			Object.assign(window, { __ads: { initAds } });
+			markAdsBooted();
+			useAuth.setState({ isLoading: false, isLoggedIn: true });
+		});
+
+		afterEach(() => {
+			resetAdsBootForTests();
+			Reflect.deleteProperty(window, "__ads");
+		});
+
+		it.each([
+			[6, 1, 1],
+			[5, 0, 0],
+		])(
+			"with %i stories: %i in-feed slot(s), %i auction request(s) once the stories arrive",
+			async (count, slots, auctions) => {
+				const items = Array.from({ length: count }, (_, i) =>
+					story(i, "2025-10-01T10:00:00Z"),
+				);
+				mockFetch.mockImplementation(() => reply(200, { ...FEED, items }));
+				renderFeed();
+
+				expect(await screen.findByText("Story 0")).toBeInTheDocument();
+				expect(document.querySelectorAll(`#${INLINE_SLOT_ID}`)).toHaveLength(
+					slots,
+				);
+				expect(initAds).toHaveBeenCalledTimes(auctions);
+			},
+		);
 	});
 });
 
