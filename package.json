@@ -27,6 +27,8 @@
 		"test:run": "vitest run",
 		"test:coverage": "vitest run --coverage",
 		"test:ui": "vitest --ui",
+		"test:e2e:build": "VITE_ADS_MODULE=prebid VITE_ENABLE_PREBID=true VITE_ENABLE_REPORTING=true VITE_ENABLE_ADS=true VITE_ENABLE_GAM=false VITE_GAM_NETWORK=false VITE_ADS_DEBUG=false VITE_SENTRY_DSN= SENTRY_UPLOAD=false npm run build",
+		"test:e2e": "playwright test",
 		"prepare": "husky"
 	},
 	"engines": {

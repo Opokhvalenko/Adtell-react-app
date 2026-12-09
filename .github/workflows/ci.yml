@@ -53,12 +53,69 @@ jobs:
       - name: Type check + Biome
         run: npm run check
 
-      # Always runs: a missing or empty test suite fails the job instead of being skipped
-      - name: Unit tests (Vitest)
-        run: npm run test:run
+      # Always runs: a missing or empty test suite fails the job instead of being skipped.
+      # With coverage, so the thresholds in vitest.config.ts are enforced here, not only locally
+      - name: Unit tests + coverage thresholds (Vitest)
+        run: npm run test:coverage
         env:
           CI: true
 
       # On pull requests too: a broken build must not reach main
       - name: Build
         run: npm run build
+
+  e2e:
+    name: E2E (Playwright, mocked API)
+    needs: ci
+    # Pinned: ubuntu-latest is 26.04, which Playwright 1.58 cannot install browsers on.
+    # Move to ubuntu-latest together with a Playwright upgrade.
+    runs-on: ubuntu-24.04
+    # A preview server that never starts must not hold a runner for hours
+    timeout-minutes: 20
+    # No secrets: every backend call is answered by e2e/fixtures.ts
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache browsers
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      # The cached browser still needs the system libraries
+      - name: Install Chromium system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Build with ads and analytics on
+        run: npm run test:e2e:build
+
+      - name: E2E tests
+        run: npm run test:e2e
+        env:
+          CI: true
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

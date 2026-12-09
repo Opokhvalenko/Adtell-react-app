@@ -1,11 +1,19 @@
+/**
+ * Signs in and checks the ad auction, the debug page, stats and Ad Demo (debug page: dev build only).
+ * Manual check, not part of the test suite (Node 22.12+):
+ *   BASE_URL=http://localhost:5173 E2E_EMAIL=… E2E_PASSWORD=… node --experimental-strip-types scripts/check-auction.ts
+ */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { e2eCredentials } from "./credentials";
+import { e2eCredentials } from "./credentials.ts";
+import { requiredUrl } from "./env.ts";
 
+const USAGE =
+	"Usage: BASE_URL=http://localhost:5173 E2E_EMAIL=… E2E_PASSWORD=… node --experimental-strip-types scripts/check-auction.ts";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BASE = "http://localhost:5173";
+const BASE = requiredUrl("BASE_URL", USAGE);
 const OUT = path.resolve(__dirname, "../screenshots");
 fs.mkdirSync(OUT, { recursive: true });
 

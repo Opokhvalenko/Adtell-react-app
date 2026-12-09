@@ -1,6 +1,6 @@
 /**
  * Credentials for the scripted browser checks. They come from the environment, never from the
- * repository: `E2E_EMAIL=… E2E_PASSWORD=… npx tsx e2e/check-auction.ts`.
+ * repository: `E2E_EMAIL=… E2E_PASSWORD=… node --experimental-strip-types scripts/check-auction.ts`.
  */
 export function e2eCredentials(): { email: string; password: string } {
 	const email = process.env.E2E_EMAIL;

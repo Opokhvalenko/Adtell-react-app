@@ -1,0 +1,244 @@
+import {
+	type BrowserContext,
+	test as base,
+	expect,
+	type Page,
+	type Request,
+} from "@playwright/test";
+import { AUDIENCE_SUMMARY, FEED, USER } from "./mockData";
+
+/**
+ * Every test runs offline: the app's own static files are served by `vite preview`, every
+ * backend path gets an answer from the mock table below, and nothing reaches another host.
+ * A request that is not covered is recorded as a violation and fails the test at teardown
+ * (a throw inside a route handler would only be logged, not fail the test).
+ */
+
+export type MockResponse = {
+	status: number;
+	body?: unknown;
+	/** The answer waits for this; set by `api.hold`, so a test can see the loading state. */
+	gate?: Promise<void>;
+};
+export type MockHandler = (request: Request) => MockResponse;
+type MockEntry = MockResponse | MockHandler;
+
+/**
+ * The paths `vite preview` (and Vercel) forward to the backend: `vite.config.ts` previewProxy.
+ * Matched like Vite's proxy, by plain prefix, so `/apix` counts as a backend path too.
+ */
+const BACKEND_PREFIXES = ["/api", "/public", "/uploads", "/create-lineitem"];
+
+/**
+ * What `vite preview` may serve from the build. Any other same-origin request (a `fetch` to a
+ * path outside the backend prefixes) would get `index.html` with 200, so it is a violation.
+ */
+const STATIC_RESOURCE_TYPES = new Set([
+	"document",
+	"script",
+	"stylesheet",
+	"image",
+	"font",
+	"media",
+	"manifest",
+]);
+
+/**
+ * Ad partners Prebid calls on its own (the Adtelligent adapter). Blocked without a violation:
+ * the auction then runs on the mocked own-server bid only, the same every run.
+ */
+const AD_PARTNER_HOSTS = [/(^|\.)adtelligent\.com$/];
+
+const HTTP_NOT_IMPLEMENTED = 501;
+const HTTP_SERVER_ERROR = 500;
+
+/** `METHOD /path` → answer. A test overrides an entry with `api.set`. */
+function defaultMocks(): Map<string, MockEntry> {
+	return new Map<string, MockEntry>([
+		["GET /api/feed", { status: 200, body: FEED }],
+		// A guest: the app asks only when the session hint is set, see `signIn`
+		["GET /api/auth/me", { status: 401, body: { error: "Unauthorized" } }],
+		[
+			"POST /api/auth/refresh",
+			{ status: 401, body: { error: "Unauthorized" } },
+		],
+		["POST /api/auth/logout", { status: 204 }],
+		["POST /api/auth/login", { status: 200, body: USER }],
+		["POST /api/auth/demo", { status: 200, body: USER }],
+		// No direct-sold ad unless a test sets one
+		["GET /api/bid", { status: 204 }],
+		["POST /api/analytics/events", { status: 204 }],
+		["GET /api/analytics/summary", { status: 200, body: AUDIENCE_SUMMARY }],
+	]);
+}
+
+export class ApiMock {
+	private readonly entries = defaultMocks();
+	/** Every backend request the page made, as `METHOD /path?query`. */
+	readonly calls: string[] = [];
+	/** Ad partner requests that were blocked on purpose (see `AD_PARTNER_HOSTS`). */
+	readonly blockedPartners: string[] = [];
+	/** Releases of every `hold`, so teardown never leaves a request hanging. */
+	private readonly releases: Array<() => void> = [];
+	private readonly held = new Set<string>();
+
+	set(key: string, entry: MockEntry): void {
+		this.entries.set(key, entry);
+	}
+
+	get(key: string): MockEntry | undefined {
+		return this.entries.get(key);
+	}
+
+	/**
+	 * Holds every answer of `key` until the returned function is called: the test sees the
+	 * loading state for as long as it needs, with no timer to race.
+	 */
+	hold(key: string): () => void {
+		const entry = this.entries.get(key);
+		if (!entry) throw new Error(`No mock to hold: ${key}`);
+		// A second hold would replace the first gate, and the first release would do nothing
+		if (this.held.has(key)) throw new Error(`Already held: ${key}`);
+		this.held.add(key);
+		let release: () => void = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		this.releases.push(release);
+		this.entries.set(key, (request) => ({ ...answerOf(entry, request), gate }));
+		return release;
+	}
+
+	releaseAll(): void {
+		for (const release of this.releases) release();
+	}
+
+	count(key: string): number {
+		return this.calls.filter((c) => c.split("?")[0] === key).length;
+	}
+}
+
+function answerOf(entry: MockEntry, request: Request): MockResponse {
+	return typeof entry === "function" ? entry(request) : entry;
+}
+
+function isBackendPath(pathname: string): boolean {
+	return BACKEND_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
+async function routeAll(
+	context: BrowserContext,
+	baseURL: string,
+	api: ApiMock,
+	violations: string[],
+): Promise<void> {
+	const own = new URL(baseURL);
+
+	await context.route("**/*", async (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+
+		if (url.protocol === "data:" || url.protocol === "blob:") {
+			return route.continue();
+		}
+
+		if (url.host !== own.host) {
+			if (AD_PARTNER_HOSTS.some((h) => h.test(url.hostname))) {
+				api.blockedPartners.push(url.hostname);
+			} else {
+				violations.push(`outside host: ${request.method()} ${url.href}`);
+			}
+			return route.abort("blockedbyclient");
+		}
+
+		if (!isBackendPath(url.pathname)) {
+			if (STATIC_RESOURCE_TYPES.has(request.resourceType())) {
+				return route.continue();
+			}
+			violations.push(
+				`same-origin ${request.resourceType()} outside the backend: ${request.method()} ${url.pathname}`,
+			);
+			return route.fulfill({ status: HTTP_NOT_IMPLEMENTED });
+		}
+
+		const key = `${request.method()} ${url.pathname}`;
+		api.calls.push(`${key}${url.search}`);
+		const entry = api.get(key);
+		if (!entry) {
+			violations.push(`unmocked backend path: ${key}`);
+			return route.fulfill({ status: HTTP_NOT_IMPLEMENTED });
+		}
+
+		let answer: MockResponse;
+		try {
+			answer = answerOf(entry, request);
+		} catch (err: unknown) {
+			// A throwing handler would only be logged by Playwright: make it fail the test
+			const message = err instanceof Error ? err.message : String(err);
+			violations.push(`mock handler threw: ${key}: ${message}`);
+			return route.fulfill({ status: HTTP_SERVER_ERROR });
+		}
+		if (answer.gate) await answer.gate;
+		const response =
+			answer.body === undefined
+				? { status: answer.status }
+				: typeof answer.body === "string"
+					? {
+							status: answer.status,
+							contentType: "text/html",
+							body: answer.body,
+						}
+					: { status: answer.status, json: answer.body };
+		// After a held answer the page may already be closed (test over): nothing to answer then
+		await route.fulfill(response).catch(() => undefined);
+	});
+
+	// `context.route` never sees WebSockets: no part of the app opens one, so any is a violation
+	await context.routeWebSocket(/.*/, (ws) => {
+		violations.push(`websocket: ${ws.url()}`);
+		void ws.close();
+	});
+}
+
+type Fixtures = {
+	api: ApiMock;
+	/** Requests outside the mock table; must stay empty. A self-test may inspect and clear it. */
+	violations: string[];
+};
+
+export const test = base.extend<Fixtures>({
+	// biome-ignore lint/correctness/noEmptyPattern: Playwright reads fixture dependencies from this pattern
+	violations: async ({}, use) => {
+		const violations: string[] = [];
+		await use(violations);
+		expect(violations, "requests outside the mock table").toEqual([]);
+	},
+	api: async ({ context, baseURL, violations }, use) => {
+		if (!baseURL) throw new Error("playwright.config.ts must set baseURL");
+		const api = new ApiMock();
+		await routeAll(context, baseURL, api, violations);
+		try {
+			await use(api);
+		} finally {
+			api.releaseAll();
+		}
+	},
+	// Every page goes through the mock table, even in a test that never names `api`
+	page: async ({ page, api }, use) => {
+		void api;
+		await use(page);
+	},
+});
+
+export { expect };
+
+/**
+ * Signs in the mocked way: the session hint the app sets after sign-in, and `/auth/me` = the user.
+ * The hint is set again on every navigation, so a spec that tests sign-out must not use this.
+ */
+export async function signIn(page: Page, api: ApiMock): Promise<void> {
+	api.set("GET /api/auth/me", { status: 200, body: USER });
+	await page.addInitScript(() => {
+		localStorage.setItem("adtell_session", "1");
+	});
+}

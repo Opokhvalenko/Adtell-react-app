@@ -1,0 +1,143 @@
+import { expect, test } from "./fixtures";
+
+/** The fixture is the safety net of every other spec: prove it catches what it must. */
+test.describe("network fixture", () => {
+	test("records an unmocked backend path and answers it with 501", async ({
+		page,
+		violations,
+	}) => {
+		await page.goto("/");
+		const status = await page.evaluate(
+			async () => (await fetch("/api/not-mocked")).status,
+		);
+		expect(status).toBe(501);
+		expect(violations).toEqual(["unmocked backend path: GET /api/not-mocked"]);
+		violations.length = 0;
+	});
+
+	test("records an /uploads path too, not only /api", async ({
+		page,
+		violations,
+	}) => {
+		await page.goto("/");
+		await page.evaluate(async () => {
+			await fetch("/uploads/x.png");
+		});
+		expect(violations).toEqual(["unmocked backend path: GET /uploads/x.png"]);
+		violations.length = 0;
+	});
+
+	test("blocks and records a request to another host", async ({
+		page,
+		violations,
+	}) => {
+		await page.goto("/");
+		const failed = await page.evaluate(async () => {
+			try {
+				await fetch("https://example.com/track");
+				return false;
+			} catch {
+				return true;
+			}
+		});
+		expect(failed).toBe(true);
+		expect(violations).toEqual(["outside host: GET https://example.com/track"]);
+		violations.length = 0;
+	});
+	test("records a beacon to an unmocked backend path", async ({
+		page,
+		violations,
+	}) => {
+		await page.goto("/");
+		await page.evaluate(() => navigator.sendBeacon("/api/not-mocked", "{}"));
+		await expect
+			.poll(() => violations)
+			.toEqual(["unmocked backend path: POST /api/not-mocked"]);
+		violations.length = 0;
+	});
+
+	test("records a same-origin fetch outside the backend prefixes", async ({
+		page,
+		violations,
+	}) => {
+		await page.goto("/");
+		await page.evaluate(async () => {
+			await fetch("/feed.json");
+		});
+		expect(violations).toEqual([
+			"same-origin fetch outside the backend: GET /feed.json",
+		]);
+		violations.length = 0;
+	});
+
+	test("records a WebSocket", async ({ page, violations }) => {
+		await page.goto("/");
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					const ws = new WebSocket("ws://localhost:4174/socket");
+					ws.onclose = () => resolve();
+					ws.onerror = () => resolve();
+				}),
+		);
+		expect(violations).toEqual(["websocket: ws://localhost:4174/socket"]);
+		violations.length = 0;
+	});
+
+	test("blocks the Adtelligent ad partner on purpose, without a violation", async ({
+		page,
+		api,
+		violations,
+	}) => {
+		await page.goto("/");
+		await page.evaluate(async () => {
+			await fetch("https://ghb.adtelligent.com/v2/auction/").catch(() => null);
+		});
+		expect(api.blockedPartners).toContain("ghb.adtelligent.com");
+		expect(violations).toEqual([]);
+	});
+	test("treats /apix as a backend path, as Vite's proxy does", async ({
+		page,
+		violations,
+	}) => {
+		await page.goto("/");
+		await page.evaluate(async () => {
+			await fetch("/apix");
+		});
+		expect(violations).toEqual(["unmocked backend path: GET /apix"]);
+		violations.length = 0;
+	});
+
+	test("records a mock handler that throws and answers 500", async ({
+		page,
+		api,
+		violations,
+	}) => {
+		api.set("GET /api/boom", () => {
+			throw new Error("bad mock");
+		});
+		await page.goto("/");
+		const status = await page.evaluate(
+			async () => (await fetch("/api/boom")).status,
+		);
+		expect(status).toBe(500);
+		expect(violations).toEqual(["mock handler threw: GET /api/boom: bad mock"]);
+		violations.length = 0;
+	});
+
+	test("refuses to hold the same answer twice", ({ api }) => {
+		api.hold("GET /api/feed");
+		expect(() => api.hold("GET /api/feed")).toThrow("Already held");
+	});
+
+	test("ends cleanly when a held answer is never released", async ({
+		page,
+		api,
+	}) => {
+		api.hold("GET /api/feed");
+		await page.goto("/");
+		await expect(
+			page.getByRole("main").getByText("Loading news...", { exact: true }),
+		).toBeAttached();
+	});
+});

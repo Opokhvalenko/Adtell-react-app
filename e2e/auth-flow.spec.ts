@@ -1,108 +1,229 @@
-import { chromium, expect, type Page, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { USER } from "./mockData";
 
-const BASE = process.env.BASE_URL || "http://localhost:5173";
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_CONFLICT = 409;
+const NEW_PASSWORD = "e2e-password-1";
 
-let page: Page;
-
-test.beforeAll(async () => {
-	const browser = await chromium.launch();
-	const context = await browser.newContext({
-		viewport: { width: 1280, height: 800 },
-	});
-	page = await context.newPage();
-});
-
-test.afterAll(async () => {
-	await page.context().browser()?.close();
-});
-
-test.describe("Auth flow E2E", () => {
-	test("home page renders header and navigation", async () => {
-		await page.goto(BASE, { waitUntil: "domcontentloaded" });
-
-		const brand = page
-			.getByRole("banner")
-			.getByRole("link", { name: "AdTell" });
-		await expect(brand).toBeVisible();
-
-		const loginLink = page
-			.getByRole("banner")
-			.getByRole("link", { name: "Sign in", exact: true });
-		await expect(loginLink).toBeVisible();
-
-		const signUpLink = page
-			.getByRole("banner")
-			.getByRole("link", { name: "Sign up", exact: true });
-		await expect(signUpLink).toBeVisible();
+test.describe("auth flow", () => {
+	test("home page shows the brand and the guest sign-in links", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		const banner = page.getByRole("banner");
+		await expect(
+			banner.getByRole("link", { name: "AdTell", exact: true }),
+		).toBeVisible();
+		await expect(
+			banner.getByRole("link", { name: "Sign in", exact: true }),
+		).toBeVisible();
+		await expect(
+			banner.getByRole("link", { name: "Sign up", exact: true }),
+		).toBeVisible();
 	});
 
-	test("navigates to login page", async () => {
-		await page.goto(BASE, { waitUntil: "domcontentloaded" });
-
+	test("navigates to the sign-in page", async ({ page }) => {
+		await page.goto("/");
 		await page
 			.getByRole("banner")
 			.getByRole("link", { name: "Sign in", exact: true })
 			.click();
-		await page.waitForURL("**/login");
-
-		const heading = page.getByRole("heading", { name: "Sign in" });
-		await expect(heading).toBeVisible();
-
-		await expect(page.getByLabel(/email/i)).toBeVisible();
-		await expect(page.getByLabel(/password/i)).toBeVisible();
+		await expect(page).toHaveURL("/login");
+		const main = page.getByRole("main");
+		await expect(
+			main.getByRole("heading", { name: "Sign in", exact: true }),
+		).toBeVisible();
+		await expect(main.getByLabel("Email", { exact: true })).toBeVisible();
+		await expect(main.getByLabel("Password", { exact: true })).toBeVisible();
 	});
 
-	test("navigates to register page", async () => {
-		await page.goto(`${BASE}/register`, { waitUntil: "domcontentloaded" });
-
-		const heading = page.getByRole("heading", { name: /sign up/i });
-		await expect(heading).toBeVisible();
-
-		await expect(page.getByLabel(/email/i)).toBeVisible();
-
-		const pwFields = page.getByLabel(/password/i);
-		await expect(pwFields.first()).toBeVisible();
+	test("register page has email, password and confirmation", async ({
+		page,
+	}) => {
+		await page.goto("/register");
+		const main = page.getByRole("main");
+		await expect(
+			main.getByRole("heading", { name: "Sign up", exact: true }),
+		).toBeVisible();
+		await expect(main.getByLabel("Email", { exact: true })).toBeVisible();
+		await expect(main.getByLabel("Password", { exact: true })).toBeVisible();
+		await expect(
+			main.getByLabel("Confirm Password", { exact: true }),
+		).toBeVisible();
 	});
 
-	test("login form shows validation errors on empty submit", async () => {
-		await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-
-		await page.getByRole("button", { name: "Sign in", exact: true }).click();
-
-		await expect(page.getByText(/enter a valid email/i)).toBeVisible({
-			timeout: 5000,
-		});
+	test("sign-in form shows validation errors on an empty submit", async ({
+		page,
+		api,
+	}) => {
+		await page.goto("/login");
+		await page
+			.getByRole("main")
+			.getByRole("button", { name: "Sign in", exact: true })
+			.click();
+		await expect(
+			page.getByRole("main").getByText("Enter a valid email", { exact: true }),
+		).toBeVisible();
+		expect(api.count("POST /api/auth/login")).toBe(0);
 	});
 
-	test("register form shows validation errors on empty submit", async () => {
-		await page.goto(`${BASE}/register`, { waitUntil: "domcontentloaded" });
-
-		await page.getByRole("button", { name: /create account/i }).click();
-
-		await expect(page.getByText(/enter a valid email/i)).toBeVisible({
-			timeout: 5000,
-		});
+	test("register form shows validation errors on an empty submit", async ({
+		page,
+		api,
+	}) => {
+		await page.goto("/register");
+		await page
+			.getByRole("main")
+			.getByRole("button", { name: "Create account", exact: true })
+			.click();
+		await expect(
+			page.getByRole("main").getByText("Enter a valid email", { exact: true }),
+		).toBeVisible();
+		expect(api.count("POST /api/auth/register")).toBe(0);
 	});
 
-	test("theme toggle changes appearance", async () => {
-		await page.goto(BASE, { waitUntil: "domcontentloaded" });
-		await page.waitForTimeout(500);
-
+	test("theme buttons switch the page to dark and back", async ({ page }) => {
+		await page.goto("/");
+		const banner = page.getByRole("banner");
 		const html = page.locator("html");
-		const hadDark = await html.evaluate((el) => el.classList.contains("dark"));
 
-		const toggleBtn = page
-			.getByRole("button", { name: /toggle theme/i })
-			.or(page.locator("button").filter({ hasText: /theme/i }));
+		await banner
+			.getByRole("button", { name: "Dark theme", exact: true })
+			.click();
+		await expect(html).toHaveClass(/(^|\s)dark(\s|$)/);
+		await banner
+			.getByRole("button", { name: "Light theme", exact: true })
+			.click();
+		await expect(html).not.toHaveClass(/(^|\s)dark(\s|$)/);
+	});
 
-		if (await toggleBtn.isVisible()) {
-			await toggleBtn.click();
-			await page.waitForTimeout(300);
+	test("a wrong password shows the error and keeps the user on the form", async ({
+		page,
+		api,
+	}) => {
+		api.set("POST /api/auth/login", {
+			status: HTTP_UNAUTHORIZED,
+			body: { error: "<b>server text</b>" },
+		});
+		await page.goto("/login");
+		const main = page.getByRole("main");
+		await main.getByLabel("Email", { exact: true }).fill(USER.email);
+		await main.getByLabel("Password", { exact: true }).fill("wrong-password");
+		await main.getByRole("button", { name: "Sign in", exact: true }).click();
 
-			const hasDarkNow = await html.evaluate((el) =>
-				el.classList.contains("dark"),
-			);
-			expect(hasDarkNow).not.toBe(hadDark);
-		}
+		await expect(main.getByRole("alert")).toHaveText(
+			"Wrong email or password.",
+		);
+		await expect(page).toHaveURL("/login");
+		await expect(page.getByText("server text")).toHaveCount(0);
+	});
+
+	test("the demo account signs in and opens the advertiser tools", async ({
+		page,
+		api,
+	}) => {
+		await page.goto("/login");
+		// After the demo sign-in the app confirms the session with /auth/me
+		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+		await page
+			.getByRole("main")
+			.getByRole("button", { name: "Try the demo account", exact: true })
+			.click();
+
+		await expect(page).toHaveURL("/");
+		const banner = page.getByRole("banner");
+		await expect(
+			banner.getByRole("button", { name: "Sign out", exact: true }),
+		).toBeVisible();
+		await banner.getByRole("link", { name: "Create ad", exact: true }).click();
+		await expect(page).toHaveURL("/ads/create");
+		expect(api.count("POST /api/auth/demo")).toBe(1);
+	});
+
+	test("a guest opening an article is asked to sign in, then lands on it", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/article", {
+			status: 200,
+			body: { url: "https://news.example/1", html: "<p>Article body</p>" },
+		});
+		await page.goto("/");
+		await page
+			.getByRole("main")
+			.getByRole("link", {
+				name: "Read more: First story about browsers",
+				exact: true,
+			})
+			.click();
+
+		await expect(page).toHaveURL("/login");
+		const main = page.getByRole("main");
+		await expect(
+			main.getByText("Sign in to continue to the page you opened.", {
+				exact: true,
+			}),
+		).toBeVisible();
+
+		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+		await main.getByLabel("Email", { exact: true }).fill(USER.email);
+		await main.getByLabel("Password", { exact: true }).fill("correct-password");
+		await main.getByRole("button", { name: "Sign in", exact: true }).click();
+		await expect(page).toHaveURL("/news/e2e-1");
+		await expect(
+			page.getByRole("main").getByText("Article body", { exact: true }),
+		).toBeVisible();
+	});
+	test("registering a taken email shows the error, not the server's text", async ({
+		page,
+		api,
+	}) => {
+		api.set("POST /api/auth/register", {
+			status: HTTP_CONFLICT,
+			body: { error: "<b>duplicate key</b>" },
+		});
+		await page.goto("/register");
+		const main = page.getByRole("main");
+		await main.getByLabel("Email", { exact: true }).fill(USER.email);
+		await main.getByLabel("Password", { exact: true }).fill(NEW_PASSWORD);
+		await main
+			.getByLabel("Confirm Password", { exact: true })
+			.fill(NEW_PASSWORD);
+		await main
+			.getByRole("button", { name: "Create account", exact: true })
+			.click();
+
+		await expect(main.getByRole("alert")).toHaveText(
+			"This email is already registered.",
+		);
+		await expect(page).toHaveURL("/register");
+		await expect(page.getByText("duplicate key")).toHaveCount(0);
+	});
+
+	test("signing out ends the session and shows the guest links again", async ({
+		page,
+		api,
+	}) => {
+		await page.goto("/login");
+		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+		await page
+			.getByRole("main")
+			.getByRole("button", { name: "Try the demo account", exact: true })
+			.click();
+		const banner = page.getByRole("banner");
+		await banner.getByRole("button", { name: "Sign out", exact: true }).click();
+
+		await expect(
+			banner.getByRole("link", { name: "Sign in", exact: true }),
+		).toBeVisible();
+		await expect.poll(() => api.count("POST /api/auth/logout")).toBe(1);
+		// As a real server would after logout; the app must not even ask while the hint is gone
+		api.set("GET /api/auth/me", {
+			status: 401,
+			body: { error: "Unauthorized" },
+		});
+		// The tools are behind sign-in again
+		await page.goto("/ads/demo");
+		await expect(page).toHaveURL("/login");
 	});
 });
