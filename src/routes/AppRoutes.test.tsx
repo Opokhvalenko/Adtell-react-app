@@ -25,6 +25,7 @@ import {
 } from "@/components/ads/placements";
 import { BRAND_NAME } from "@/components/Logo";
 import { NAV_TEXT } from "@/components/nav/navText";
+import { AD_REGION_TEXT } from "@/components/ReaderLayout";
 import { AD_DEMO_TEXT } from "@/features/ads/AdDemo";
 import { ADVERTISE_TEXT } from "@/features/advertise/text";
 import { LOGIN_TEXT } from "@/features/auth/AuthForm";
@@ -43,6 +44,7 @@ vi.mock("@/features/stats/StatsPage", () => ({
 vi.mock("@/lib/leavePage", () => ({
 	leavePage: vi.fn(),
 	justLeftFor: vi.fn(() => false),
+	forgetServerPageTrip: vi.fn(),
 }));
 
 let lastRouter: ReturnType<typeof createMemoryRouter> | undefined;
@@ -136,6 +138,20 @@ describe("page frame", () => {
 		expect(screen.getAllByRole("banner")).toHaveLength(1);
 		expect(screen.getAllByRole("main")).toHaveLength(1);
 		expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
+	});
+
+	it("the top ad sits in its own named landmark, not loose between header and main", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/");
+
+		await screen.findByText("Loading news...");
+		const top = screen.getByRole("complementary", { name: AD_REGION_TEXT.top });
+		expect(top.querySelector(`#${TOP_SLOT_ID}`)).not.toBeNull();
+		// Every ad landmark has its own name (axe landmark-unique)
+		const names = screen
+			.getAllByRole("complementary")
+			.map((el) => el.getAttribute("aria-label"));
+		expect(new Set(names).size).toBe(names.length);
 	});
 
 	it("/advertise is public: a guest sees it while the session is still checked", async () => {
@@ -491,5 +507,40 @@ describe("ads after the first boot", () => {
 
 		await waitFor(() => expect(lastRouter?.state.location.pathname).toBe("/"));
 		await waitFor(() => expect(initAds).toHaveBeenCalledTimes(1));
+	});
+});
+
+describe("signing out from a signed-in-only page", () => {
+	const backend = vi.fn((input: RequestInfo | URL) => {
+		const url = String(input);
+		if (url.endsWith("/auth/logout")) {
+			return Promise.resolve(new Response(JSON.stringify({ ok: true })));
+		}
+		return new Promise<Response>(() => {});
+	});
+
+	beforeEach(() => {
+		backend.mockClear();
+		vi.stubGlobal("fetch", backend);
+		useAuth.setState({ isLoggedIn: true, isLoading: false });
+	});
+
+	it("lands on the news and never passes through /login", async () => {
+		renderAt("/stats");
+		await screen.findByRole("heading", { name: "Stats page" });
+		const visited: string[] = [];
+		const stop = lastRouter?.subscribe((state) => {
+			visited.push(state.location.pathname);
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: NAV_TEXT.signOut }));
+
+		await waitFor(() => expect(lastRouter?.state.location.pathname).toBe("/"));
+		await waitFor(() => expect(useAuth.getState().isLoggedIn).toBe(false));
+		// Let any redirect a guard would schedule run before checking where we are
+		await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+		stop?.();
+		expect(visited).not.toContain("/login");
+		expect(lastRouter?.state.location.pathname).toBe("/");
 	});
 });

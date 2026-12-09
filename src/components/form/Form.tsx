@@ -1,3 +1,4 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import type React from "react";
 import {
 	type DefaultValues,
@@ -7,10 +8,11 @@ import {
 	type UseFormReturn,
 	useForm,
 } from "react-hook-form";
-import { zodResolverCompat } from "./zodResolverCompat";
+import type { z } from "zod";
 
 type Props<TFieldValues extends FieldValues> = {
-	schema: Parameters<typeof zodResolverCompat<TFieldValues>>[0];
+	/** Input and output are the form values: the schema validates, it does not transform. */
+	schema: z.ZodType<TFieldValues, TFieldValues>;
 	defaultValues?: DefaultValues<TFieldValues>;
 	onSubmit: SubmitHandler<TFieldValues>;
 	className?: string;
@@ -31,24 +33,16 @@ export default function Form<TFieldValues extends FieldValues>({
 	mode = "onTouched",
 }: Props<TFieldValues>) {
 	const methods = useForm<TFieldValues, unknown, TFieldValues>({
-		resolver: zodResolverCompat<TFieldValues>(schema),
+		resolver: zodResolver(schema),
 		defaultValues,
 		mode,
 	});
 
 	const rendered =
-		typeof children === "function"
-			? (
-					children as (
-						m: UseFormReturn<TFieldValues, unknown, TFieldValues>,
-					) => React.ReactNode
-				)(methods)
-			: children;
+		typeof children === "function" ? children(methods) : children;
 
 	return (
-		<FormProvider
-			{...(methods as UseFormReturn<TFieldValues, unknown, TFieldValues>)}
-		>
+		<FormProvider {...methods}>
 			<form
 				className={className}
 				onSubmit={methods.handleSubmit(onSubmit)}

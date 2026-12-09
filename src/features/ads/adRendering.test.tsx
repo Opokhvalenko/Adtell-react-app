@@ -358,6 +358,42 @@ describe("renderSafeHtml (article body)", () => {
 			'src="https://cdn.test/p.png"',
 		);
 	});
+
+	describe("relative addresses", () => {
+		const article = "https://news.test/story/1";
+		const withBase = (markup: string) =>
+			render(<div>{renderSafeHtml(markup, article)}</div>).container.innerHTML;
+
+		it("resolve against the article, not this app", () => {
+			expect(withBase('<a href="/about">x</a>')).toContain(
+				'href="https://news.test/about"',
+			);
+			expect(withBase('<img src="pics/p.png">')).toContain(
+				'src="https://news.test/story/pics/p.png"',
+			);
+		});
+
+		it("are dropped when the article URL is unknown", () => {
+			expect(html('<a href="/about">x</a>')).not.toContain("href");
+			expect(html('<img src="/p.png">')).not.toContain("<img");
+		});
+
+		it("never turn another scheme into a link", () => {
+			expect(withBase('<a href="javascript:alert(1)">x</a>')).not.toContain(
+				"href",
+			);
+			expect(withBase('<img src="data:image/png;base64,AAAA">')).not.toContain(
+				"<img",
+			);
+		});
+
+		it("drop an image that resolves to http (article served over http)", () => {
+			const out = render(
+				<div>{renderSafeHtml('<img src="p.png">', "http://news.test/")}</div>,
+			).container.innerHTML;
+			expect(out).not.toContain("<img");
+		});
+	});
 });
 
 describe("topBannerSizes", () => {

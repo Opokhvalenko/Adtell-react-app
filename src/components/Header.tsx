@@ -12,9 +12,11 @@ import {
 	Wrench,
 	X,
 } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { reportError } from "@/reporting/errors";
 import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
 import { Logo } from "./Logo";
@@ -130,11 +132,13 @@ function HeaderActions({
 	isLoggedIn,
 	isChecking,
 	onAuthPage = false,
+	isSigningOut,
 	onSignOut,
 	onSelect,
 	stacked = false,
 }: {
 	isLoggedIn: boolean;
+	isSigningOut: boolean;
 	/** The session check is still running: only this area waits, the rest of the header does not */
 	isChecking: boolean;
 	onAuthPage?: boolean;
@@ -158,9 +162,14 @@ function HeaderActions({
 					className="h-8 w-36 rounded-card bg-surface-2 animate-pulse"
 				/>
 			) : isLoggedIn ? (
-				<button type="button" onClick={onSignOut} className={SIGN_OUT_CLASSES}>
+				<button
+					type="button"
+					onClick={onSignOut}
+					disabled={isSigningOut}
+					className={SIGN_OUT_CLASSES}
+				>
 					<LogOut aria-hidden="true" className="size-4 shrink-0" />
-					<span>{NAV_TEXT.signOut}</span>
+					<span>{isSigningOut ? NAV_TEXT.signingOut : NAV_TEXT.signOut}</span>
 				</button>
 			) : (
 				// On the sign-in and sign-up pages the form is the action; header links would drop ?next=
@@ -189,7 +198,15 @@ export default function Header({
 }: {
 	variant?: HeaderVariant;
 }) {
-	const { isLoggedIn, isLoading, logout } = useAuth();
+	const {
+		isLoggedIn,
+		isLoading,
+		logoutPending,
+		logoutFailed,
+		logout,
+		completeLogout,
+		clearLogoutError,
+	} = useAuth();
 	const navigate = useNavigate();
 	const links = useNavLinks(isLoggedIn, variant);
 	const { pathname } = useLocation();
@@ -197,11 +214,27 @@ export default function Header({
 	const menu = useMobileMenu();
 	const panelId = useId();
 
-	function handleSignOut() {
+	// A failed sign-out message belongs to the page it happened on
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on every route change by design
+	useEffect(() => {
+		clearLogoutError();
+	}, [pathname, clearLogoutError]);
+
+	async function handleSignOut() {
 		// Keyboard users keep their place: focus goes to the menu button, not to <body>
 		menu.closeAndFocus();
-		logout();
-		navigate("/", { replace: true });
+		// The server must end the session first; otherwise the reader stays signed in and is told so
+		if (!(await logout())) return;
+		// Leave a signed-in-only page before the store says "signed out": committed synchronously,
+		// so the auth guard on /stats never gets to send the reader to /login on the way out
+		try {
+			await navigate("/", { replace: true, flushSync: true });
+		} catch (e: unknown) {
+			reportError(e, { where: "logout:navigate" });
+		} finally {
+			// The server session is already gone: never leave the UI showing "signed in"
+			completeLogout();
+		}
 	}
 
 	return (
@@ -237,6 +270,7 @@ export default function Header({
 						isLoggedIn={isLoggedIn}
 						isChecking={isLoading}
 						onAuthPage={onAuthPage}
+						isSigningOut={logoutPending}
 						onSignOut={handleSignOut}
 					/>
 				</div>
@@ -275,11 +309,30 @@ export default function Header({
 						isLoggedIn={isLoggedIn}
 						isChecking={isLoading}
 						onAuthPage={onAuthPage}
+						isSigningOut={logoutPending}
 						onSignOut={handleSignOut}
 						onSelect={menu.closeAndFocus}
 						stacked
 					/>
 				</nav>
+			)}
+
+			{logoutFailed && (
+				<div role="alert" className="border-t border-border bg-surface">
+					{/* Same width and padding as the bar above, so the text lines up with the logo */}
+					<div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+						<p className="text-sm text-danger">{NAV_TEXT.signOutFailed}</p>
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							onClick={handleSignOut}
+							disabled={logoutPending}
+						>
+							{NAV_TEXT.tryAgain}
+						</Button>
+					</div>
+				</div>
 			)}
 		</header>
 	);

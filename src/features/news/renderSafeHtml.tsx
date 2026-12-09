@@ -1,11 +1,14 @@
 import type { JSX } from "react";
 import { createElement, Fragment } from "react";
+import { toHttpUrl } from "@/lib/url";
 
 /**
  * Turns article HTML into React elements from an allowlist of tags — never `innerHTML`.
  * Links must be http(s); images must be https (no mixed content or tracking over plain http).
+ * Relative addresses resolve against `articleUrl` (the page the HTML came from), never against
+ * this app; without it they are dropped.
  */
-export function renderSafeHtml(html: string) {
+export function renderSafeHtml(html: string, articleUrl?: string) {
 	const allowed = new Set([
 		"p",
 		"a",
@@ -27,14 +30,7 @@ export function renderSafeHtml(html: string) {
 
 	const doc = new DOMParser().parseFromString(html, "text/html");
 
-	const isSafeUrl = (u: string) => {
-		try {
-			const url = new URL(u, window.location.href);
-			return url.protocol === "http:" || url.protocol === "https:";
-		} catch {
-			return false;
-		}
-	};
+	const toSafeUrl = (value: string | null) => toHttpUrl(value, articleUrl);
 
 	const isRenderable = (
 		x: JSX.Element | string | null | "",
@@ -63,8 +59,8 @@ export function renderSafeHtml(html: string) {
 		const props: Record<string, unknown> = { key };
 
 		if (tag === "a") {
-			const href = el.getAttribute("href") ?? "";
-			if (isSafeUrl(href)) {
+			const href = toSafeUrl(el.getAttribute("href"));
+			if (href) {
 				props.href = href;
 				props.target = "_blank";
 				props.rel = "noopener noreferrer";
@@ -72,11 +68,8 @@ export function renderSafeHtml(html: string) {
 		}
 
 		if (tag === "img") {
-			const src = el.getAttribute("src") ?? "";
-			if (
-				isSafeUrl(src) &&
-				new URL(src, window.location.href).protocol === "https:"
-			) {
+			const src = toSafeUrl(el.getAttribute("src"));
+			if (src?.startsWith("https:")) {
 				props.src = src;
 				props.alt = el.getAttribute("alt") ?? "";
 				props.loading = "lazy";

@@ -1,3 +1,5 @@
+import { toHttpUrl } from "./url";
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
@@ -106,14 +108,8 @@ export function formatArticleDate(
 
 /** "bbc.co.uk" for "https://www.bbc.co.uk/news/1"; null when the link is not a web URL. */
 export function sourceName(link: string | null | undefined): string | null {
-	if (!link) return null;
-	try {
-		const url = new URL(link);
-		if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-		return url.hostname.replace(/^www\./, "");
-	} catch {
-		return null;
-	}
+	const href = toHttpUrl(link);
+	return href ? new URL(href).hostname.replace(/^www\./, "") : null;
 }
 
 /** From here a count is shown short ("2.1M"): the full number no longer fits a tile on a phone. */

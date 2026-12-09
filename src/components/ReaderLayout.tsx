@@ -21,6 +21,13 @@ import { Logo } from "./Logo";
 import PageOutlet from "./PageOutlet";
 import SkipLink, { MAIN_CONTENT_CLASS, MAIN_CONTENT_ID } from "./SkipLink";
 
+/** Names of the ad landmarks, so a screen-reader user can tell them apart and skip them. */
+export const AD_REGION_TEXT = {
+	top: "Top ad",
+	side: "Ads",
+	more: "More ads",
+} as const;
+
 export const AUTH_TEXT = {
 	lead: "News with a live ad auction behind every page.",
 	benefits: [
@@ -108,14 +115,18 @@ export default function ReaderLayout() {
 			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
 			<Header />
 
-			<div className="flex justify-center px-4 pt-6">
+			{/* Its own landmark: between <header> and <main> the ad would sit outside any */}
+			<aside
+				aria-label={AD_REGION_TEXT.top}
+				className="flex justify-center px-4 pt-6"
+			>
 				<AdSlot
 					id={TOP_SLOT_ID}
 					sizes={bannerSizes}
 					type="banner"
 					label="Adtelligent"
 				/>
-			</div>
+			</aside>
 
 			<div
 				className={cn(
@@ -128,7 +139,7 @@ export default function ReaderLayout() {
 				)}
 			>
 				{hasLeftAd && (
-					<aside aria-label="Ads" className="sticky top-20">
+					<aside aria-label={AD_REGION_TEXT.side} className="sticky top-20">
 						<AdSlot
 							id={LEFT_SLOT_ID}
 							sizes={RECTANGLE_SIZES}
@@ -147,7 +158,7 @@ export default function ReaderLayout() {
 				</main>
 
 				{hasRightAd && (
-					<aside aria-label="More ads" className="sticky top-20">
+					<aside aria-label={AD_REGION_TEXT.more} className="sticky top-20">
 						<AdSlot
 							id={RIGHT_SLOT_ID}
 							sizes={RECTANGLE_SIZES}

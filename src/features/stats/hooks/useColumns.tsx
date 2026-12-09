@@ -1,14 +1,20 @@
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { METRICS } from "../constants/metrics";
-import type { MetricKey, StatRow } from "../types";
+import type { MetricKey, StatCell, StatRow } from "../types";
 
 const column = createColumnHelper<StatRow>();
 
-export function useColumns(selectedMetrics: MetricKey[]) {
+/**
+ * Every accessor returns the one `StatCell` type, so group and metric columns share a type and
+ * the list needs no cast (cell callbacks are contravariant: a `string` column is not a `StatCell` one).
+ */
+export function useColumns(selectedMetrics: MetricKey[]): {
+	columns: ColumnDef<StatRow, StatCell>[];
+} {
 	const dimCols = useMemo(
 		() => [
-			column.accessor((r) => r.day ?? "", {
+			column.accessor((r): StatCell => r.day ?? "", {
 				id: "day",
 				header: "Day (UTC)",
 				cell: (info) => (
@@ -16,12 +22,12 @@ export function useColumns(selectedMetrics: MetricKey[]) {
 				),
 				enableSorting: true,
 			}),
-			column.accessor((r) => r.event ?? "", {
+			column.accessor((r): StatCell => r.event ?? "", {
 				id: "event",
 				header: "Event",
 				enableSorting: true,
 			}),
-			column.accessor((r) => r.adapter ?? "", {
+			column.accessor((r): StatCell => r.adapter ?? "", {
 				id: "adapter",
 				header: "Adapter",
 				enableSorting: true,
@@ -33,14 +39,17 @@ export function useColumns(selectedMetrics: MetricKey[]) {
 	const metricCols = useMemo(
 		() =>
 			selectedMetrics.map((k) =>
-				column.accessor((row) => row[k] ?? null, {
+				column.accessor((row): StatCell => row[k] ?? null, {
 					id: k,
 					header: METRICS[k].label,
-					cell: (info) => (
-						<span className="tabular-nums">
-							{METRICS[k].fmt(info.getValue())}
-						</span>
-					),
+					cell: (info) => {
+						const value = info.getValue();
+						return (
+							<span className="tabular-nums">
+								{METRICS[k].fmt(typeof value === "number" ? value : null)}
+							</span>
+						);
+					},
 					enableSorting: true,
 					enableColumnFilter: false,
 				}),
@@ -49,16 +58,11 @@ export function useColumns(selectedMetrics: MetricKey[]) {
 	);
 
 	const columns = useMemo(
-		() =>
-			[...dimCols, ...metricCols] as unknown as ColumnDef<StatRow, unknown>[],
+		() => [...dimCols, ...metricCols],
 		[dimCols, metricCols],
 	);
 
-	return {
-		columns,
-		baseColumns: dimCols as unknown as ColumnDef<StatRow, unknown>[],
-		metricColumns: metricCols as unknown as ColumnDef<StatRow, unknown>[],
-	};
+	return { columns };
 }
 
 export default useColumns;

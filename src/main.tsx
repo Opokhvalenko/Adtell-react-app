@@ -48,8 +48,9 @@ async function whenVisible(): Promise<void> {
 
 try {
 	initSentry();
-} catch (e) {
-	console.warn("[sentry] init skipped:", e);
+} catch (e: unknown) {
+	// Error reporting itself failed to start, so there is nowhere to report this but the dev console
+	if (import.meta.env.DEV) console.warn("[sentry] init skipped:", e);
 }
 
 if (ENABLE_REPORTING) {

@@ -85,13 +85,26 @@ export async function fetchMe(): Promise<SessionUser | null> {
 	return (await res.json()) as SessionUser;
 }
 
+/** A sleeping backend wakes in well under this; longer means the sign-out did not get through. */
+export const LOGOUT_TIMEOUT_MS = 10_000;
+
+/**
+ * Ends the session on the server. Throws when it did not (network error, timeout or a non-2xx):
+ * the httpOnly cookies are then still valid, so the session hint stays and the caller must not
+ * show the reader as signed out.
+ */
 export async function apiLogout(): Promise<void> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), LOGOUT_TIMEOUT_MS);
 	try {
-		await fetch(`${API_BASE}/auth/logout`, {
+		const res = await fetch(`${API_BASE}/auth/logout`, {
 			method: "POST",
 			credentials: "include",
+			signal: controller.signal,
 		});
+		if (!res.ok) throw new AuthRequestError(res.status);
 	} finally {
-		clearSessionHint();
+		clearTimeout(timer);
 	}
+	clearSessionHint();
 }

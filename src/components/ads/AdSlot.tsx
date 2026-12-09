@@ -4,11 +4,6 @@ import { ensureAdsModule, getAdsModule } from "@/lib/ads/window";
 import { cn } from "@/lib/cn";
 import { reportError } from "@/reporting/errors";
 
-type Runtime = {
-	registry?: Record<string, { sizes: SizeTuple[]; type: AdSlotType }>;
-	unmount?: (id: string) => void;
-};
-
 export type AdSlotProps = {
 	id?: string;
 	className?: string;
@@ -62,11 +57,15 @@ function renderFallbackAd(element: HTMLElement) {
 	element.replaceChildren(box);
 }
 
+/** Frees the slot in the ad module; a failure is reported, and the element is cleared anyway. */
 function safeUnmount(domId: string) {
+	const report = (e: unknown) =>
+		reportError(e, { where: "AdSlot:unmount", domId });
 	try {
-		const m = getAdsModule() as unknown as Runtime | undefined;
-		m?.unmount?.(domId);
-	} catch {}
+		Promise.resolve(getAdsModule()?.unmount?.(domId)).catch(report);
+	} catch (e: unknown) {
+		report(e);
+	}
 	document.getElementById(domId)?.replaceChildren();
 }
 
@@ -101,7 +100,7 @@ export default function AdSlot({
 				const maybe = ensureAdsModule();
 				if (maybe instanceof Promise) await maybe;
 
-				const adsModule = getAdsModule() as unknown as Runtime | undefined;
+				const adsModule = getAdsModule();
 				if (adsModule) {
 					adsModule.registry ??= {};
 					adsModule.registry[domId] = {

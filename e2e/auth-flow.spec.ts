@@ -226,4 +226,59 @@ test.describe("auth flow", () => {
 		await page.goto("/ads/demo");
 		await expect(page).toHaveURL("/login");
 	});
+
+	test("signing out on a signed-in-only page lands on the news, not on sign-in", async ({
+		page,
+		api,
+	}) => {
+		await page.goto("/login?next=/ads/demo");
+		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+		await page
+			.getByRole("main")
+			.getByRole("button", { name: "Try the demo account", exact: true })
+			.click();
+		await expect(page).toHaveURL("/ads/demo");
+
+		const banner = page.getByRole("banner");
+		await banner.getByRole("button", { name: "Sign out", exact: true }).click();
+
+		await expect(
+			banner.getByRole("link", { name: "Sign in", exact: true }),
+		).toBeVisible();
+		await expect(page).toHaveURL("/");
+	});
+
+	test("a sign-out the server refuses keeps the reader signed in and says so", async ({
+		page,
+		api,
+	}) => {
+		await page.goto("/login");
+		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+		await page
+			.getByRole("main")
+			.getByRole("button", { name: "Try the demo account", exact: true })
+			.click();
+		api.set("POST /api/auth/logout", {
+			status: 500,
+			body: { error: "Internal Server Error" },
+		});
+		const banner = page.getByRole("banner");
+		await banner.getByRole("button", { name: "Sign out", exact: true }).click();
+
+		const alert = banner.getByRole("alert");
+		await expect(alert).toHaveText(/Couldn't sign you out\. Try again\./);
+		await expect(
+			banner.getByRole("button", { name: "Sign out", exact: true }),
+		).toBeVisible();
+		await expect(page.getByText("Internal Server Error")).toHaveCount(0);
+
+		// The server answers now: «Try again» finishes the sign-out
+		api.set("POST /api/auth/logout", { status: 204 });
+		await alert.getByRole("button", { name: "Try again", exact: true }).click();
+		await expect(
+			banner.getByRole("link", { name: "Sign in", exact: true }),
+		).toBeVisible();
+		await expect(alert).toHaveCount(0);
+		await expect.poll(() => api.count("POST /api/auth/logout")).toBe(2);
+	});
 });

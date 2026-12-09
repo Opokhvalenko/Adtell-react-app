@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import {
 	createMemoryRouter,
 	Link,
@@ -6,10 +13,13 @@ import {
 	RouterProvider,
 } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reportError } from "@/reporting/errors";
 import { useAuth } from "@/store/auth";
 import Header from "./Header";
 import { BRAND_NAME } from "./Logo";
 import { NAV_TEXT } from "./nav/navText";
+
+vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 
 vi.mock("virtual:ads-config", async () => ({
 	...(await vi.importActual<object>("@/test/mocks/virtual-ads-config")),
@@ -41,8 +51,19 @@ function openMenu() {
 	return button;
 }
 
+const realAuth = useAuth.getState();
+
 beforeEach(() => {
-	useAuth.setState({ isLoggedIn: true, isLoading: false });
+	// Tests below replace the sign-out actions; every test starts from the real ones
+	useAuth.setState({
+		isLoggedIn: true,
+		isLoading: false,
+		logoutPending: false,
+		logoutFailed: false,
+		logout: realAuth.logout,
+		completeLogout: realAuth.completeLogout,
+		clearLogoutError: realAuth.clearLogoutError,
+	});
 });
 
 describe("Header navigation", () => {
@@ -289,8 +310,8 @@ describe("Header mobile menu", () => {
 		expect(button).toHaveAttribute("aria-expanded", "false");
 	});
 
-	it("Sign out from the menu closes it, signs out and keeps focus on the button", () => {
-		const logout = vi.fn(async () => {});
+	it("Sign out from the menu closes it, signs out and keeps focus on the button", async () => {
+		const logout = vi.fn(async () => true);
 		useAuth.setState({ logout });
 		const router = renderHeaderAt("/stats");
 		const button = openMenu();
@@ -301,7 +322,8 @@ describe("Header mobile menu", () => {
 		);
 
 		expect(logout).toHaveBeenCalledTimes(1);
-		expect(router.state.location.pathname).toBe("/");
+		await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+		expect(useAuth.getState().isLoggedIn).toBe(false);
 		expect(
 			screen.queryByRole("navigation", { name: NAV_TEXT.mobileNav }),
 		).toBeNull();
@@ -346,5 +368,88 @@ describe("Header mobile menu", () => {
 		openMenu();
 		const menu = screen.getByRole("navigation", { name: NAV_TEXT.mobileNav });
 		expect(menu.className).toContain("overflow-y-auto");
+	});
+});
+
+describe("sign-out that does not reach the server", () => {
+	function desktopSignOut() {
+		const nav = screen.getAllByRole("button", { name: NAV_TEXT.signOut })[0];
+		if (!nav) throw new Error("no Sign out button");
+		fireEvent.click(nav);
+	}
+
+	it("keeps the reader signed in on the same page and says so", async () => {
+		const logout = vi.fn(async () => {
+			useAuth.setState({ logoutFailed: true });
+			return false;
+		});
+		useAuth.setState({ logout });
+		const router = renderHeaderAt("/stats");
+
+		desktopSignOut();
+
+		const alert = await screen.findByRole("alert");
+		expect(alert).toHaveTextContent(NAV_TEXT.signOutFailed);
+		expect(router.state.location.pathname).toBe("/stats");
+		expect(useAuth.getState().isLoggedIn).toBe(true);
+		expect(
+			screen.getAllByRole("button", { name: NAV_TEXT.signOut }).length,
+		).toBeGreaterThan(0);
+	});
+
+	it("«Try again» that works hides the message and goes home", async () => {
+		let attempt = 0;
+		const logout = vi.fn(async () => {
+			attempt += 1;
+			const ok = attempt > 1;
+			useAuth.setState({ logoutFailed: !ok });
+			return ok;
+		});
+		useAuth.setState({ logout });
+		const router = renderHeaderAt("/stats");
+
+		desktopSignOut();
+		const alert = await screen.findByRole("alert");
+		fireEvent.click(
+			within(alert).getByRole("button", { name: NAV_TEXT.tryAgain }),
+		);
+
+		await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+		expect(screen.queryByRole("alert")).toBeNull();
+		expect(useAuth.getState().isLoggedIn).toBe(false);
+	});
+
+	it("a navigation that fails after a good sign-out still shows the reader signed out", async () => {
+		useAuth.setState({ logout: vi.fn(async () => true) });
+		const router = renderHeaderAt("/stats");
+		const failure = new Error("navigation blocked");
+		router.navigate = vi.fn(() => Promise.reject(failure));
+		desktopSignOut();
+
+		await waitFor(() => expect(useAuth.getState().isLoggedIn).toBe(false));
+		expect(reportError).toHaveBeenCalledWith(failure, {
+			where: "logout:navigate",
+		});
+	});
+
+	it("while the request runs the button says so and cannot be pressed again", () => {
+		useAuth.setState({ logoutPending: true });
+		renderHeaderAt("/");
+
+		const pending = screen.getAllByRole("button", {
+			name: NAV_TEXT.signingOut,
+		});
+		expect(pending.length).toBeGreaterThan(0);
+		for (const button of pending) expect(button).toBeDisabled();
+	});
+
+	it("going to another page hides the message", async () => {
+		const router = renderHeaderAt("/stats");
+		act(() => useAuth.setState({ logoutFailed: true }));
+		expect(screen.getByRole("alert")).toHaveTextContent(NAV_TEXT.signOutFailed);
+
+		await act(() => router.navigate("/ads/demo"));
+
+		expect(screen.queryByRole("alert")).toBeNull();
 	});
 });

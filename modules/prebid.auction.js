@@ -146,6 +146,14 @@ function injectStylesOnce() {
 
 (function installDemoCMP() {
 	const pickCb = (...args) => args.find((a) => typeof a === "function");
+	/** A caller's callback that throws is the caller's bug; the stub must keep answering others. */
+	const callSafely = (fn, ...args) => {
+		try {
+			fn(...args);
+		} catch {
+			// deliberately ignored, see above
+		}
+	};
 
 	try {
 		// TCF v2
@@ -163,34 +171,27 @@ function injectStylesOnce() {
 				const callback = pickCb(cb);
 				if (typeof callback !== "function") return;
 				if (cmd === "addEventListener") {
-					try {
-						callback(tcData, true);
-					} catch {}
+					callSafely(callback, tcData, true);
 					return 1;
 				}
 				if (cmd === "getTCData") {
-					try {
-						callback(tcData, true);
-					} catch {}
+					callSafely(callback, tcData, true);
 					return;
 				}
 				if (cmd === "ping") {
-					try {
-						callback(
-							{
-								gdprApplies: false,
-								cmpLoaded: true,
-								cmpStatus: "loaded",
-								displayStatus: "hidden",
-							},
-							true,
-						);
-					} catch {}
+					callSafely(
+						callback,
+						{
+							gdprApplies: false,
+							cmpLoaded: true,
+							cmpStatus: "loaded",
+							displayStatus: "hidden",
+						},
+						true,
+					);
 					return;
 				}
-				try {
-					callback(null, false);
-				} catch {}
+				callSafely(callback, null, false);
 			};
 		}
 
@@ -200,30 +201,20 @@ function injectStylesOnce() {
 				if (typeof callback !== "function") return;
 				switch (command) {
 					case "registerDeletion":
-						try {
-							callback(true, true);
-						} catch {}
+						callSafely(callback, true, true);
 						return;
 					case "getUSPData":
 					case "getUSPrivacyString":
-						try {
-							callback({ version: 1, uspString: "1---" }, true);
-						} catch {}
+						callSafely(callback, { version: 1, uspString: "1---" }, true);
 						return;
 					case "ping":
-						try {
-							callback({ uspapiLoaded: true, version: 1 }, true);
-						} catch {}
+						callSafely(callback, { uspapiLoaded: true, version: 1 }, true);
 						return;
 					case "addEventListener":
-						try {
-							callback({ uspString: "1---" }, true);
-						} catch {}
+						callSafely(callback, { uspString: "1---" }, true);
 						return;
 					default:
-						try {
-							callback(null, false);
-						} catch {}
+						callSafely(callback, null, false);
 				}
 			};
 		}
@@ -234,55 +225,51 @@ function injectStylesOnce() {
 				const cb = pickCb(a, b, c);
 				if (typeof cb !== "function") return;
 				if (command === "registerDeletion") {
-					try {
-						cb(true);
-					} catch {}
+					callSafely(cb, true);
 					return;
 				}
 				if (command === "ping") {
-					try {
-						cb(
-							{
-								gppVersion: "1.1",
-								cmpStatus: "loaded",
-								signalStatus: "ready",
-								supportedAPIs: ["tcfeuv2", "usnat"],
-							},
-							true,
-						);
-					} catch {}
+					callSafely(
+						cb,
+						{
+							gppVersion: "1.1",
+							cmpStatus: "loaded",
+							signalStatus: "ready",
+							supportedAPIs: ["tcfeuv2", "usnat"],
+						},
+						true,
+					);
 					return;
 				}
 				if (command === "getGPPData") {
-					try {
-						cb({ gppString: "", applicableSections: [], sections: {} }, true);
-					} catch {}
+					callSafely(
+						cb,
+						{ gppString: "", applicableSections: [], sections: {} },
+						true,
+					);
 					return;
 				}
 				if (command === "addEventListener") {
-					try {
-						cb(
-							{
-								eventName: "listenerRegistered",
-								listenerId: Math.random().toString(36).slice(2),
-							},
-							true,
-						);
-					} catch {}
+					callSafely(
+						cb,
+						{
+							eventName: "listenerRegistered",
+							listenerId: Math.random().toString(36).slice(2),
+						},
+						true,
+					);
 					return;
 				}
 				if (command === "removeEventListener") {
-					try {
-						cb(true);
-					} catch {}
+					callSafely(cb, true);
 					return;
 				}
-				try {
-					cb(undefined, false);
-				} catch {}
+				callSafely(cb, undefined, false);
 			};
 		}
-	} catch {}
+	} catch {
+		// A page script already defined these APIs read-only: keep theirs, the demo works without ours
+	}
 
 	// TCF v2 cross-frame protocol: sync.js in ad iframes uses postMessage
 	// to find CMP via __tcfapiLocator frame. Without this, "CMP not found".
@@ -308,9 +295,13 @@ function injectStylesOnce() {
 						"*",
 					);
 				});
-			} catch {}
+			} catch {
+				// Any frame may post anything: a message that is not a TCF call is not ours to answer
+			}
 		});
-	} catch {}
+	} catch {
+		// No locator frame (document without <head>): sync scripts then skip consent, as before
+	}
 })();
 
 /* ───────────────────── containers provided by React ───────────────────── */
@@ -634,7 +625,9 @@ function applyNetworkTargeting() {
 		pubads.setTargeting("prebid", "1");
 		try {
 			pubads.setRequestNonPersonalizedAds(1);
-		} catch {}
+		} catch {
+			// Older GPT builds lack this call; ads are then personalised by GPT's own default
+		}
 	});
 }
 function defineGptSlots({ topAdtelligent, leftAdtelligent, rightBidmatic }) {
@@ -914,9 +907,7 @@ function renderDirect(winner) {
 	setSlotSize(el, [W, H]);
 	removePlaceholder(id);
 
-	try {
-		el.innerHTML = "";
-	} catch {}
+	el.replaceChildren();
 
 	// No markup and no usable ad URL: an honest empty slot instead of an empty frame
 	if (!isRenderableBid(winner)) {
@@ -1354,7 +1345,10 @@ async function runAuction({
 		w.pbjs.que.push(() => {
 			try {
 				w.pbjs.removeAdUnit?.();
-			} catch {}
+			} catch (err) {
+				// Old units stay registered; the new ones are added anyway
+				logAuctionError(err);
+			}
 			w.pbjs.addAdUnits?.(units);
 			logEvent("hb:addAdUnits", units);
 

@@ -19,7 +19,9 @@ function readStored(): Theme {
 		const saved = window.localStorage.getItem(STORAGE_KEY);
 		if (saved === "light" || saved === "dark" || saved === "system")
 			return saved;
-	} catch {}
+	} catch {
+		// Storage blocked (privacy mode, sandbox): fall back to the system theme
+	}
 	return "system";
 }
 
@@ -34,7 +36,9 @@ function applyThemeToDOM(theme: Theme) {
 function persistTheme(t: Theme) {
 	try {
 		window.localStorage.setItem(STORAGE_KEY, t);
-	} catch {}
+	} catch {
+		// Storage blocked or full: the theme still applies, it is just not remembered
+	}
 }
 
 export interface ThemeState {
