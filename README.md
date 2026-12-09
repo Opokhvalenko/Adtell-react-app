@@ -64,7 +64,7 @@ To look around without registering, open **Login** and press **Try the demo acco
 **Frontend:** React 19, TypeScript, Vite 7, Tailwind CSS 4, Headless UI
 **State:** Zustand, TanStack Query
 **Forms:** React Hook Form + Zod
-**Ads:** Prebid.js, custom bid adapters, virtual modules
+**Ads:** Prebid.js (own bundle with a custom bidder adapter, built in a fork), virtual modules
 **Monitoring:** Sentry (errors, performance, session replay)
 **Testing:** Vitest, React Testing Library
 **Code Quality:** Biome, Husky
@@ -103,16 +103,17 @@ src/
 ├── reporting/         # ErrorBoundary, error/analytics reporting
 └── types/             # TypeScript definitions, virtual module types
 
-modules/               # External ad modules (loaded at runtime)
+modules/               # Ad modules, bundled by Vite through the virtual:ads-* modules
 ├── prebid.auction.js  # Prebid.js auction orchestration (sandboxed ad rendering)
 ├── ownAdServer.js     # Direct-sold line items from the own ad server (/api/bid)
 ├── google.only.js     # Google GAM integration
 ├── analytics.module.js
-├── adtelligentBidAdapter.js
-├── bidmaticBidAdapter.js
-├── pokhvalenkoBidAdapter.js
-└── beautifulAdAdapter.js
+└── ads.styles.js
+
+public/prebid/prebid.js  # Prebid.js 10.11 bundle built from the fork (bidder adapters live here)
 ```
+
+Ads deep dives: [Prebid research](docs/ads/PREBID_RESEARCH.md) (`bidWon` and `getHighestCpmBids` vs `onEvent('bidResponse')`) · [Own bidder adapter](docs/ads/POKHVALENKO_ADAPTER.md).
 
 ## Getting Started
 
