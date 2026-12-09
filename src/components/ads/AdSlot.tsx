@@ -1,38 +1,24 @@
 import type { JSX } from "react";
-import { type HTMLAttributes, useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { ensureAdsModule, getAdsModule } from "@/lib/ads/window";
 import { cn } from "@/lib/cn";
 import { reportError } from "@/reporting/errors-lazy";
 
 type Runtime = {
-	uid?: string;
-	endpoint?: string;
 	registry?: Record<string, { sizes: SizeTuple[]; type: AdSlotType }>;
-	requestAndDisplay?: (opts: RequestOpts) => Promise<void>;
-	refreshAds?: (ids?: string[]) => Promise<void> | void;
 	unmount?: (id: string) => void;
 };
 
-export type AdSlotProps = HTMLAttributes<HTMLDivElement> & {
+export type AdSlotProps = {
+	id?: string;
+	className?: string;
 	sizes?: SizeStr[];
 	type?: AdSlotType;
-	geo?: string;
-	floorCpm?: number;
-	endpoint?: string;
+	/** How long a slot the ad module never touched waits before it shows the empty bar */
 	fallbackMs?: number;
-	placement?: "inline" | "banner" | "sidebar-right";
 	disableBadge?: boolean;
-};
-
-type RequestOpts = {
-	el: HTMLElement;
-	size: SizeStr;
-	type: AdSlotType;
-	geo?: string;
-	uid?: string;
-	floor?: number;
-	endpoint?: string;
-	domId?: string;
+	/** Who fills the slot in this demo; for screen readers only, readers see just "Advertisement" */
+	label?: string;
 };
 
 function parseSize(s: SizeStr) {
@@ -50,28 +36,29 @@ const DEFAULT_SIZES: SizeStr[] = ["300x250"];
 
 export const AD_SLOT_TEXT = {
 	label: "Advertisement",
-	loading: "Loading ad…",
-	empty: "No ad for this slot",
+	empty: "No ad right now",
 } as const;
 
+/** Long enough for a normal auction (Prebid load + bidder timeout + late retry). */
+const DEFAULT_FALLBACK_MS = 3000;
+
+/** An empty slot shrinks to a slim bar instead of keeping a big grey box. */
+export const EMPTY_SLOT_HEIGHT_PX = 36;
+
 /**
- * Shown when no bidder fills the slot in time: an honest empty slot with its size,
+ * Shown when no bidder fills the slot in time: an honest, slim empty slot,
  * built from DOM nodes (no HTML strings), so nothing in it can be read as markup.
  */
-function renderFallbackAd(
-	element: HTMLElement,
-	size: { w: number; h: number },
-) {
+function renderFallbackAd(element: HTMLElement) {
 	const box = document.createElement("div");
 	box.className =
-		"flex h-full w-full flex-col items-center justify-center gap-0.5 text-xs text-muted";
+		"flex h-full w-full items-center justify-center text-xs text-muted";
 	box.dataset.adFallback = "";
-	const title = document.createElement("span");
-	title.className = "font-medium";
-	title.textContent = AD_SLOT_TEXT.empty;
-	const meta = document.createElement("span");
-	meta.textContent = `${size.w}×${size.h}`;
-	box.append(title, meta);
+	box.textContent = AD_SLOT_TEXT.empty;
+	// The bar's height includes its frame
+	element.style.boxSizing = "border-box";
+	element.style.height = `${EMPTY_SLOT_HEIGHT_PX}px`;
+	element.style.minHeight = `${EMPTY_SLOT_HEIGHT_PX}px`;
 	element.replaceChildren(box);
 }
 
@@ -88,26 +75,15 @@ export default function AdSlot({
 	className,
 	sizes = DEFAULT_SIZES,
 	type = "inline",
-	fallbackMs = 800,
-	placement = "inline",
+	fallbackMs = DEFAULT_FALLBACK_MS,
 	disableBadge = false,
+	label,
 }: AdSlotProps): JSX.Element {
 	const uid = useId();
 	const domId = id || `adslot-${uid}`;
 	const hostRef = useRef<HTMLDivElement>(null);
 
 	const first = useMemo(() => parseSize(sizes[0] ?? "300x250"), [sizes]);
-
-	const placementCls = useMemo(() => {
-		switch (placement) {
-			case "sidebar-right":
-				return "hidden xl:flex xl:sticky xl:top-24 xl:self-start xl:justify-start xl:ml-4";
-			case "banner":
-				return "w-full justify-center";
-			default:
-				return "";
-		}
-	}, [placement]);
 
 	useEffect(() => {
 		if (typeof window === "undefined") return;
@@ -137,15 +113,14 @@ export default function AdSlot({
 				reportError(e, { where: "AdSlot:mount", domId });
 			}
 
-			// Wait for prebid.auction.js (initAds) to fill the container, show fallback if empty
+			// The module fills the slot or marks it empty itself; this covers a slot it never reached.
+			// Anything besides its empty placeholder (iframe, creative, empty bar) counts as filled.
 			fallbackTimer = window.setTimeout(() => {
-				const hasIframe = !!el.querySelector("iframe");
-				const hasImg = !!el.querySelector("img");
-				const hasContent = el.children.length > 1;
-				if (!hasIframe && !hasImg && !hasContent) {
-					renderFallbackAd(el, first);
-				}
-			}, fallbackMs) as unknown as number;
+				const filled = Array.from(el.children).some(
+					(child) => !child.classList.contains("ads-placeholder"),
+				);
+				if (!filled) renderFallbackAd(el);
+			}, fallbackMs);
 		};
 
 		const io = new IntersectionObserver(
@@ -168,35 +143,31 @@ export default function AdSlot({
 			if (fallbackTimer) window.clearTimeout(fallbackTimer);
 			safeUnmount(domId);
 		};
-	}, [domId, sizes, type, fallbackMs, first]);
+	}, [domId, sizes, type, fallbackMs]);
 
 	return (
 		<div
 			className={cn(
-				"relative inline-flex flex-col items-center max-w-full",
-				placementCls,
+				"relative inline-flex max-w-full flex-col items-center gap-1.5",
 				className,
 			)}
 		>
+			{!disableBadge && (
+				<span className="text-xs font-medium uppercase leading-none tracking-wider text-muted">
+					{AD_SLOT_TEXT.label}
+					{label && <span className="sr-only"> · {label}</span>}
+				</span>
+			)}
 			<div
 				id={domId}
 				ref={hostRef}
 				className={cn(
-					"ad-slot max-w-full rounded-control border border-dashed border-border bg-surface-2",
+					// content-box: the 1px frame sits outside the reserved size, as the module sizes it
+					"ad-slot box-content max-w-full rounded-control border border-border bg-surface",
 					"flex items-center justify-center text-center relative overflow-hidden",
 				)}
 				style={{ width: first.w, height: first.h, minHeight: first.h }}
-			>
-				<span className="text-xs text-muted">
-					{AD_SLOT_TEXT.loading} · {first.w}×{first.h}
-				</span>
-			</div>
-
-			{!disableBadge && (
-				<span className="mt-1 text-[11px] leading-none text-muted">
-					{AD_SLOT_TEXT.label}
-				</span>
-			)}
+			/>
 		</div>
 	);
 }

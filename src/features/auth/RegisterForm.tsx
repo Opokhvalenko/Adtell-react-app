@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AUTH_ERROR_TEXT, apiRegister, authErrorMessage } from "@/lib/auth";
 import { useAuth } from "@/store/auth";
-import AuthForm from "./AuthForm";
+import AuthForm, { AUTH_FIELD_TEXT, REGISTER_TEXT } from "./AuthForm";
 import { RegisterSchema, type RegisterValues } from "./schemas";
 
 export default function RegisterForm() {
@@ -11,22 +11,28 @@ export default function RegisterForm() {
 
 	return (
 		<AuthForm<RegisterValues>
-			title="Sign up"
+			title={REGISTER_TEXT.title}
+			subtitle={REGISTER_TEXT.subtitle}
 			schema={RegisterSchema}
-			submitLabel="Create account"
+			submitLabel={REGISTER_TEXT.submit}
 			submitting={pending}
 			error={err}
 			fields={[
-				{ name: "email", label: "Email", type: "email", autoComplete: "email" },
+				{
+					name: "email",
+					label: AUTH_FIELD_TEXT.email,
+					type: "email",
+					autoComplete: "email",
+				},
 				{
 					name: "password",
-					label: "Password",
+					label: AUTH_FIELD_TEXT.password,
 					type: "password",
 					autoComplete: "new-password",
 				},
 				{
 					name: "confirmPassword",
-					label: "Confirm Password",
+					label: AUTH_FIELD_TEXT.confirmPassword,
 					type: "password",
 					autoComplete: "new-password",
 				},

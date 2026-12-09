@@ -1,6 +1,22 @@
-import { Copy } from "lucide-react";
+import {
+	CalendarDays,
+	ChartLine,
+	ChevronLeft,
+	ChevronRight,
+	Copy,
+	Download,
+	Save,
+} from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { utcToday } from "../utils/dates";
+
+/** One look for every filter field on the page: date button, text input, select. */
+const FIELD =
+	"block h-9 w-full rounded-control border border-border bg-surface px-3 py-0 text-sm text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const FIELD_LABEL = "mb-1.5 block text-xs font-medium text-muted";
+const ICON_BUTTON =
+	"flex size-8 items-center justify-center rounded-control text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 export type ControlsProps = {
 	from: string;
@@ -15,9 +31,12 @@ export type ControlsProps = {
 	names: string[];
 	onSaveView: () => void;
 	onLoadView: (name: string) => void;
+};
 
+type ExportActionsProps = {
+	/** Nothing to export yet (loading, error or no rows). */
+	disabled?: boolean;
 	onOpenChart: () => void;
-
 	onExportCSV: () => void;
 	onCopyCSV: () => void;
 };
@@ -52,8 +71,12 @@ function DateRangePickerLite({
 	onChange: (f: string, t: string) => void;
 }) {
 	const rootRef = useRef<HTMLDivElement>(null);
+	const triggerRef = useRef<HTMLButtonElement>(null);
 	const [open, setOpen] = useState(false);
+	/** The first click picks the start day, the second one the end of the range. */
+	const [picking, setPicking] = useState<"start" | "end">("start");
 	const labelId = useId();
+	const valueId = useId();
 
 	const [cursor, setCursor] = useState<Date>(() => parseYMD(from));
 	const [start, setStart] = useState<Date>(() => parseYMD(from));
@@ -67,20 +90,30 @@ function DateRangePickerLite({
 		setCursor(s);
 	}, [from, to]);
 
+	// Latest `discard` for the document listeners, without re-adding them on every render
+	const discardRef = useRef(discard);
+	useEffect(() => {
+		discardRef.current = discard;
+	});
+
 	useEffect(() => {
 		function onDoc(e: MouseEvent) {
 			if (!open) return;
 			const el = rootRef.current;
-			if (el && !el.contains(e.target as Node)) {
-				setStart(parseYMD(from));
-				setEnd(parseYMD(to));
-				setCursor(parseYMD(from));
-				setOpen(false);
-			}
+			if (el && !el.contains(e.target as Node)) discardRef.current();
+		}
+		function onKey(e: KeyboardEvent) {
+			if (!open || e.key !== "Escape") return;
+			discardRef.current();
+			triggerRef.current?.focus();
 		}
 		document.addEventListener("mousedown", onDoc);
-		return () => document.removeEventListener("mousedown", onDoc);
-	}, [open, from, to]);
+		document.addEventListener("keydown", onKey);
+		return () => {
+			document.removeEventListener("mousedown", onDoc);
+			document.removeEventListener("keydown", onKey);
+		};
+	}, [open]);
 
 	type Cell = { date: Date | null; key: string };
 
@@ -176,9 +209,10 @@ function DateRangePickerLite({
 	];
 
 	function pickDay(d: Date) {
-		if (!start || (start && end)) {
+		if (picking === "start") {
 			setStart(d);
 			setEnd(d);
+			setPicking("end");
 			return;
 		}
 		if (d < start) {
@@ -187,21 +221,29 @@ function DateRangePickerLite({
 		} else {
 			setEnd(d);
 		}
+		setPicking("start");
+	}
+
+	/** Back to the applied range: used by Cancel, Escape and a click outside. */
+	function discard() {
+		setStart(parseYMD(from));
+		setEnd(parseYMD(to));
+		setCursor(parseYMD(from));
+		setPicking("start");
+		setOpen(false);
 	}
 
 	function applyRange(s: Date, e: Date) {
 		onChange(toYMD(s), toYMD(e));
+		setPicking("start");
 		setOpen(false);
 	}
 
 	const isInRange = (d: Date) => d >= start && d <= end;
 
 	return (
-		<div ref={rootRef} className="relative">
-			<span
-				id={labelId}
-				className="text-sm font-semibold text-gray-700 dark:text-gray-200 block mb-1"
-			>
+		<div ref={rootRef} className="relative w-full sm:w-72">
+			<span id={labelId} className={FIELD_LABEL}>
 				Dates (UTC)
 			</span>
 
@@ -209,11 +251,18 @@ function DateRangePickerLite({
 				type="button"
 				aria-haspopup="dialog"
 				aria-expanded={open}
-				aria-labelledby={labelId}
-				onClick={() => setOpen((v) => !v)}
-				className="w-[320px] h-11 rounded-card border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-4 text-left font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+				aria-labelledby={`${labelId} ${valueId}`}
+				ref={triggerRef}
+				onClick={() => (open ? discard() : setOpen(true))}
+				className={`${FIELD} flex items-center gap-2 text-left tabular-nums`}
 			>
-				{label}
+				<CalendarDays
+					aria-hidden="true"
+					className="size-4 shrink-0 text-muted"
+				/>
+				<span id={valueId} className="truncate">
+					{label}
+				</span>
 			</button>
 
 			{open && (
@@ -221,12 +270,12 @@ function DateRangePickerLite({
 					role="dialog"
 					aria-label="Choose date range"
 					tabIndex={-1}
-					className="absolute z-20 mt-2 w-[370px] rounded-card border bg-white dark:bg-gray-800 dark:border-gray-700 shadow-card p-4"
+					className="absolute inset-x-0 z-20 mt-2 rounded-card border border-border bg-surface p-3 shadow-card sm:right-auto sm:w-80"
 				>
-					<div className="flex items-center justify-between mb-3">
+					<div className="mb-3 flex items-center justify-between">
 						<button
 							type="button"
-							className="px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700"
+							className={ICON_BUTTON}
 							onClick={() =>
 								setCursor(
 									new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1),
@@ -234,9 +283,9 @@ function DateRangePickerLite({
 							}
 							aria-label="Previous month"
 						>
-							‹
+							<ChevronLeft aria-hidden="true" className="size-4" />
 						</button>
-						<div className="font-semibold">
+						<div className="text-sm font-semibold text-fg">
 							{cursor.toLocaleString(undefined, {
 								month: "long",
 								year: "numeric",
@@ -244,7 +293,7 @@ function DateRangePickerLite({
 						</div>
 						<button
 							type="button"
-							className="px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700"
+							className={ICON_BUTTON}
 							onClick={() =>
 								setCursor(
 									new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1),
@@ -252,11 +301,11 @@ function DateRangePickerLite({
 							}
 							aria-label="Next month"
 						>
-							›
+							<ChevronRight aria-hidden="true" className="size-4" />
 						</button>
 					</div>
 
-					<div className="grid grid-cols-7 gap-1 text-center text-xs text-gray-500 mb-1">
+					<div className="mb-1 grid grid-cols-7 gap-1 text-center text-xs text-muted">
 						{["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => (
 							<div key={d}>{d}</div>
 						))}
@@ -269,11 +318,18 @@ function DateRangePickerLite({
 									key={cell.key}
 									type="button"
 									onClick={() => pickDay(cell.date as Date)}
+									aria-pressed={isInRange(cell.date as Date)}
+									aria-label={(cell.date as Date).toLocaleDateString(
+										undefined,
+										{
+											dateStyle: "full",
+										},
+									)}
 									className={[
-										"h-9 rounded-full text-sm",
+										"h-9 rounded-control text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
 										isInRange(cell.date as Date)
-											? "bg-accent-solid text-white"
-											: "hover:bg-gray-100 dark:hover:bg-gray-700",
+											? "bg-accent-solid font-medium text-on-accent"
+											: "text-fg hover:bg-surface-2",
 									].join(" ")}
 								>
 									{(cell.date as Date).getDate()}
@@ -284,12 +340,12 @@ function DateRangePickerLite({
 						)}
 					</div>
 
-					<div className="mt-4 grid grid-cols-2 gap-2">
+					<div className="mt-3 grid grid-cols-2 gap-1 border-t border-border pt-3">
 						{presets.map((p) => (
 							<button
 								key={p.label}
 								type="button"
-								className="h-9 px-3 rounded-lg border text-sm hover:bg-gray-50 dark:hover:bg-gray-700 text-left"
+								className="h-8 rounded-control px-2 text-left text-sm text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 								onClick={() => {
 									const [s, e] = p.calc();
 									applyRange(s, e);
@@ -301,25 +357,16 @@ function DateRangePickerLite({
 					</div>
 
 					<div className="mt-3 flex justify-end gap-2">
-						<button
-							type="button"
-							className="h-9 px-3 rounded-lg border"
-							onClick={() => {
-								setStart(parseYMD(from));
-								setEnd(parseYMD(to));
-								setCursor(parseYMD(from));
-								setOpen(false);
-							}}
-						>
+						<Button size="sm" onClick={discard}>
 							Cancel
-						</button>
-						<button
-							type="button"
-							className="btn-primary h-9 px-3"
+						</Button>
+						<Button
+							variant="primary"
+							size="sm"
 							onClick={() => applyRange(start, end)}
 						>
 							Apply
-						</button>
+						</Button>
 					</div>
 				</div>
 			)}
@@ -340,14 +387,11 @@ export function Controls(props: ControlsProps) {
 		names,
 		onSaveView,
 		onLoadView,
-		onOpenChart,
-		onExportCSV,
-		onCopyCSV,
 	} = props;
 
 	return (
-		<div className="p-4 rounded-card border border-border bg-white/80 shadow-sm  dark:bg-zinc-800/80">
-			<div className="flex flex-wrap items-end gap-4">
+		<div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-end">
 				<DateRangePickerLite
 					from={from}
 					to={to}
@@ -357,56 +401,28 @@ export function Controls(props: ControlsProps) {
 					}}
 				/>
 
-				<label className="flex flex-col">
-					<span className="text-sm font-semibold text-zinc-700 dark:text-zinc-200 mb-1">
-						Group by
-					</span>
+				<label className="block w-full sm:w-64">
+					<span className={FIELD_LABEL}>Group by</span>
 					<input
 						value={groupBy}
 						onChange={(e) => setGroupBy(e.target.value)}
 						placeholder="day,event,adapter"
-						className="w-[320px] h-11 rounded-card border border-border bg-white px-3 focus:outline-none focus:ring-2 focus:ring-emerald-600  dark:bg-zinc-800"
+						className={`${FIELD} font-mono`}
 					/>
 				</label>
+			</div>
 
-				<div className="ml-auto flex flex-wrap items-center gap-3">
-					<button
-						type="button"
-						onClick={onCopyCSV}
-						title="Copy CSV to clipboard"
-						aria-label="Copy CSV to clipboard"
-						className="btn-ghost"
-					>
-						<Copy aria-hidden="true" className="size-4" />
-					</button>
-
-					<button
-						type="button"
-						onClick={onExportCSV}
-						title="Export to CSV"
-						className="btn-ghost"
-					>
-						⤓ CSV
-					</button>
-
-					<div className="flex items-center gap-2">
-						<input
-							placeholder="view name"
-							className="h-11 w-40 rounded-card border border-border bg-white px-3 focus:outline-none focus:ring-2 focus:ring-emerald-600  dark:bg-zinc-800"
-							value={viewName}
-							onChange={(e) => setViewName(e.target.value)}
-						/>
-						<button type="button" onClick={onSaveView} className="btn-primary">
-							Save View
-						</button>
+			<div className="flex items-end gap-2 lg:ml-auto">
+				<div className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
+					<label className="block min-w-0 flex-1 sm:w-36 sm:flex-none">
+						<span className={FIELD_LABEL}>Saved views</span>
 						<select
-							aria-label="Load a saved view"
-							className="h-10 rounded-card border border-border bg-surface pl-3 pr-9 text-sm text-fg focus:outline-none focus:ring-2 focus:ring-accent"
+							className={`${FIELD} pr-8`}
 							onChange={(e) => onLoadView(e.target.value)}
 							value=""
 						>
 							<option value="" disabled>
-								Select View
+								{names.length ? "Load a view" : "No views yet"}
 							</option>
 							{names.map((n) => (
 								<option key={n} value={n}>
@@ -414,14 +430,56 @@ export function Controls(props: ControlsProps) {
 								</option>
 							))}
 						</select>
-
-						<button type="button" onClick={onOpenChart} className="btn-ghost">
-							Compare (Chart)
-						</button>
-					</div>
+					</label>
+					<input
+						aria-label="New view name"
+						placeholder="View name"
+						className={`${FIELD} min-w-0 flex-1 sm:w-32 sm:flex-none`}
+						value={viewName}
+						onChange={(e) => setViewName(e.target.value)}
+					/>
+					<Button size="sm" className="shrink-0" onClick={onSaveView}>
+						<Save aria-hidden="true" className="size-4" />
+						Save
+					</Button>
 				</div>
 			</div>
 		</div>
 	);
 }
+/** Page-level actions; they sit in the page header next to the title. */
+export function ExportActions({
+	disabled,
+	onOpenChart,
+	onExportCSV,
+	onCopyCSV,
+}: ExportActionsProps) {
+	return (
+		<div className="flex items-center gap-2">
+			<Button size="sm" disabled={disabled} onClick={onOpenChart}>
+				<ChartLine aria-hidden="true" className="size-4" />
+				Chart
+			</Button>
+			<Button
+				size="sm"
+				disabled={disabled}
+				onClick={onExportCSV}
+				title="Download CSV"
+			>
+				<Download aria-hidden="true" className="size-4" />
+				CSV
+			</Button>
+			<Button
+				size="icon"
+				disabled={disabled}
+				onClick={onCopyCSV}
+				title="Copy CSV to clipboard"
+				aria-label="Copy CSV to clipboard"
+			>
+				<Copy aria-hidden="true" className="size-4" />
+			</Button>
+		</div>
+	);
+}
+
 export default Controls;

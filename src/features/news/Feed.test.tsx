@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WAKE_UP_TEXT } from "@/components/WakeUpNotice";
-import { SLOW_REQUEST_MS } from "@/config/timing";
+import { INLINE_SLOT_ID } from "@/components/ads/placements";
+import { COLD_START_HINT_MS } from "@/config/timing";
 import { useAuth } from "@/store/auth";
-import Feed, { FEED_TEXT } from "./Feed";
+import Feed, { FEED_TEXT, storyCount } from "./Feed";
+
+const WAKE_UP_TEXT = FEED_TEXT.wakeUp;
 
 const mockFetch = vi.fn();
 const reply = (status: number, body: unknown) =>
@@ -46,16 +48,24 @@ afterEach(() => {
 });
 
 describe("Feed states", () => {
-	it("loading: explains the wait only once the request is slow", () => {
+	it("loading: explains a cold start only after COLD_START_HINT_MS", () => {
 		vi.useFakeTimers();
 		mockFetch.mockReturnValue(new Promise(() => {}));
 		renderFeed();
 
 		expect(screen.getByText("Loading news...")).toBeInTheDocument();
+		// The live region is there, empty, before the text: screen readers announce a change,
+		// not a region that appears with its text already in it
+		const region = document.querySelector('output[aria-live="polite"]');
+		expect(region).toBeEmptyDOMElement();
+		// aria-busy on an ancestor would hold the announcement back
+		expect(region?.closest('[aria-busy="true"]')).toBeNull();
+
+		act(() => vi.advanceTimersByTime(COLD_START_HINT_MS - 1));
 		expect(screen.queryByText(WAKE_UP_TEXT)).not.toBeInTheDocument();
 
-		act(() => vi.advanceTimersByTime(SLOW_REQUEST_MS));
-		expect(screen.getByText(WAKE_UP_TEXT)).toBeInTheDocument();
+		act(() => vi.advanceTimersByTime(1));
+		expect(region).toHaveTextContent(WAKE_UP_TEXT);
 	});
 
 	it("loading: the notice goes away when the feed arrives", async () => {
@@ -67,7 +77,7 @@ describe("Feed states", () => {
 			}),
 		);
 		renderFeed();
-		act(() => vi.advanceTimersByTime(SLOW_REQUEST_MS));
+		act(() => vi.advanceTimersByTime(COLD_START_HINT_MS));
 		expect(screen.getByText(WAKE_UP_TEXT)).toBeInTheDocument();
 
 		answer(
@@ -107,38 +117,51 @@ describe("Feed states", () => {
 });
 
 describe("Feed for guests and members", () => {
-	it("a guest is told that articles need an account", async () => {
-		useAuth.setState({ isLoggedIn: false, isLoading: false });
+	it.each([
+		["a guest", { isLoggedIn: false, isLoading: false }],
+		["a signed-in reader", { isLoggedIn: true, isLoading: false }],
+		[
+			"a reader whose session is still checked",
+			{ isLoggedIn: false, isLoading: true },
+		],
+	])("%s sees «Read more» and no sign-in box", async (_, auth) => {
+		useAuth.setState(auth);
 		mockFetch.mockReturnValueOnce(reply(200, FEED));
 		renderFeed();
 
 		expect(await screen.findByText("First story")).toBeInTheDocument();
-		expect(screen.getByText(FEED_TEXT.guestNote)).toBeInTheDocument();
-		expect(screen.getByText(FEED_TEXT.guestAction)).toBeInTheDocument();
-		expect(screen.queryByText(FEED_TEXT.memberAction)).toBeNull();
-		expect(
-			screen.getByRole("link", { name: FEED_TEXT.guestSignIn }),
-		).toHaveAttribute("href", "/login");
+		expect(screen.getAllByText(FEED_TEXT.readMore).length).toBeGreaterThan(0);
+		expect(screen.queryByText(/sign in/i)).toBeNull();
 	});
+});
 
-	it("a signed-in reader sees no sign-in note", async () => {
+describe("Feed story tags", () => {
+	it("shows «Show HN» as a tag and keeps the full title in the link name", async () => {
 		useAuth.setState({ isLoggedIn: true, isLoading: false });
-		mockFetch.mockReturnValueOnce(reply(200, FEED));
+		mockFetch.mockReturnValueOnce(
+			reply(200, {
+				...FEED,
+				items: [
+					{
+						id: "t1",
+						title: "Show HN: A tiny editor",
+						link: "https://example.com/editor",
+						createdAt: "2025-10-05T20:04:34.000Z",
+					},
+				],
+			}),
+		);
 		renderFeed();
 
-		expect(await screen.findByText("First story")).toBeInTheDocument();
-		expect(screen.getByText(FEED_TEXT.memberAction)).toBeInTheDocument();
-		expect(screen.queryByText(FEED_TEXT.guestNote)).toBeNull();
-	});
-
-	it("while the session is checked, cards keep the neutral label", async () => {
-		useAuth.setState({ isLoggedIn: false, isLoading: true });
-		mockFetch.mockReturnValueOnce(reply(200, FEED));
-		renderFeed();
-
-		expect(await screen.findByText("First story")).toBeInTheDocument();
-		expect(screen.getByText(FEED_TEXT.memberAction)).toBeInTheDocument();
-		expect(screen.queryByText(FEED_TEXT.guestNote)).toBeNull();
+		expect(
+			await screen.findByRole("heading", { name: "A tiny editor" }),
+		).toBeInTheDocument();
+		expect(screen.getByText("Show HN")).toBeInTheDocument();
+		expect(
+			screen.getByRole("link", {
+				name: `${FEED_TEXT.readMore}: Show HN: A tiny editor`,
+			}),
+		).toBeInTheDocument();
 	});
 });
 
@@ -181,5 +204,49 @@ describe("Feed card", () => {
 
 		expect(await screen.findByText("Undated")).toBeInTheDocument();
 		expect(screen.getByText("Date unknown")).toBeInTheDocument();
+	});
+});
+
+describe("Feed layout", () => {
+	const story = (n: number, pubDate: string) => ({
+		id: `s${n}`,
+		title: `Story ${n}`,
+		link: `https://site${n}.dev/x`,
+		pubDate,
+	});
+
+	it("puts one ad inside a long feed and says when the feed was last updated", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		const items = Array.from({ length: 8 }, (_, i) =>
+			story(i, `2025-10-0${(i % 5) + 1}T10:00:00Z`),
+		);
+		mockFetch.mockImplementation(() => reply(200, { ...FEED, items }));
+		renderFeed();
+
+		expect(await screen.findByText("Story 0")).toBeInTheDocument();
+		expect(document.querySelectorAll(`#${INLINE_SLOT_ID}`)).toHaveLength(1);
+		// Newest of the stories, not the first one
+		expect(
+			screen.getByText(/Last updated 5 Oct 2025, 10:00 UTC/),
+		).toBeInTheDocument();
+	});
+
+	it("shows no in-feed ad in a short feed", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		mockFetch.mockImplementation(() =>
+			reply(200, { ...FEED, items: [story(1, "2025-10-01T10:00:00Z")] }),
+		);
+		renderFeed();
+
+		expect(await screen.findByText("Story 1")).toBeInTheDocument();
+		expect(document.getElementById(INLINE_SLOT_ID)).toBeNull();
+	});
+});
+
+describe("storyCount", () => {
+	it("uses the singular for one story", () => {
+		expect(storyCount(1)).toBe("1 story");
+		expect(storyCount(0)).toBe("0 stories");
+		expect(storyCount(20)).toBe("20 stories");
 	});
 });

@@ -5,6 +5,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import {
@@ -16,6 +17,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { BRAND_NAME } from "@/components/Logo";
 import { LOGIN_TEXT } from "@/features/auth/AuthForm";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
@@ -70,10 +72,14 @@ describe("app shell while the backend wakes up", () => {
 		renderAt("/");
 
 		expect(
-			await screen.findByRole("link", { name: /news app/i }),
+			await screen.findByRole("link", { name: BRAND_NAME }),
 		).toBeInTheDocument();
 		expect(await screen.findByText("Loading news...")).toBeInTheDocument();
-		expect(screen.getByTestId("nav-placeholder")).toBeInTheDocument();
+		// Only the sign-in area waits for the session check; the menu and theme are there at once
+		expect(screen.getByTestId("auth-placeholder")).toBeInTheDocument();
+		const nav = screen.getByRole("navigation", { name: "Main" });
+		expect(within(nav).getByRole("link", { name: "News" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Menu" })).toBeInTheDocument();
 	});
 
 	it("a guest (no hint) never calls the auth API", async () => {
@@ -92,7 +98,7 @@ describe("app shell while the backend wakes up", () => {
 		renderAt("/stats");
 
 		expect(
-			await screen.findByRole("link", { name: /news app/i }),
+			await screen.findByRole("link", { name: BRAND_NAME }),
 		).toBeInTheDocument();
 		expect(screen.getByText("Checking your session...")).toBeInTheDocument();
 	});

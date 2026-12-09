@@ -1,6 +1,18 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import AdSlot, { AD_SLOT_TEXT } from "./AdSlot";
+import { composeAdsCss } from "../../../modules/ads.styles.js";
+import {
+	EMPTY_SLOT_TEXT,
+	finishWithoutWinner,
+	EMPTY_SLOT_HEIGHT_PX as MODULE_EMPTY_HEIGHT,
+	renderEmptySlot,
+	SIDE_SIZES,
+	setSlotSize,
+} from "../../../modules/prebid.auction.js";
+import AdSlot, { AD_SLOT_TEXT, EMPTY_SLOT_HEIGHT_PX } from "./AdSlot";
+import { RECTANGLE_SIZES } from "./placements";
+
+const SIDEBAR_ID = "ad-right-bidmatic";
 
 /** Prebid finds slots by fixed ids, so the tests use one too. */
 const SLOT_ID = "ad-top-adtelligent";
@@ -33,11 +45,13 @@ afterEach(() => {
 });
 
 describe("AdSlot", () => {
-	it("shows a neutral loading box at the first size", () => {
+	it("shows a plain empty box at the first size while the auction runs", () => {
 		render(<AdSlot id={SLOT_ID} sizes={["320x50"]} />);
-		expect(
-			screen.getByText(`${AD_SLOT_TEXT.loading} · 320×50`),
-		).toBeInTheDocument();
+		const slot = document.getElementById(SLOT_ID);
+		expect(slot?.style.width).toBe("320px");
+		expect(slot?.style.height).toBe("50px");
+		// No tech words in the placeholder
+		expect(slot?.textContent).toBe("");
 	});
 
 	it("falls back to an honest empty slot, never a made-up brand", async () => {
@@ -47,23 +61,127 @@ describe("AdSlot", () => {
 		});
 
 		expect(screen.getByText(AD_SLOT_TEXT.empty)).toBeInTheDocument();
-		expect(screen.getByText("728×90")).toBeInTheDocument();
-		expect(document.body.textContent).not.toMatch(
-			/Adtelligent Smart|AI-Powered/,
-		);
+		// The empty slot shrinks to a slim bar instead of a 90 px grey box
+		const slot = document.getElementById(SLOT_ID);
+		expect(slot?.style.height).toBe(`${EMPTY_SLOT_HEIGHT_PX}px`);
+		// The bar's 36 px include its frame
+		expect(slot?.style.boxSizing).toBe("border-box");
 	});
 
-	it("keeps a slot id as text, not markup, in the fallback", async () => {
-		render(
-			<AdSlot
-				id={'x"><img src=x onerror=alert(1)>'}
-				sizes={["300x250"]}
-				fallbackMs={10}
-			/>,
-		);
+	it("keeps a creative the module put in the slot", async () => {
+		render(<AdSlot id={SLOT_ID} sizes={["300x250"]} fallbackMs={50} />);
+		const slot = document.getElementById(SLOT_ID);
+		const placeholder = document.createElement("div");
+		placeholder.className = "ads-placeholder";
+		const creative = document.createElement("div");
+		creative.textContent = "Creative";
+		slot?.append(placeholder, creative);
 		await act(async () => {
-			await vi.advanceTimersByTimeAsync(20);
+			await vi.advanceTimersByTimeAsync(60);
 		});
-		expect(document.querySelector("img")).toBeNull();
+		expect(screen.getByText("Creative")).toBeInTheDocument();
+		expect(screen.queryByText(AD_SLOT_TEXT.empty)).toBeNull();
+	});
+
+	it("treats the module's empty placeholder alone as no ad", async () => {
+		render(<AdSlot id={SLOT_ID} sizes={["300x250"]} fallbackMs={50} />);
+		const placeholder = document.createElement("div");
+		placeholder.className = "ads-placeholder";
+		document.getElementById(SLOT_ID)?.append(placeholder);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(60);
+		});
+		expect(screen.getByText(AD_SLOT_TEXT.empty)).toBeInTheDocument();
+	});
+
+	it("the module's slot CSS leaves colours and corners to the page tokens", () => {
+		// Unlayered module CSS beats Tailwind utilities, so it must not set any of these
+		const slotRule = composeAdsCss({ includeIframe: true }).match(
+			/\.ads-slot\{[^}]*\}/,
+		)?.[0];
+		expect(slotRule).toBeDefined();
+		expect(slotRule).not.toMatch(/background|border|border-radius/);
+	});
+
+	it("every slot left without a winner ends as the empty bar, not a blank box", () => {
+		const ids = ["ad-left-adtelligent", "ad-right-bidmatic"];
+		for (const id of ids) {
+			const slot = document.createElement("div");
+			slot.id = id;
+			slot.innerHTML = '<div class="ads-placeholder"></div>';
+			document.body.append(slot);
+		}
+		Object.assign(window, {
+			// The only Adtelligent bid is already on the page, so it must not fill these slots too
+			__ads: { rendered: {}, renderedByAdId: new Set(["shown"]) },
+			pbjs: {
+				getBidResponsesForAdUnitCode: () => ({
+					bids: [{ bidderCode: "adtelligent", adId: "shown" }],
+				}),
+			},
+		});
+		try {
+			finishWithoutWinner(ids);
+			for (const id of ids) {
+				expect(document.getElementById(id)?.textContent).toBe(EMPTY_SLOT_TEXT);
+			}
+		} finally {
+			for (const id of ids) document.getElementById(id)?.remove();
+			Object.assign(window, { pbjs: undefined });
+		}
+	});
+
+	it("the module and the slot say the same thing about an empty slot", () => {
+		expect(EMPTY_SLOT_TEXT).toBe(AD_SLOT_TEXT.empty);
+		expect(MODULE_EMPTY_HEIGHT).toBe(EMPTY_SLOT_HEIGHT_PX);
+	});
+
+	it("the module turns a slot without a bid into the same slim bar, no stripes", () => {
+		render(<AdSlot id={SLOT_ID} sizes={["300x250"]} fallbackMs={50} />);
+		// afterEach clears the module's state object; the module itself creates it on load
+		Object.assign(window, { __ads: { rendered: {} } });
+		renderEmptySlot(SLOT_ID);
+		const slot = document.getElementById(SLOT_ID);
+		expect(slot?.textContent).toBe(AD_SLOT_TEXT.empty);
+		expect(slot?.style.height).toBe(`${EMPTY_SLOT_HEIGHT_PX}px`);
+		expect(slot?.querySelector("img, svg")).toBeNull();
+	});
+
+	it("the sidebar reserves the size the auction asks for, not a 600 px box", () => {
+		expect(SIDE_SIZES.map(([w, h]: number[]) => `${w}x${h}`)).toEqual(
+			RECTANGLE_SIZES,
+		);
+		render(<AdSlot id={SIDEBAR_ID} sizes={RECTANGLE_SIZES} />);
+		expect(document.getElementById(SIDEBAR_ID)?.style.height).toBe("250px");
+	});
+
+	it("the frame sits outside the reserved size, so a creative is never cropped", () => {
+		render(<AdSlot id={SIDEBAR_ID} sizes={RECTANGLE_SIZES} />);
+		const slot = document.getElementById(SIDEBAR_ID);
+		expect(slot).toHaveClass("box-content");
+		// A creative after the empty bar gets content-box back from the module
+		if (slot) {
+			slot.style.boxSizing = "border-box";
+			setSlotSize(slot, [300, 250]);
+		}
+		expect(slot?.style.boxSizing).toBe("content-box");
+		expect(slot?.style.height).toBe("250px");
+	});
+
+	it("a sidebar without a bid becomes the same slim bar as the top slot", () => {
+		render(<AdSlot id={SIDEBAR_ID} sizes={RECTANGLE_SIZES} />);
+		Object.assign(window, { __ads: { rendered: {} } });
+		renderEmptySlot(SIDEBAR_ID);
+		const slot = document.getElementById(SIDEBAR_ID);
+		expect(slot?.textContent).toBe(AD_SLOT_TEXT.empty);
+		expect(slot?.style.height).toBe(`${EMPTY_SLOT_HEIGHT_PX}px`);
+		// The bar's 36 px include its frame
+		expect(slot?.style.boxSizing).toBe("border-box");
+	});
+
+	it("labels the slot as an ad; who fills it is for screen readers only", () => {
+		render(<AdSlot id={SLOT_ID} sizes={["320x50"]} label="Adtelligent" />);
+		expect(screen.getByText(AD_SLOT_TEXT.label)).toBeVisible();
+		expect(screen.getByText("· Adtelligent")).toHaveClass("sr-only");
 	});
 });

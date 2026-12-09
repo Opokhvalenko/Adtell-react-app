@@ -45,13 +45,23 @@ function renderLogin(entry: InitialEntry = "/login") {
 }
 
 describe("LoginForm Component", () => {
+	it("says Sign in on the rendered page, never Login", () => {
+		renderLogin();
+		expect(document.body.textContent).not.toMatch(/\blog ?in\b/i);
+		expect(screen.getByRole("link", { name: "Sign up" })).toBeInTheDocument();
+	});
+
 	it("renders login form", () => {
 		renderLogin();
 
-		expect(screen.getByRole("heading", { name: /login/i })).toBeInTheDocument();
+		expect(
+			screen.getByRole("heading", { name: LOGIN_TEXT.title }),
+		).toBeInTheDocument();
 		expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
 		expect(screen.getByLabelText(/password/i)).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: /login/i })).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: LOGIN_TEXT.submit }),
+		).toBeInTheDocument();
 
 		expect(screen.getAllByDisplayValue("")).toHaveLength(2);
 	});
@@ -59,7 +69,7 @@ describe("LoginForm Component", () => {
 	it("shows validation errors for empty fields", async () => {
 		renderLogin();
 
-		fireEvent.click(screen.getByRole("button", { name: /login/i }));
+		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
 
 		await waitFor(() => {
 			expect(screen.getByText(/enter a valid email/i)).toBeInTheDocument();
@@ -75,7 +85,7 @@ describe("LoginForm Component", () => {
 		const emailInput = screen.getByRole("textbox", { name: /email/i });
 		fireEvent.change(emailInput, { target: { value: "invalid-email" } });
 
-		fireEvent.click(screen.getByRole("button", { name: /login/i }));
+		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
 
 		await waitFor(() => {
 			expect(screen.getByText(/enter a valid email/i)).toBeInTheDocument();
@@ -126,7 +136,7 @@ describe("LoginForm Component", () => {
 		fireEvent.change(screen.getByLabelText(/password/i), {
 			target: { value: "password-123" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: /\blogin$/i }));
+		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
 
 		expect(await screen.findByText(text)).toBeInTheDocument();
 		expect(screen.queryByText("server text")).toBeNull();

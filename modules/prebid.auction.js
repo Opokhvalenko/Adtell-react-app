@@ -25,16 +25,21 @@ const PREBID_SRC = "/prebid/prebid.js";
 const GPT_SRC = "https://securepubads.g.doubleclick.net/tag/js/gpt.js";
 const USE_GAM = !PORTFOLIO_MODE && ENABLE_GAM && !!GAM_NETWORK_CALLS;
 
-const TOP_SIZES = [
+/**
+ * One top-banner size per breakpoint, widest first: the same table as `bannerSizesFor` in
+ * src/components/Layout.tsx (a test keeps them equal). One size, so every page shows the
+ * same banner at the same width instead of whichever size happened to win.
+ */
+const TOP_BANNER_TIERS = [
 	[970, 90],
 	[728, 90],
-	[468, 60],
 	[320, 50],
 ];
-const SIDE_SIZES = [
-	[300, 600],
-	[300, 250],
-];
+/**
+ * The sidebar asks for what the layout reserves (RECTANGLE_SIZES in
+ * src/components/ads/placements.ts, a test keeps them equal): 300×250, never 300×600.
+ */
+export const SIDE_SIZES = [[300, 250]];
 
 const BIDDER_TIMEOUT = 500;
 const GPT_SAFE_FALLBACK_DELAY = 300;
@@ -84,29 +89,25 @@ const allowSize = (sizes) =>
 		BIDMATIC_ALLOWED.some(([aw, ah]) => aw === w0 && ah === h0),
 	);
 
-/** Card padding and border plus page gutters around the top banner (see Layout.tsx). */
-const BANNER_CHROME_PX = 58;
+/** Page gutters plus the slot's 1px frame (see BANNER_CHROME_PX in src/components/Layout.tsx). */
+const BANNER_CHROME_PX = 34;
 
 /**
- * The sizes that fit a screen this wide, so a bidder is never asked for a banner wider
- * than the phone; the smallest size stays when nothing fits.
+ * The one top-banner size for a screen this wide: the widest tier that fits with the page
+ * gutters, the phone banner when none does.
  */
-export function sizesThatFit(sizes, viewportWidth) {
-	const fit = sizes.filter(([w0]) => w0 + BANNER_CHROME_PX <= viewportWidth);
-	if (fit.length) return fit;
-	const smallest = [...sizes].sort((a, b) => a[0] - b[0])[0];
-	return smallest ? [smallest] : [];
+export function topBannerSizes(viewportWidth) {
+	const fit = TOP_BANNER_TIERS.find(
+		([w0]) => w0 + BANNER_CHROME_PX <= viewportWidth,
+	);
+	return [fit ?? TOP_BANNER_TIERS[TOP_BANNER_TIERS.length - 1]];
 }
 
-function pickBestSize(containerW, sizes) {
-	const sorted = [...sizes].sort((a, b) => b[0] - a[0]);
-	const fit = sorted.find(([w]) => w <= containerW);
-	return fit ?? sorted.at(-1);
-}
-
-function setSlotSize(el, [W, H]) {
+export function setSlotSize(el, [W, H]) {
 	if (!el) return;
 	el.style.display = "inline-block";
+	// The slot's 1px frame sits outside the creative, so it never crops or pads it
+	el.style.boxSizing = "content-box";
 	el.style.width = `${W}px`;
 	el.style.height = `${H}px`;
 	// The React slot reserves its first size as min-height; a smaller winner must not leave a gap
@@ -127,13 +128,10 @@ function injectStylesOnce() {
 		composeAdsCss({
 			includeIframe: true,
 			includeSideFixed: false,
-			includeHouse: false,
 		}) +
 		`
     .ads-slot{ display:inline-block; vertical-align:top; }
-    .ads-placeholder{ display:flex; align-items:center; justify-content:center; width:100%; height:100%;
-      border-radius:12px; background:repeating-linear-gradient(-45deg,#f5f6fb 0 12px,#edeff7 12px 24px); }
-    .ads-placeholder span{ font:600 12px/1 system-ui,-apple-system,Segoe UI,Inter,Roboto,sans-serif; color:#6b7280 }
+    .ads-placeholder{ width:100%; height:100%; }
   `;
 	const style = document.createElement("style");
 	style.dataset.ads = "styles";
@@ -358,49 +356,31 @@ function ensureContainers() {
 }
 /* ───────────────────────────── house creatives ─────────────────────────── */
 
-function brandFor(unitId) {
-	if (unitId.includes("adtelligent")) return "Adtelligent";
-	if (unitId.includes("bidmatic")) return "Bidmatic";
-	if (unitId.includes("beautiful")) return "Custom";
-	return "Ad";
-}
-function houseSVG(brand, W, H) {
-	const big = W >= 728 ? 26 : 18;
-	const sub = 12;
-	return `
-  <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
-    <defs>
-      <pattern id="p" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-        <rect width="24" height="24" fill="#f4f6ff"/>
-        <rect width="12" height="24" fill="#eef1fb"/>
-      </pattern>
-    </defs>
-    <rect width="100%" height="100%" rx="12" ry="12" fill="url(#p)" stroke="#e5e7eb"/>
-    <g font-family="Inter,system-ui,Segoe UI,Roboto" text-anchor="middle">
-      <text x="${W / 2}" y="${H / 2 - 4}" font-weight="800" font-size="${big}" fill="#4f46e5">${brand}</text>
-      <text x="${W / 2}" y="${H / 2 + 16}" font-weight="600" font-size="${sub}" fill="#6b7280">${W}×${H}</text>
-      <text x="${W / 2}" y="${H / 2 + 32}" font-weight="600" font-size="${sub}" fill="#9ca3af">house — no bids</text>
-    </g>
-  </svg>`;
-}
-function renderHouse(unitId, size) {
+/** Same text as AD_SLOT_TEXT.empty in AdSlot.tsx (a test keeps them equal). */
+export const EMPTY_SLOT_TEXT = "No ad right now";
+export const EMPTY_SLOT_HEIGHT_PX = 36;
+
+/**
+ * No bid (or a winner without markup): the slot shrinks to a slim labelled bar,
+ * styled with the page's tokens, instead of a striped "house" creative.
+ */
+export function renderEmptySlot(unitId) {
 	const el = document.getElementById(unitId);
 	if (!el) return;
-	const [W, H] = size;
-	setSlotSize(el, [W, H]);
-	el.innerHTML = "";
-	const img = document.createElement("img");
-	img.src = `data:image/svg+xml;utf8,${encodeURIComponent(
-		houseSVG(brandFor(unitId), W, H),
-	)}`;
-	img.alt = `${brandFor(unitId)} ${W}x${H}`;
-	img.width = W;
-	img.height = H;
-	img.style.cssText = "display:block;width:100%;height:100%;border-radius:12px";
-	el.appendChild(img);
+	const box = document.createElement("div");
+	box.className =
+		"flex h-full w-full items-center justify-center text-xs text-muted";
+	box.dataset.adFallback = "";
+	box.textContent = EMPTY_SLOT_TEXT;
+	// The bar's height includes its frame
+	el.style.boxSizing = "border-box";
+	el.style.height = `${EMPTY_SLOT_HEIGHT_PX}px`;
+	el.style.minHeight = `${EMPTY_SLOT_HEIGHT_PX}px`;
+	el.replaceChildren(box);
 	w.__ads.rendered[unitId] = false;
 }
-function ensurePlaceholder(id, text, size) {
+/** A plain empty box at the slot size: the slot frame comes from the page, no text, no stripes. */
+function ensurePlaceholder(id, size) {
 	const el = document.getElementById(id);
 	if (!el) return;
 	if (el.textContent?.trim().length && !el.querySelector(".ads-placeholder")) {
@@ -412,7 +392,6 @@ function ensurePlaceholder(id, text, size) {
 		ph.className = "ads-placeholder";
 		el.appendChild(ph);
 	}
-	ph.innerHTML = `<span>${text || "loading…"}</span>`;
 	setSlotSize(el, size);
 }
 
@@ -584,7 +563,7 @@ function defineGptSlots({ topAdtelligent, leftAdtelligent, rightBidmatic }) {
 		if (topAdtelligent && !slotExists(topAdtelligent.id)) {
 			const s = w.googletag.defineSlot(
 				"/1234567/ad-top",
-				sizesThatFit(TOP_SIZES, window.innerWidth),
+				topBannerSizes(window.innerWidth),
 				topAdtelligent.id,
 			);
 			if (s) {
@@ -609,11 +588,7 @@ function defineGptSlots({ topAdtelligent, leftAdtelligent, rightBidmatic }) {
 		pubads.addEventListener("slotRenderEnded", (ev) => {
 			const id = ev.slot.getSlotElementId();
 			if (ev.isEmpty) {
-				const el = document.getElementById(id);
-				const sizes = id.includes("top") ? TOP_SIZES : SIDE_SIZES;
-				const width = el?.getBoundingClientRect().width || sizes[0][0];
-				const best = pickBestSize(width, sizes);
-				if (!w.__ads.rendered[id]) renderHouse(id, best);
+				if (!w.__ads.rendered[id]) renderEmptySlot(id);
 			} else {
 				removePlaceholder(id);
 				w.__ads.rendered[id] = true;
@@ -687,7 +662,7 @@ function makeAdUnits({
 			bids,
 		});
 	};
-	push(topAdtelligent, sizesThatFit(TOP_SIZES, window.innerWidth));
+	push(topAdtelligent, topBannerSizes(window.innerWidth));
 	push(leftAdtelligent, SIDE_SIZES);
 	push(rightBidmatic, SIDE_SIZES);
 	push(rightBeautiful, [[300, 250]]);
@@ -759,6 +734,23 @@ export function slotsWithoutWinner(codes, winners) {
 }
 
 /**
+ * End state for slots with no winner: Adtelligent's bid if it answered, otherwise the slim
+ * empty bar. Every slot of an auction ends here or in renderDirect, never as a blank box.
+ */
+export function finishWithoutWinner(codes) {
+	for (const code of codes) {
+		// A creative already on the page (same adId) is not shown in a second slot
+		const adtBid = getBidsForCode(code).find(
+			(b) =>
+				String(b.bidderCode) === "adtelligent" &&
+				!(b.adId && w.__ads.renderedByAdId?.has(b.adId)),
+		);
+		if (adtBid) renderDirect(adtBid);
+		else renderEmptySlot(code);
+	}
+}
+
+/**
  * Winner of one slot: a line item sold through our own ad server always wins (it is a real
  * order), then the slot's preferred demo bidder, then Adtelligent, then the highest CPM.
  */
@@ -773,16 +765,10 @@ export function pickWinner(bids, preferred) {
 	);
 }
 
-/** Asks our own ad server for a line item per slot, in the size that fits the container. */
+/** Asks our own ad server for a line item per slot, in the one size the slot requests. */
 function lookupDirectSold(units) {
 	return fetchDirectSoldForSlots(
-		units.map((u) => {
-			const sizes = u.mediaTypes?.banner?.sizes || [[300, 250]];
-			const width = document
-				.getElementById(u.code)
-				?.getBoundingClientRect().width;
-			return [u.code, pickBestSize(width || sizes[0][0], sizes)];
-		}),
+		units.map((u) => [u.code, (u.mediaTypes?.banner?.sizes || SIDE_SIZES)[0]]),
 	);
 }
 
@@ -843,9 +829,9 @@ function renderDirect(winner) {
 		el.innerHTML = "";
 	} catch {}
 
-	// No markup and no ad URL: show the house creative instead of an empty frame
+	// No markup and no ad URL: an honest empty slot instead of an empty frame
 	if (!winner.ad && !winner.adUrl) {
-		renderHouse(id, [W, H]);
+		renderEmptySlot(id);
 		return;
 	}
 
@@ -867,6 +853,15 @@ const AD_SANDBOX = [
 	"allow-top-navigation-by-user-activation",
 ].join(" ");
 
+/**
+ * A frame whose document's color-scheme differs from its <iframe> element's gets an opaque
+ * white canvas, and bidders nest their own frames that declare none (= light). So the whole
+ * chain is light: the <iframe> element (style below), this document, and the frames inside it
+ * all match, every canvas stays transparent, and a dark page shows no white edge.
+ */
+export const AD_FRAME_SCHEME = "light";
+export const AD_DOC_HEAD = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="${AD_FRAME_SCHEME}"><style>:root{color-scheme:${AD_FRAME_SCHEME}}html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>`;
+
 export function createAdFrame(winner, width, height) {
 	const ifr = document.createElement("iframe");
 	// Screen readers announce a frame by its title
@@ -877,10 +872,11 @@ export function createAdFrame(winner, width, height) {
 	ifr.setAttribute("referrerpolicy", "no-referrer");
 	ifr.width = String(width);
 	ifr.height = String(height);
-	ifr.style.cssText =
-		"display:block;border:0;width:100%;height:100%;overflow:hidden;border-radius:12px";
+	// Exactly the creative's size, and see-through: a frame larger than the creative, or an
+	// opaque frame canvas, shows as a white edge on the dark theme
+	ifr.style.cssText = `display:block;border:0;width:${width}px;height:${height}px;overflow:hidden;background:transparent;color-scheme:${AD_FRAME_SCHEME}`;
 	if (winner.ad) {
-		ifr.srcdoc = `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden}</style>${String(winner.ad)}`;
+		ifr.srcdoc = `${AD_DOC_HEAD}${String(winner.ad)}`;
 	} else if (winner.adUrl) {
 		ifr.src = String(winner.adUrl);
 	}
@@ -975,15 +971,12 @@ export async function requestAndDisplay(adUnits) {
 
 	for (const u of units) {
 		const first = (u.mediaTypes?.banner?.sizes || [[300, 250]])[0];
-		ensurePlaceholder(u.code, "auction…", first);
+		ensurePlaceholder(u.code, first);
 	}
 
 	w.__lastCodes = codes.slice();
 
 	const directSold = lookupDirectSold(units);
-	const unitSizesByCode = Object.fromEntries(
-		units.map((u) => [u.code, u.mediaTypes?.banner?.sizes || [[300, 250]]]),
-	);
 
 	w.pbjs.que.push(() => {
 		try {
@@ -1033,25 +1026,14 @@ export async function requestAndDisplay(adUnits) {
 						for (const wb of late) {
 							renderDirect(wb);
 						}
+						// Slots the late pass did not fill must not stay as blank boxes
+						finishWithoutWinner(slotsWithoutWinner(pending, late));
 						_auctionInFlight = false;
 						w.__ads.lastAuctionAt = Date.now();
 						return;
 					}
 
-					pending.forEach((code) => {
-						const adtBids = getBidsForCode(code).filter(
-							(b) => String(b.bidderCode) === "adtelligent",
-						);
-						if (adtBids.length) {
-							renderDirect(adtBids[0]);
-							return;
-						}
-						const el = document.getElementById(code);
-						const unitSizes = unitSizesByCode[code] || [[300, 250]];
-						const width = el?.getBoundingClientRect().width || unitSizes[0][0];
-						const best = pickBestSize(width, unitSizes);
-						renderHouse(code, best);
-					});
+					finishWithoutWinner(pending);
 					logEvent("hb:bidsBackHandler:none", { adUnitCodes: pending });
 					_auctionInFlight = false;
 					w.__ads.lastAuctionAt = Date.now();
@@ -1076,9 +1058,6 @@ export async function refreshAds(codes) {
 	resetRenderFlags(adUnitCodes);
 
 	const directSold = lookupDirectSold(units);
-	const unitSizesByCode = Object.fromEntries(
-		units.map((u) => [u.code, u.mediaTypes?.banner?.sizes || [[300, 250]]]),
-	);
 
 	w.pbjs.que.push(() => {
 		try {
@@ -1137,24 +1116,12 @@ export async function refreshAds(codes) {
 						for (const wb of uniq) {
 							renderDirect(wb);
 						}
+						finishWithoutWinner(slotsWithoutWinner(pending, uniq));
 						w.__ads.lastAuctionAt = Date.now();
 						return;
 					}
 
-					pending.forEach((code) => {
-						const adtBids = getBidsForCode(code).filter(
-							(b) => String(b.bidderCode) === "adtelligent",
-						);
-						if (adtBids.length) {
-							renderDirect(adtBids[0]);
-							return;
-						}
-						const el = document.getElementById(code);
-						const unitSizes = unitSizesByCode[code] || [[300, 250]];
-						const width = el?.getBoundingClientRect().width || unitSizes[0][0];
-						const best = pickBestSize(width, unitSizes);
-						renderHouse(code, best);
-					});
+					finishWithoutWinner(pending);
 					logEvent("hb:bidsBackHandler:none", { adUnitCodes: pending });
 					w.__ads.lastAuctionAt = Date.now();
 				}, 250);

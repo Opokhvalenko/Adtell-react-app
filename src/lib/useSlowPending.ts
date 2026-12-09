@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { SLOW_REQUEST_MS } from "@/config/timing";
+import { COLD_START_HINT_MS } from "@/config/timing";
 
 /** True once `pending` has stayed true for `ms`; false again as soon as it settles. */
 export function useSlowPending(
 	pending: boolean,
-	ms = SLOW_REQUEST_MS,
+	ms = COLD_START_HINT_MS,
 ): boolean {
 	const [slow, setSlow] = useState(false);
 

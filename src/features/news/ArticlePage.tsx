@@ -1,3 +1,4 @@
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
@@ -5,6 +6,7 @@ import {
 	articleErrorMessage,
 	fetchArticleByUrl,
 } from "@/lib/api";
+import { sourceName } from "@/lib/format";
 import { renderSafeHtml } from "./renderSafeHtml";
 import { useFeed } from "./useFeed";
 
@@ -61,58 +63,84 @@ function ArticleView({
 		};
 	}, [url]);
 
-	if (loading) return <div className="p-6">Loading…</div>;
-
-	if (error) {
+	if (loading) {
 		return (
-			<div className="max-w-3xl mx-auto p-6">
-				<h1 className="text-xl font-semibold mb-2">{title}</h1>
-				<p className="mb-4 text-red-500">{error}</p>
-				{url && (
-					<a
-						href={url}
-						className="underline"
-						rel="noopener noreferrer"
-						target="_blank"
-					>
-						Open original
-					</a>
-				)}
-				<div className="mt-4">
-					<Link to="/" className="underline">
-						← Back to feed
-					</Link>
+			<div className="mx-auto max-w-2xl" aria-busy="true">
+				<output className="sr-only">Loading…</output>
+				<div aria-hidden="true" className="animate-pulse space-y-3">
+					<div className="h-3 w-24 rounded bg-surface-2" />
+					<div className="h-9 w-4/5 rounded bg-surface-2" />
+					<div className="h-4 w-full rounded bg-surface-2" />
+					<div className="h-4 w-11/12 rounded bg-surface-2" />
+					<div className="h-4 w-3/4 rounded bg-surface-2" />
 				</div>
 			</div>
 		);
 	}
 
-	return (
-		<div className="max-w-3xl mx-auto p-6 bg-white dark:bg-gray-800 rounded-card border">
-			<article className="prose prose-lg dark:prose-invert max-w-none">
-				<h1>{title}</h1>
-				{renderSafeHtml(html)}
-			</article>
+	const source = sourceName(url);
 
-			{url && (
-				<p className="mt-6">
-					Source:{" "}
-					<a
-						href={url}
-						className="underline"
-						rel="noopener noreferrer"
-						target="_blank"
-					>
-						{url}
-					</a>
-				</p>
-			)}
-
-			<div className="mt-6">
-				<Link to="/" className="underline">
-					← Back to feed
-				</Link>
+	if (error) {
+		return (
+			<div className="mx-auto max-w-2xl">
+				<BackLink />
+				<h1 className="mb-2 text-2xl font-semibold tracking-tight text-fg">
+					{title}
+				</h1>
+				<p className="mb-5 text-sm text-red-700 dark:text-red-400">{error}</p>
+				{url && <OriginalLink url={url} />}
 			</div>
-		</div>
+		);
+	}
+
+	return (
+		<article className="mx-auto max-w-2xl">
+			<BackLink />
+			<header className="mb-8 border-b border-border pb-6">
+				{source && (
+					<p className="mb-2 text-xs font-medium uppercase tracking-wider text-accent">
+						{source}
+					</p>
+				)}
+				<h1 className="text-3xl font-semibold leading-tight tracking-tight text-fg sm:text-4xl">
+					{title}
+				</h1>
+				{url && (
+					<div className="mt-5">
+						<OriginalLink url={url} />
+					</div>
+				)}
+			</header>
+			{/* Feed HTML brings its own headings and links: keep them at reading size */}
+			<div className="prose max-w-none break-words prose-headings:font-semibold prose-headings:tracking-tight prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg prose-a:font-medium prose-a:text-accent prose-a:no-underline hover:prose-a:underline prose-img:rounded-card">
+				{renderSafeHtml(html)}
+			</div>
+		</article>
+	);
+}
+
+function BackLink() {
+	return (
+		<Link
+			to="/"
+			className="mb-6 inline-flex items-center gap-1.5 rounded-control text-sm text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+		>
+			<ArrowLeft aria-hidden="true" className="size-4" />
+			Back to feed
+		</Link>
+	);
+}
+
+function OriginalLink({ url }: { url: string }) {
+	return (
+		<a
+			href={url}
+			className="btn-ghost h-9"
+			rel="noopener noreferrer"
+			target="_blank"
+		>
+			Open original
+			<ExternalLink aria-hidden="true" className="size-4" />
+		</a>
 	);
 }

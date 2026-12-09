@@ -38,7 +38,7 @@ async function run() {
 	const { email, password } = e2eCredentials();
 	await page.fill('input[autocomplete="email"]', email);
 	await page.fill('input[autocomplete="current-password"]', password);
-	await page.getByRole("button", { name: /login/i }).click();
+	await page.getByRole("button", { name: "Sign in", exact: true }).click();
 	await page.waitForURL("**/", { timeout: 10000 });
 	console.log("[OK] Logged in");
 

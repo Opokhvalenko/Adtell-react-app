@@ -52,7 +52,7 @@ export default function NewsModal() {
 						/>
 					)}
 
-					<div className="prose dark:prose-invert max-w-none prose-img:rounded-card">
+					<div className="prose max-w-none prose-img:rounded-card">
 						<p>{article.content ?? article.description}</p>
 					</div>
 
