@@ -29,6 +29,7 @@ const AdsDebugPage = ADS_DEBUG
 	: () => null;
 const CreateAdShadow = lazy(() => import("@/features/ads/CreateAdShadow"));
 const AdDemo = lazy(() => import("@/features/ads/AdDemo"));
+const AdvertisePage = lazy(() => import("@/features/advertise/AdvertisePage"));
 // Lazy like the rest: the charts and table library stay out of the first download
 const StatsPage = lazy(() => import("@/features/stats/StatsPage"));
 
@@ -119,6 +120,8 @@ function RouteError() {
 
 const readerPages: RouteObject[] = [
 	{ index: true, element: <Feed /> },
+	// Public: the page sells the slots, so a guest must see it without signing in
+	{ path: "advertise", element: <AdvertisePage /> },
 	{
 		path: "login",
 		element: (

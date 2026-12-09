@@ -1,9 +1,9 @@
 import { forwardRef } from "react";
 import { cn } from "@/lib/cn";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+export type Variant = "primary" | "secondary" | "ghost" | "danger";
 /** `cn` only joins classes, so sizes live here instead of being overridden by className. */
-type Size = "md" | "sm" | "icon";
+export type Size = "md" | "sm" | "icon";
 
 type Props = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 	variant?: Variant;
@@ -34,6 +34,18 @@ const variants: Record<Variant, string> = {
 		"bg-red-700 text-white font-semibold hover:bg-red-800 focus-visible:ring-red-500",
 };
 
+/**
+ * The button look for another element: a React Router `<Link>` that acts as a call to action
+ * gets these classes, so there is never an `<a>` inside a `<button>`.
+ */
+export function buttonClasses(
+	variant: Variant = "secondary",
+	size: Size = "md",
+	className?: string,
+): string {
+	return cn(base, sizes[size], variants[variant], className);
+}
+
 export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
 	{ className, variant = "secondary", size = "md", type = "button", ...props },
 	ref,
@@ -42,7 +54,7 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
 		<button
 			ref={ref}
 			type={type}
-			className={cn(base, sizes[size], variants[variant], className)}
+			className={buttonClasses(variant, size, className)}
 			{...props}
 		/>
 	);

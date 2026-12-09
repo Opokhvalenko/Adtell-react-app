@@ -8,12 +8,14 @@ import {
 	Menu,
 	Newspaper,
 	Plus,
+	Target,
 	Wrench,
 	X,
 } from "lucide-react";
 import { useId } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/cn";
+import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
 import { Logo } from "./Logo";
 import { NavItem, type NavLayout } from "./nav/NavItem";
@@ -52,6 +54,13 @@ function useNavLinks(isLoggedIn: boolean, variant: HeaderVariant): NavLink[] {
 		isActive: pathname === "/" || on("/news"),
 	};
 
+	const advertise: NavLink = {
+		to: PATHS.advertise,
+		icon: Target,
+		label: NAV_TEXT.advertise,
+		isActive: on(PATHS.advertise),
+	};
+
 	const tools: NavLink[] = [
 		...(ENABLE_REPORTING
 			? [
@@ -64,16 +73,16 @@ function useNavLinks(isLoggedIn: boolean, variant: HeaderVariant): NavLink[] {
 				]
 			: []),
 		{
-			to: "/ads/demo",
+			to: PATHS.adDemo,
 			icon: Megaphone,
 			label: NAV_TEXT.adDemo,
-			isActive: on("/ads/demo"),
+			isActive: on(PATHS.adDemo),
 		},
 		{
-			to: "/ads/create",
+			to: PATHS.createAd,
 			icon: Plus,
 			label: NAV_TEXT.createAd,
-			isActive: on("/ads/create"),
+			isActive: on(PATHS.createAd),
 		},
 		// Development builds only; the debug page lives in the advertiser shell
 		...(ADS_DEBUG
@@ -100,8 +109,8 @@ function useNavLinks(isLoggedIn: boolean, variant: HeaderVariant): NavLink[] {
 	}
 
 	// Signing in and up are buttons on the right (HeaderActions), not pages of the site
-	if (!isLoggedIn) return [news];
-	return [news, ...tools];
+	if (!isLoggedIn) return [news, advertise];
+	return [news, advertise, ...tools];
 }
 
 type NavLinksProps = {

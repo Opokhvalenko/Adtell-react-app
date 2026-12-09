@@ -1,10 +1,12 @@
 import { Link } from "react-router-dom";
+import { PATHS } from "@/routes/paths";
 import { Logo } from "./Logo";
 
 export const FOOTER_TEXT = {
 	nav: "Footer",
 	tagline: "News with a live header-bidding auction.",
 	news: "News",
+	advertise: "Advertise",
 	adDemo: "Ad Demo",
 	github: "GitHub",
 } as const;
@@ -31,7 +33,12 @@ export default function Footer() {
 							</Link>
 						</li>
 						<li>
-							<Link to="/ads/demo" className={LINK_CLASSES}>
+							<Link to={PATHS.advertise} className={LINK_CLASSES}>
+								{FOOTER_TEXT.advertise}
+							</Link>
+						</li>
+						<li>
+							<Link to={PATHS.adDemo} className={LINK_CLASSES}>
 								{FOOTER_TEXT.adDemo}
 							</Link>
 						</li>

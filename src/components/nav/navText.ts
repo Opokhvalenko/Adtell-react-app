@@ -1,6 +1,7 @@
 /** Visible and accessible texts of the site navigation. */
 export const NAV_TEXT = {
 	news: "News",
+	advertise: "Advertise",
 	mainNav: "Main",
 	mobileNav: "Main menu",
 	menu: "Menu",

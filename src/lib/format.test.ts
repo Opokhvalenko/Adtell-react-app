@@ -3,6 +3,8 @@ import {
 	DATE_UNKNOWN,
 	formatAbsoluteDate,
 	formatArticleDate,
+	formatCount,
+	formatDayRange,
 	sourceName,
 } from "./format";
 
@@ -79,4 +81,38 @@ describe("sourceName", () => {
 			expect(sourceName(value)).toBeNull();
 		},
 	);
+});
+
+describe("formatCount", () => {
+	it.each([
+		[0, "0"],
+		[1240, "1,240"],
+		[999_999, "999,999"],
+		[1_000_000, "1M"],
+		[2_147_483_647, "2.1B"],
+	])("%i reads as %s", (value, text) => {
+		expect(formatCount(value)).toBe(text);
+	});
+});
+
+describe("formatDayRange", () => {
+	it("names the year once when both days share it", () => {
+		expect(formatDayRange("2026-11-09", "2026-12-09")).toBe(
+			"9 Nov – 9 Dec 2026",
+		);
+	});
+
+	it("names both years across New Year", () => {
+		expect(formatDayRange("2026-12-10", "2027-01-09")).toBe(
+			"10 Dec 2026 – 9 Jan 2027",
+		);
+	});
+
+	it.each([
+		["", "2026-12-09"],
+		["2026-12-09", "9 Dec"],
+		["2026-13-40", "2026-12-09"],
+	])("is null for %j – %j", (from, to) => {
+		expect(formatDayRange(from, to)).toBeNull();
+	});
 });

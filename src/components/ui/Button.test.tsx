@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Button } from "./Button";
+import { Button, buttonClasses } from "./Button";
 
 describe("Button", () => {
 	it("is medium by default", () => {
@@ -27,5 +27,16 @@ describe("Button", () => {
 		expect(button).toHaveClass("size-9");
 		expect(button).not.toHaveClass("h-10");
 		expect(button).not.toHaveClass("px-4");
+	});
+
+	it("gives a link the same look as the button, so a CTA link is never a button in a link", () => {
+		render(
+			<Button variant="primary" size="sm">
+				Go
+			</Button>,
+		);
+		expect(screen.getByRole("button", { name: "Go" }).className).toBe(
+			buttonClasses("primary", "sm"),
+		);
 	});
 });

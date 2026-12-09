@@ -24,9 +24,9 @@ const LEADERBOARD_W = 970;
 const BANNER_W = 728;
 
 // One size per breakpoint, so every page shows the same banner at the same width.
-const WIDE_BANNER_SIZES: SizeStr[] = ["970x90"];
-const MEDIUM_BANNER_SIZES: SizeStr[] = ["728x90"];
-const PHONE_BANNER_SIZES: SizeStr[] = ["320x50"];
+export const WIDE_BANNER_SIZES: SizeStr[] = ["970x90"];
+export const MEDIUM_BANNER_SIZES: SizeStr[] = ["728x90"];
+export const PHONE_BANNER_SIZES: SizeStr[] = ["320x50"];
 
 /** The top-banner size for this width, the single source for every banner slot. */
 export function bannerSizesFor(viewportWidth: number): SizeStr[] {

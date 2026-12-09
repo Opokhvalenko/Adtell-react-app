@@ -26,6 +26,7 @@ import {
 import { BRAND_NAME } from "@/components/Logo";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { AD_DEMO_TEXT } from "@/features/ads/AdDemo";
+import { ADVERTISE_TEXT } from "@/features/advertise/text";
 import { LOGIN_TEXT } from "@/features/auth/AuthForm";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
@@ -137,6 +138,28 @@ describe("page frame", () => {
 		expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
 	});
 
+	it("/advertise is public: a guest sees it while the session is still checked", async () => {
+		renderAt("/advertise");
+
+		expect(
+			await screen.findByRole("heading", {
+				level: 1,
+				name: ADVERTISE_TEXT.title,
+			}),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByText("Checking your session..."),
+		).not.toBeInTheDocument();
+		const nav = screen.getByRole("navigation", { name: NAV_TEXT.mainNav });
+		expect(
+			within(nav).getByRole("link", { name: NAV_TEXT.advertise }),
+		).toHaveAttribute("aria-current", "page");
+		// The audience request goes to the public summary route, not to the signed-in stats
+		const urls = sleepingBackend.mock.calls.map(([url]) => String(url));
+		expect(urls.some((u) => u.endsWith("/analytics/summary"))).toBe(true);
+		expect(urls.some((u) => u.includes("/analytics/stats"))).toBe(false);
+	});
+
 	it("an unknown address shows a 404 page instead of jumping home", async () => {
 		useAuth.setState({ isLoggedIn: false, isLoading: false });
 		renderAt("/definitely-missing?x=1");
@@ -206,6 +229,20 @@ describe("after signing in", () => {
 
 		await waitFor(() =>
 			expect(lastRouter?.state.location.pathname).toBe("/news/a1"),
+		);
+	});
+
+	it("a guest who clicks «Create your first ad» on /advertise lands on the form", async () => {
+		renderAt("/advertise");
+
+		const [cta] = await screen.findAllByRole("link", {
+			name: ADVERTISE_TEXT.createAd,
+		});
+		fireEvent.click(cta);
+		await signInWithDemo();
+
+		await waitFor(() =>
+			expect(lastRouter?.state.location.pathname).toBe("/ads/create"),
 		);
 	});
 

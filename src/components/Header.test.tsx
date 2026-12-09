@@ -1,5 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { createMemoryRouter, Link, RouterProvider } from "react-router-dom";
+import {
+	createMemoryRouter,
+	Link,
+	MemoryRouter,
+	RouterProvider,
+} from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/store/auth";
 import Header from "./Header";
@@ -105,6 +110,49 @@ describe("Header navigation", () => {
 		expect(
 			within(nav).getByRole("link", { name: NAV_TEXT.news }),
 		).toHaveAttribute("aria-current", "page");
+	});
+
+	it.each([
+		["a guest", false],
+		["a signed-in reader", true],
+	])(
+		"gives %s the Advertise page in the nav and in the phone menu",
+		(_who, isLoggedIn) => {
+			useAuth.setState({ isLoggedIn, isLoading: false });
+			renderHeaderAt("/advertise");
+
+			const nav = screen.getByRole("navigation", { name: NAV_TEXT.mainNav });
+			const advertise = within(nav).getByRole("link", {
+				name: NAV_TEXT.advertise,
+			});
+			expect(advertise).toHaveAttribute("href", "/advertise");
+			expect(advertise).toHaveAttribute("aria-current", "page");
+			expect(
+				within(nav).getByRole("link", { name: NAV_TEXT.news }),
+			).not.toHaveAttribute("aria-current");
+
+			openMenu();
+			const panel = screen.getByRole("navigation", {
+				name: NAV_TEXT.mobileNav,
+			});
+			expect(
+				within(panel).getByRole("link", { name: NAV_TEXT.advertise }),
+			).toHaveAttribute("href", "/advertise");
+		},
+	);
+
+	it("keeps the advertiser shell's menu to its own tools", () => {
+		render(
+			<MemoryRouter initialEntries={["/stats"]}>
+				<Header variant="advertiser" />
+			</MemoryRouter>,
+		);
+		const nav = screen.getByRole("navigation", {
+			name: NAV_TEXT.advertiserNav,
+		});
+		expect(
+			within(nav).queryByRole("link", { name: NAV_TEXT.advertise }),
+		).toBeNull();
 	});
 
 	it("shows the AdTell brand", () => {

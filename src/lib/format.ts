@@ -61,3 +61,50 @@ export function sourceName(link: string | null | undefined): string | null {
 		return null;
 	}
 }
+
+/** From here a count is shown short ("2.1M"): the full number no longer fits a tile on a phone. */
+const COMPACT_FROM = 1_000_000;
+const FULL_COUNT = new Intl.NumberFormat("en-US");
+const COMPACT_COUNT = new Intl.NumberFormat("en-US", {
+	notation: "compact",
+	maximumFractionDigits: 1,
+});
+
+/** "1,240" for a count under a million, "2.1B" above it. */
+export function formatCount(value: number): string {
+	return value < COMPACT_FROM
+		? FULL_COUNT.format(value)
+		: COMPACT_COUNT.format(value);
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MONTH = new Intl.DateTimeFormat("en-GB", {
+	day: "numeric",
+	month: "short",
+	timeZone: "UTC",
+});
+const DAY_MONTH_YEAR = new Intl.DateTimeFormat("en-GB", {
+	day: "numeric",
+	month: "short",
+	year: "numeric",
+	timeZone: "UTC",
+});
+
+function parseDay(value: string): Date | null {
+	if (!DAY.test(value)) return null;
+	const date = new Date(`${value}T00:00:00Z`);
+	return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * "9 Nov – 9 Dec 2026" for two `YYYY-MM-DD` days (UTC); both years when they differ,
+ * null when either value is not such a day.
+ */
+export function formatDayRange(from: string, to: string): string | null {
+	const start = parseDay(from);
+	const end = parseDay(to);
+	if (!start || !end) return null;
+	const sameYear = start.getUTCFullYear() === end.getUTCFullYear();
+	const first = (sameYear ? DAY_MONTH : DAY_MONTH_YEAR).format(start);
+	return `${first} – ${DAY_MONTH_YEAR.format(end)}`;
+}

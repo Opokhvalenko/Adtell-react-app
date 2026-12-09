@@ -133,6 +133,14 @@ describe("nextTargetFrom", () => {
 		},
 	);
 
+	it("sends a guest from the Advertise CTA back to the SPA form, without a full load", () => {
+		expect(nextTargetFrom({ from: { pathname: "/ads/create" } }, "")).toEqual({
+			path: "/ads/create",
+			state: undefined,
+			fullReload: false,
+		});
+	});
+
 	it("asks for a full page load for a backend page, query included", () => {
 		expect(nextTargetFrom(null, "?next=%2Fcreate-lineitem%3Fa%3D1")).toEqual({
 			path: "/create-lineitem?a=1",
