@@ -2,7 +2,12 @@ import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchDirectSold } from "../../../modules/ownAdServer.js";
 import {
+	AD_SANDBOX,
 	createAdFrame,
+	finishWithoutWinner,
+	httpsAdUrl,
+	isHttpsUrl,
+	isRenderableBid,
 	OWN_AD_SERVER,
 	pickWinner,
 	slotsWithoutWinner,
@@ -54,6 +59,181 @@ describe("createAdFrame (third-party bid markup)", () => {
 		);
 		expect(frame.src).toBe("https://ads.example.test/creative");
 		expect(frame.getAttribute("sandbox")).not.toContain("allow-same-origin");
+	});
+
+	it("lets a click open the advertiser in a new tab, never move this tab", () => {
+		const frame = createAdFrame({ ad: MARKUP }, 300, 250);
+		expect(frame.getAttribute("sandbox")?.split(" ").sort()).toEqual([
+			"allow-popups",
+			"allow-popups-to-escape-sandbox",
+			"allow-scripts",
+		]);
+		expect(AD_SANDBOX).not.toMatch(/allow-top-navigation/);
+	});
+
+	it.each([
+		"javascript:alert(1)",
+		"http://ads.example.test/creative",
+		"data:text/html,<script>alert(1)</script>",
+	])("never loads a non-https ad URL: %s", (adUrl) => {
+		const frame = createAdFrame({ adUrl }, 300, 250);
+		expect(frame.hasAttribute("src")).toBe(false);
+		expect(frame.srcdoc).toBe("");
+	});
+
+	it("loads the checked, normalised address, not the raw string", () => {
+		const frame = createAdFrame(
+			{ adUrl: " https://ads.example.test/c " },
+			1,
+			1,
+		);
+		expect(frame.getAttribute("src")).toBe("https://ads.example.test/c");
+	});
+
+	it("blank markup falls through to the https ad URL", () => {
+		const frame = createAdFrame(
+			{ ad: "   ", adUrl: "https://ads.example.test/c" },
+			300,
+			250,
+		);
+		expect(frame.getAttribute("src")).toBe("https://ads.example.test/c");
+		expect(frame.srcdoc).toBe("");
+	});
+
+	it("prefers markup in srcdoc over an ad URL when a bid has both", () => {
+		const frame = createAdFrame(
+			{ ad: MARKUP, adUrl: "javascript:alert(1)" },
+			300,
+			250,
+		);
+		expect(frame.srcdoc).toContain(MARKUP);
+		expect(frame.hasAttribute("src")).toBe(false);
+	});
+});
+
+describe("isHttpsUrl (bid adUrl)", () => {
+	it.each([
+		["https://ads.example.test/c", true],
+		["HTTPS://ADS.EXAMPLE.TEST/c", true],
+		["https://реклама.example/c", true],
+		[`https://ads.example.test/${"a".repeat(2048)}`, true],
+		["http://ads.example.test/c", false],
+		["javascript:alert(1)", false],
+		["data:text/html,<b>x</b>", false],
+		["blob:https://ads.example.test/0d1f", false],
+		["/creative.html", false],
+		["//ads.example.test/c", false],
+		["", false],
+		["   ", false],
+		[undefined, false],
+		[null, false],
+		[42, false],
+	])("%s → %s", (value, expected) => {
+		expect(isHttpsUrl(value)).toBe(expected);
+	});
+
+	it("returns the parsed address for https and null otherwise", () => {
+		expect(httpsAdUrl("HTTPS://Ads.Example.Test/c")).toBe(
+			"https://ads.example.test/c",
+		);
+		expect(httpsAdUrl("javascript:alert(1)")).toBeNull();
+	});
+});
+
+describe("isRenderableBid (which bids may win a slot)", () => {
+	it.each([
+		[{ ad: "<b>x</b>" }, true],
+		[{ adUrl: "https://ads.example.test/c" }, true],
+		[{ ad: "<b>x</b>", adUrl: "javascript:alert(1)" }, true],
+		[{ adUrl: "http://ads.example.test/c" }, false],
+		[{ adUrl: "javascript:alert(1)" }, false],
+		[{ ad: "" }, false],
+		[{ ad: "   " }, false],
+		[{ ad: "   ", adUrl: "https://ads.example.test/c" }, true],
+		[{ ad: { html: "<b>x</b>" } }, false],
+		[{}, false],
+		[null, false],
+	])("%o → %s", (bid, expected) => {
+		expect(isRenderableBid(bid)).toBe(expected);
+	});
+});
+
+describe("a late Adtelligent bid reaching the slot", () => {
+	const SLOT = "ad-safety-slot";
+	const ads = window as unknown as {
+		pbjs?: { getBidResponsesForAdUnitCode: (code: string) => unknown };
+		__ads: { renderedByAdId: Set<string> };
+	};
+	const withBids = (...bids: Record<string, unknown>[]) => {
+		ads.pbjs = {
+			getBidResponsesForAdUnitCode: () => ({
+				bids: bids.map((bid) => ({
+					bidderCode: "adtelligent",
+					adUnitCode: SLOT,
+					width: 300,
+					height: 250,
+					...bid,
+				})),
+			}),
+		};
+	};
+	beforeEach(() => {
+		document.body.innerHTML = `<div id="${SLOT}"></div>`;
+	});
+	afterEach(() => {
+		delete ads.pbjs;
+		ads.__ads.renderedByAdId.clear();
+		document.body.innerHTML = "";
+	});
+	const slot = () => document.getElementById(SLOT) as HTMLElement;
+
+	it("a javascript: ad URL never becomes a frame; the slot shows the empty bar", () => {
+		withBids({ adUrl: "javascript:alert(1)" });
+		finishWithoutWinner([SLOT]);
+		expect(slot().querySelector("iframe")).toBeNull();
+		expect(slot().querySelector("[data-ad-fallback]")).not.toBeNull();
+	});
+
+	it("an https ad URL is loaded in the sandboxed frame", () => {
+		withBids({ adUrl: "https://ads.example.test/c" });
+		finishWithoutWinner([SLOT]);
+		expect(slot().querySelector("iframe")?.getAttribute("src")).toBe(
+			"https://ads.example.test/c",
+		);
+	});
+
+	it("an unrenderable bid listed first does not take the slot from a renderable one", () => {
+		withBids(
+			{ adUrl: "javascript:alert(1)" },
+			{ adUrl: "https://ads.example.test/ok" },
+		);
+		finishWithoutWinner([SLOT]);
+		expect(slot().querySelector("iframe")?.getAttribute("src")).toBe(
+			"https://ads.example.test/ok",
+		);
+	});
+
+	it("markup with a bad ad URL renders the markup, never the URL", () => {
+		withBids({ ad: "<b>ad</b>", adUrl: "javascript:alert(1)" });
+		finishWithoutWinner([SLOT]);
+		const frame = slot().querySelector("iframe");
+		expect(frame?.srcdoc).toContain("<b>ad</b>");
+		expect(frame?.hasAttribute("src")).toBe(false);
+	});
+
+	it("blank markup with no usable URL ends as the empty bar, not a blank frame", () => {
+		withBids({ ad: " \n\t " });
+		finishWithoutWinner([SLOT]);
+		expect(slot().querySelector("iframe")).toBeNull();
+		expect(slot().querySelector("[data-ad-fallback]")).not.toBeNull();
+	});
+
+	it("a creative already on the page is not shown in a second slot", () => {
+		ads.__ads.renderedByAdId.add("shown-1");
+		withBids({ adId: "shown-1", ad: "<b>ad</b>" });
+		finishWithoutWinner([SLOT]);
+		expect(slot().querySelector("iframe")).toBeNull();
+		expect(slot().querySelector("[data-ad-fallback]")).not.toBeNull();
 	});
 });
 
