@@ -1,6 +1,7 @@
 import type { FeedItem, FeedResponse, RawFeedResponse } from "@/types/feed";
 import { API_BASE } from "./apiBase";
 import { summarizeFeedContent } from "./feedContent";
+import { firstValidDate } from "./format";
 import { apiFetch } from "./http";
 
 /** A failed API call. The UI picks its own text by status; the server's body is never shown. */
@@ -24,7 +25,7 @@ export async function fetchFeed(): Promise<FeedResponse> {
 		id: it.id,
 		title: it.title,
 		link: it.link,
-		date: it.pubDate ?? it.createdAt ?? null,
+		date: firstValidDate(it.pubDate, it.createdAt),
 		...summarizeFeedContent(it.content),
 	}));
 

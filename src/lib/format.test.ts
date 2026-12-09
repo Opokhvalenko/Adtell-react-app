@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
 	DATE_UNKNOWN,
+	firstValidDate,
 	formatAbsoluteDate,
 	formatArticleDate,
 	formatCount,
 	formatDayRange,
+	parseDate,
 	sourceName,
 } from "./format";
 
@@ -34,6 +36,9 @@ describe("formatArticleDate", () => {
 		["08.12"],
 		["1"],
 		["08.12 GMT+0000"],
+		["foo 2001"],
+		["Room 101, 2024"],
+		["2026/12/07"],
 	])("reads %s as unknown", (value) => {
 		expect(formatArticleDate(value, NOW)).toBe(DATE_UNKNOWN);
 	});
@@ -51,8 +56,94 @@ describe("formatArticleDate", () => {
 		);
 	});
 
-	it("reads a date in the future (clock skew) as just now", () => {
-		expect(formatArticleDate("2026-12-08T12:30:00Z", NOW)).toBe("Just now");
+	it("reads a date up to 5 min ahead (clock skew) as just now", () => {
+		expect(formatArticleDate("2026-12-08T12:05:00Z", NOW)).toBe("Just now");
+	});
+
+	it("gives the full date for a date further ahead, never just now", () => {
+		expect(formatArticleDate("2026-12-08T12:05:01Z", NOW)).toBe(
+			"8 Dec 2026, 12:05",
+		);
+		expect(formatArticleDate("2026-12-11T12:00:00Z", NOW)).toBe(
+			"11 Dec 2026, 12:00",
+		);
+	});
+});
+
+describe("parseDate", () => {
+	it("accepts ISO with or without time and the Date.toString() text", () => {
+		expect(parseDate("2026-12-07")?.toISOString()).toBe(
+			"2026-12-07T00:00:00.000Z",
+		);
+		expect(parseDate(" 2026-12-07T10:00:00.000Z ")?.toISOString()).toBe(
+			"2026-12-07T10:00:00.000Z",
+		);
+		expect(
+			parseDate(
+				"Mon Dec 07 2026 10:00:00 GMT+0200 (Eastern European Standard Time)",
+			)?.toISOString(),
+		).toBe("2026-12-07T08:00:00.000Z");
+	});
+
+	it("accepts an ISO offset and converts it to UTC", () => {
+		expect(parseDate("2026-12-07T10:00:00+02:00")?.toISOString()).toBe(
+			"2026-12-07T08:00:00.000Z",
+		);
+	});
+
+	it.each([
+		["2026-12-07T10:00:00"],
+		["2026-12-07T10:00"],
+		["2026-12-07Tgarbage"],
+		["2026-12-07T10:00:00Z trailing"],
+		["2026-02-30"],
+		["2026-02-29T10:00:00Z"],
+		["2026-04-31T10:00:00Z"],
+		["Sun Oct 05 2025 20:04:34 GMT+0000 junk"],
+	])("rejects %j (no zone, or not ISO)", (value) => {
+		expect(parseDate(value)).toBeNull();
+	});
+
+	it("accepts a real leap day", () => {
+		expect(parseDate("2028-02-29")?.toISOString()).toBe(
+			"2028-02-29T00:00:00.000Z",
+		);
+	});
+
+	it("rejects a right shape with an impossible value", () => {
+		expect(parseDate("2026-13-45T10:00:00Z")).toBeNull();
+	});
+});
+
+describe("firstValidDate", () => {
+	const CREATED = "2025-10-05T20:04:34.000Z";
+
+	it("prefers the first valid value", () => {
+		expect(firstValidDate("2025-10-01T08:00:00Z", CREATED)).toBe(
+			"2025-10-01T08:00:00Z",
+		);
+	});
+
+	it.each([[undefined], [null], [""], ["   "], ["garbage"], ["08.12"]])(
+		"falls back when the first value is %j",
+		(pubDate) => {
+			expect(firstValidDate(pubDate, CREATED)).toBe(CREATED);
+		},
+	);
+
+	it("prefers a plausible later value over one far in the future", () => {
+		expect(firstValidDate("2999-01-01T00:00:00Z", CREATED)).toBe(CREATED);
+	});
+
+	it("keeps a far-future value when it is the only date", () => {
+		expect(firstValidDate("2999-01-01T00:00:00Z", "nope")).toBe(
+			"2999-01-01T00:00:00Z",
+		);
+	});
+
+	it("returns null when nothing is a date", () => {
+		expect(firstValidDate(undefined, "nope")).toBeNull();
+		expect(firstValidDate()).toBeNull();
 	});
 });
 
@@ -61,6 +152,13 @@ describe("formatAbsoluteDate", () => {
 		expect(formatAbsoluteDate("2026-12-08T11:59:00Z")).toBe(
 			"8 Dec 2026, 11:59",
 		);
+	});
+
+	it("takes a Date as well, and null for an invalid one", () => {
+		expect(formatAbsoluteDate(new Date("2026-12-08T11:59:00Z"))).toBe(
+			"8 Dec 2026, 11:59",
+		);
+		expect(formatAbsoluteDate(new Date(Number.NaN))).toBeNull();
 	});
 
 	it("returns null for a missing or broken value", () => {

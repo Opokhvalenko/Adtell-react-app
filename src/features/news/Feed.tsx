@@ -20,6 +20,7 @@ import { useAuctionForSlots } from "@/lib/ads/boot";
 import {
 	formatAbsoluteDate,
 	formatArticleDate,
+	isTooFarAhead,
 	parseDate,
 	sourceName,
 } from "@/lib/format";
@@ -34,7 +35,7 @@ export const FEED_TEXT = {
 	loading: "Loading news...",
 	wakeUp: "Waking up the news server (free hosting, up to a minute)…",
 	readMore: "Read more",
-	lastUpdated: "Last updated",
+	latestStory: "Latest story",
 	topStory: "Top story",
 	utc: "UTC",
 	errorTitle: "Failed to load feed",
@@ -56,14 +57,18 @@ export const storyCount = (n: number) =>
 const IN_FEED_AD_AFTER = 6;
 const SKELETON_ROWS = 5;
 
-/** The newest story date: shows honestly how fresh the feed is. */
+/**
+ * The newest story date: shows honestly how fresh the feed is. It is not when the feed was
+ * refreshed (the API does not say), and a date too far ahead is a bad value, not the newest.
+ */
 function newestDate(items: FeedItem[]): string | null {
 	let newest: Date | null = null;
 	for (const item of items) {
 		const date = parseDate(item.date);
-		if (date && (!newest || date > newest)) newest = date;
+		if (!date || isTooFarAhead(date)) continue;
+		if (!newest || date > newest) newest = date;
 	}
-	return newest ? formatAbsoluteDate(newest.toISOString()) : null;
+	return newest ? formatAbsoluteDate(newest) : null;
 }
 
 export default function Feed() {
@@ -99,7 +104,7 @@ export default function Feed() {
 	}
 
 	const [lead, ...rest] = items;
-	const updated = newestDate(items);
+	const latest = newestDate(items);
 
 	return (
 		<section className="mx-auto max-w-3xl">
@@ -114,10 +119,10 @@ export default function Feed() {
 				</h1>
 				<p className="mt-2 text-sm text-muted">
 					{storyCount(items.length)}
-					{updated && (
+					{latest && (
 						<>
 							{" "}
-							· {FEED_TEXT.lastUpdated} {updated} {FEED_TEXT.utc}
+							· {FEED_TEXT.latestStory} {latest} {FEED_TEXT.utc}
 						</>
 					)}
 				</p>

@@ -193,6 +193,29 @@ describe("Feed card", () => {
 		expect(screen.queryByText(/GMT/)).toBeNull();
 	});
 
+	it("falls back to createdAt when pubDate is empty or broken", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		mockFetch.mockImplementation(() =>
+			reply(200, {
+				...FEED,
+				items: [
+					{
+						id: "a4",
+						title: "Broken pubDate",
+						link: "https://x.dev/4",
+						pubDate: "",
+						createdAt: "2025-10-05T20:04:34.000Z",
+					},
+				],
+			}),
+		);
+		renderFeed();
+
+		expect(await screen.findByText("Broken pubDate")).toBeInTheDocument();
+		expect(screen.getByText("5 Oct 2025, 20:04")).toBeInTheDocument();
+		expect(screen.queryByText("Date unknown")).toBeNull();
+	});
+
 	it("says the date is unknown when the API sends none", async () => {
 		useAuth.setState({ isLoading: false, isLoggedIn: true });
 		mockFetch.mockImplementation(() =>
@@ -216,7 +239,7 @@ describe("Feed layout", () => {
 		pubDate,
 	});
 
-	it("puts one ad inside a long feed and says when the feed was last updated", async () => {
+	it("puts one ad inside a long feed and names the newest story's date", async () => {
 		useAuth.setState({ isLoading: false, isLoggedIn: true });
 		const items = Array.from({ length: 8 }, (_, i) =>
 			story(i, `2025-10-0${(i % 5) + 1}T10:00:00Z`),
@@ -228,8 +251,44 @@ describe("Feed layout", () => {
 		expect(document.querySelectorAll(`#${INLINE_SLOT_ID}`)).toHaveLength(1);
 		// Newest of the stories, not the first one
 		expect(
-			screen.getByText(/Last updated 5 Oct 2025, 10:00 UTC/),
+			screen.getByText(/Latest story 5 Oct 2025, 10:00 UTC/),
 		).toBeInTheDocument();
+		// The newest story date is not a refresh time, so the header never claims one
+		expect(screen.queryByText(/updated/i)).toBeNull();
+	});
+
+	it("skips a story dated far in the future when naming the newest one", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		mockFetch.mockImplementation(() =>
+			reply(200, {
+				...FEED,
+				items: [
+					story(1, "2025-10-01T10:00:00Z"),
+					story(2, "2999-01-01T00:00:00Z"),
+				],
+			}),
+		);
+		renderFeed();
+
+		expect(await screen.findByText("Story 1")).toBeInTheDocument();
+		expect(
+			screen.getByText(/Latest story 1 Oct 2025, 10:00 UTC/),
+		).toBeInTheDocument();
+		expect(screen.queryByText("Just now")).toBeNull();
+	});
+
+	it("hides the latest-story line when no story has a date", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		mockFetch.mockImplementation(() =>
+			reply(200, {
+				...FEED,
+				items: [{ id: "u1", title: "No date", link: "https://x.dev/u" }],
+			}),
+		);
+		renderFeed();
+
+		expect(await screen.findByText("No date")).toBeInTheDocument();
+		expect(screen.queryByText(/Latest story/)).toBeNull();
 	});
 
 	it("shows no in-feed ad in a short feed", async () => {
