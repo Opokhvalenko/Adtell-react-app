@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { downloadBlob } from "@/lib/download";
 import { ChartModal } from "./components/ChartModal";
 import { Controls, ExportActions } from "./components/Controls";
 import { MetricTiles } from "./components/MetricTiles";
@@ -96,13 +97,7 @@ export default function StatsPage() {
 	const exportCSV = () => {
 		const csv = rowsToCsv(visibleRows(data, selectedMetrics));
 		const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement("a");
-		a.href = url;
-		a.download = `stats_${from}_${to}.csv`;
-		a.click();
-		// Safari and Firefox may still be reading the blob right after click()
-		setTimeout(() => URL.revokeObjectURL(url), 0);
+		downloadBlob(blob, `stats_${from}_${to}.csv`);
 	};
 	const copyCSV = async () => {
 		// Clear first, so the same message is announced again on a second copy

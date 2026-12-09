@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTask, readBlob, stubDownload } from "@/test/stubDownload";
 import { STATS_ERROR_TEXT } from "./api";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
@@ -98,5 +99,42 @@ describe("StatsPage", () => {
 		expect(String(url)).toMatch(
 			/^\/api\/analytics\/stats\?.*groupBy=day%2Cevent%2Cadapter&metrics=count%2Cwins%2CcpmAvg$/,
 		);
+	});
+
+	it("downloads the shown rows as a CSV file and frees the URL after the click", async () => {
+		const rows: StatRow[] = [
+			{
+				day: "2026-12-08",
+				event: "bidWon",
+				adapter: "adtell",
+				count: 3,
+				wins: 3,
+				cpmAvg: 1.5,
+			},
+		];
+		mockFetch.mockResolvedValue(jsonResponse(HTTP_OK, rows));
+		const { clicked, createUrl, revokeUrl, restore } =
+			stubDownload("blob:stats");
+		try {
+			renderPage();
+			expect(await within(tableBody()).findByText("bidWon")).toBeVisible();
+			fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+
+			expect(clicked).toHaveLength(1);
+			expect(clicked[0].download).toMatch(
+				/^stats_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv$/,
+			);
+			expect(clicked[0].href).toBe("blob:stats");
+			// Revoked only after the click task: Safari and Firefox may still read the blob
+			expect(revokeUrl).not.toHaveBeenCalled();
+			await nextTask();
+			expect(revokeUrl).toHaveBeenCalledWith("blob:stats");
+
+			const [blob] = createUrl.mock.calls[0];
+			expect(blob.type).toBe("text/csv;charset=utf-8");
+			expect(await readBlob(blob)).toContain("bidWon");
+		} finally {
+			restore();
+		}
 	});
 });
