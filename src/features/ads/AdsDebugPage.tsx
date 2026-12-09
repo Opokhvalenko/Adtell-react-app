@@ -5,6 +5,10 @@ type Src = "prebid" | "gpt";
 const PREBID: Src = "prebid";
 const GPT: Src = "gpt";
 
+/** Shown when «Request & display» or «Refresh bids» fails (Prebid did not load or answer). */
+export const RUN_FAILED_TEXT =
+	"The ad module did not answer. Reload the page to try again.";
+
 type AdsEvt = {
 	ts: number;
 	type: string;
@@ -60,6 +64,7 @@ export default function AdsDebugPage() {
 		gpt: true,
 	});
 	const [busy, setBusy] = React.useState<"req" | "refresh" | null>(null);
+	const [failed, setFailed] = React.useState(false);
 	const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
 	const [copied, setCopied] = React.useState(false);
 
@@ -90,24 +95,24 @@ export default function AdsDebugPage() {
 		setEvents((prev) => prev.slice(0, limit));
 	}, [limit]);
 
-	const request = async () => {
-		setBusy("req");
+	const run = async (
+		kind: "req" | "refresh",
+		action: "requestAndDisplay" | "refreshAds",
+	) => {
+		setBusy(kind);
+		setFailed(false);
 		try {
 			const m = await import("virtual:ads-module");
-			await m.requestAndDisplay?.();
+			await m[action]?.();
+		} catch {
+			// Shown in the page instead of an unhandled rejection
+			setFailed(true);
 		} finally {
 			setBusy(null);
 		}
 	};
-	const refresh = async () => {
-		setBusy("refresh");
-		try {
-			const m = await import("virtual:ads-module");
-			await m.refreshAds?.();
-		} finally {
-			setBusy(null);
-		}
-	};
+	const request = () => run("req", "requestAndDisplay");
+	const refresh = () => run("refresh", "refreshAds");
 	const clearAll = () => {
 		setEvents([]);
 		setExpanded({});
@@ -163,6 +168,12 @@ export default function AdsDebugPage() {
 					</span>
 				</div>
 			</header>
+
+			{failed && (
+				<p role="alert" className="text-sm text-danger">
+					{RUN_FAILED_TEXT}
+				</p>
+			)}
 
 			{/* The advertiser shell has no ad slots: these are what "Request & display" fills */}
 			<DemoSlots />

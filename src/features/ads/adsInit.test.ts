@@ -1,50 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type RequestBidsArgs = {
-	adUnitCodes: string[];
-	bidsBackHandler: () => Promise<void>;
-};
-
-/** A Prebid stand-in: the queue runs at once, auctions are recorded and answer only when told. */
-function fakePbjs(libLoaded = true) {
-	return {
-		libLoaded,
-		que: { push: (fn: () => void) => fn() },
-		setConfig: vi.fn(),
-		onEvent: vi.fn(),
-		addAdUnits: vi.fn(),
-		removeAdUnit: vi.fn(),
-		requestBids: vi.fn((_args: RequestBidsArgs) => {}),
-	};
-}
-
-/** A fresh module per test: the one-time setup and the auction guard live in module scope. */
-async function loadModule() {
-	vi.resetModules();
-	return import("../../../modules/prebid.auction.js");
-}
-
-function mountSlot(id: string) {
-	const el = document.createElement("div");
-	el.id = id;
-	document.body.append(el);
-}
+import {
+	fakePbjs,
+	loadModule,
+	mountSlot,
+	SHORT_MS,
+	settle,
+	WATCHDOG_MS,
+} from "./adsTestUtils";
 
 /** The module's analytics state (not part of the typed AdsModule surface). */
 const analyticsState = (): unknown =>
 	(window.__ads as { analytics?: unknown } | undefined)?.analytics;
-
-/** Past the auction watchdog (BIDDER_TIMEOUT + 4500 ms in the module). */
-const WATCHDOG_MS = 5100;
-
-/** Long enough for the late pass (250 ms), well short of the auction watchdog. */
-const SHORT_MS = 400;
-
-/** Runs a call to the end, with the idle waits and timers it schedules. */
-async function settle<T>(call: Promise<T>): Promise<T> {
-	await vi.runAllTimersAsync();
-	return call;
-}
 
 describe("initAds", () => {
 	let pbjs: ReturnType<typeof fakePbjs>;
