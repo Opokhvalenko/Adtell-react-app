@@ -10,13 +10,13 @@ this page does not, the unit tests fail.
 
 ## Committed bundle
 
-| Field | Value |
-|---|---|
-| Prebid version | 10.11.0-pre |
-| Source | fork [`Opokhvalenko/Prebid.js`](https://github.com/Opokhvalenko/Prebid.js) @ [`f8d46ac`](https://github.com/Opokhvalenko/Prebid.js/commit/f8d46acaad9bb6834714d3f66cf2136c9421b5fe) (the merge that added `pokhvalenkoBidAdapter`; `package.json` version 10.11.0-pre) |
-| Build date (bundle header) | 2025-10-18 |
-| Size | 271520 bytes |
-| SHA-256 | `a9cc263a21b5496c1c258fcfc76948c79738c06ed0aac12e773f16d6192147a0` |
+| Field                      | Value                                                                                                                                                                                                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prebid version             | 10.11.0-pre                                                                                                                                                                                                                                                            |
+| Source                     | fork [`Opokhvalenko/Prebid.js`](https://github.com/Opokhvalenko/Prebid.js) @ [`f8d46ac`](https://github.com/Opokhvalenko/Prebid.js/commit/f8d46acaad9bb6834714d3f66cf2136c9421b5fe) (the merge that added `pokhvalenkoBidAdapter`; `package.json` version 10.11.0-pre) |
+| Build date (bundle header) | 2025-10-18                                                                                                                                                                                                                                                             |
+| Size                       | 271520 bytes                                                                                                                                                                                                                                                           |
+| SHA-256                    | `a9cc263a21b5496c1c258fcfc76948c79738c06ed0aac12e773f16d6192147a0`                                                                                                                                                                                                     |
 
 Modules: adtelligentBidAdapter, bidmaticBidAdapter, pokhvalenkoBidAdapter, prebidServerBidAdapter, appnexusBidAdapter, sizeMappingV2, consentManagementTcf, consentManagementUsp, consentManagementGpp, schain, priceFloors, debugging
 

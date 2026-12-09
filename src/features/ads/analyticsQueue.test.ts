@@ -437,14 +437,14 @@ describe("analytics when the page is hidden", () => {
 			);
 	}
 
-	function useBeacon(beacon: ReturnType<typeof vi.fn>): void {
+	function stubBeacon(beacon: ReturnType<typeof vi.fn>): void {
 		vi.stubGlobal("navigator", { ...navigator, sendBeacon: beacon });
 		vi.stubGlobal("Blob", TextBlob);
 	}
 
 	it("hands the queue to the beacon at once, even while a request is in flight", async () => {
 		const beacon = vi.fn().mockReturnValue(true);
-		useBeacon(beacon);
+		stubBeacon(beacon);
 		const slow = deferredResponse();
 		mockFetch.mockReturnValueOnce(slow.promise);
 		const { initAnalytics, track } = await loadQueue();
@@ -460,7 +460,7 @@ describe("analytics when the page is hidden", () => {
 
 	it("sends everything by beacon when it accepts every batch", async () => {
 		const beacon = vi.fn().mockReturnValue(true);
-		useBeacon(beacon);
+		stubBeacon(beacon);
 		const { names } = await startWithEvents(30);
 		window.dispatchEvent(new Event("pagehide"));
 		await vi.advanceTimersByTimeAsync(FLUSH_WAIT_MS);
@@ -472,7 +472,7 @@ describe("analytics when the page is hidden", () => {
 	it("sends what the beacon refused by fetch, in order, never twice", async () => {
 		// The first batch is taken, the rest refused
 		const beacon = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
-		useBeacon(beacon);
+		stubBeacon(beacon);
 		mockFetch.mockResolvedValue(ok());
 		const { names } = await startWithEvents(30);
 		window.dispatchEvent(new Event("pagehide"));
@@ -486,7 +486,7 @@ describe("analytics when the page is hidden", () => {
 
 	it("keeps the queue for the retry while the backend is failing", async () => {
 		const beacon = vi.fn().mockReturnValue(true);
-		useBeacon(beacon);
+		stubBeacon(beacon);
 		mockFetch.mockResolvedValueOnce(serverError()).mockResolvedValue(ok());
 		const { initAnalytics, track } = await loadQueue();
 		initAnalytics();
@@ -500,7 +500,7 @@ describe("analytics when the page is hidden", () => {
 
 	it("still tries the beacon when the page closes during a backoff (last chance)", async () => {
 		const beacon = vi.fn().mockReturnValue(true);
-		useBeacon(beacon);
+		stubBeacon(beacon);
 		mockFetch.mockResolvedValueOnce(serverError()).mockResolvedValue(ok());
 		const { initAnalytics, track } = await loadQueue();
 		initAnalytics();
@@ -516,7 +516,7 @@ describe("analytics when the page is hidden", () => {
 	it("on close during a backoff, sends what the beacon refused once, by the retry", async () => {
 		// The beacon takes the first batch and refuses the rest
 		const beacon = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
-		useBeacon(beacon);
+		stubBeacon(beacon);
 		mockFetch.mockResolvedValueOnce(serverError()).mockResolvedValue(ok());
 		const { names } = await startWithEvents(15);
 		await vi.advanceTimersByTimeAsync(FLUSH_MS);
@@ -535,7 +535,7 @@ describe("analytics when the page is hidden", () => {
 
 	it("after the beacon took everything during a backoff, the next event waits only the normal delay", async () => {
 		const beacon = vi.fn().mockReturnValue(true);
-		useBeacon(beacon);
+		stubBeacon(beacon);
 		mockFetch.mockResolvedValueOnce(serverError()).mockResolvedValue(ok());
 		const { initAnalytics, track } = await loadQueue();
 		initAnalytics();
@@ -550,7 +550,7 @@ describe("analytics when the page is hidden", () => {
 
 	it("reaches the batches behind one in flight (they stay in the queue)", async () => {
 		const beacon = vi.fn().mockReturnValue(true);
-		useBeacon(beacon);
+		stubBeacon(beacon);
 		const slow = deferredResponse();
 		mockFetch.mockReturnValueOnce(slow.promise);
 		const { names } = await startWithEvents(15);
@@ -567,7 +567,7 @@ describe("analytics when the page is hidden", () => {
 
 	it("hands the queue over when the tab is hidden, not when it is shown", async () => {
 		const beacon = vi.fn().mockReturnValue(true);
-		useBeacon(beacon);
+		stubBeacon(beacon);
 		const { initAnalytics, track } = await loadQueue();
 		initAnalytics();
 		setVisibility("visible");

@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [ main, master ]
+    branches: [main, master]
   push:
-    branches: [ main ]
+    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -67,9 +67,8 @@ jobs:
   e2e:
     name: E2E (Playwright, mocked API)
     needs: ci
-    # Pinned: ubuntu-latest is 26.04, which Playwright 1.58 cannot install browsers on.
-    # Move to ubuntu-latest together with a Playwright upgrade.
-    runs-on: ubuntu-24.04
+    # Playwright supports Ubuntu 26.04 (ubuntu-latest) since 1.61
+    runs-on: ubuntu-latest
     # A preview server that never starts must not hold a runner for hours
     timeout-minutes: 20
     # No secrets: every backend call is answered by e2e/fixtures.ts
@@ -84,16 +83,20 @@ jobs:
       - name: Install deps
         run: npm ci
 
-      - name: Playwright version
+      - name: Playwright version and OS image
         id: pw
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+        # ImageOS (e.g. ubuntu24) is a runner variable, not visible to the `env` context
+        run: |
+          echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "image=${ImageOS:?ImageOS is not set on this runner}" >> "$GITHUB_OUTPUT"
 
       - name: Cache browsers
         id: pw-cache
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+          # The OS image is part of the key: a browser built for one Ubuntu release is not reused on another
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.image }}-${{ steps.pw.outputs.version }}
 
       - name: Install Chromium
         if: steps.pw-cache.outputs.cache-hit != 'true'

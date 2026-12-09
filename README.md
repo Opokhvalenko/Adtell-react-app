@@ -13,8 +13,8 @@ To look around without registering, open **Login** and press **Try the demo acco
 
 ### Test Credentials
 
-| Email | Password |
-|-------|----------|
+| Email               | Password |
+| ------------------- | -------- |
 | john.doe@adtell.com | pass6834 |
 
 ## Screenshots
@@ -26,36 +26,36 @@ To look around without registering, open **Login** and press **Try the demo acco
 
 ### News Feed & Ad Auction
 
-| Page | Screenshot |
-|------|-----------|
-| Feed (light) | ![Feed light](screenshots/feed-light.png) |
-| Feed (dark) | ![Feed dark](screenshots/feed-dark.png) |
+| Page            | Screenshot                                      |
+| --------------- | ----------------------------------------------- |
+| Feed (light)    | ![Feed light](screenshots/feed-light.png)       |
+| Feed (dark)     | ![Feed dark](screenshots/feed-dark.png)         |
 | Ad Demo (light) | ![Ad Demo light](screenshots/ad-demo-light.png) |
-| Ad Demo (dark) | ![Ad Demo dark](screenshots/ad-demo-dark.png) |
+| Ad Demo (dark)  | ![Ad Demo dark](screenshots/ad-demo-dark.png)   |
 
 ### Analytics & Debug
 
-| Page | Screenshot |
-|------|-----------|
-| Stats Dashboard (dark) | ![Stats](screenshots/stats-dark.png) |
-| Auction Debug (light) | ![Debug light](screenshots/debug-light.png) |
-| Auction Debug (dark) | ![Debug dark](screenshots/debug-dark.png) |
+| Page                   | Screenshot                                  |
+| ---------------------- | ------------------------------------------- |
+| Stats Dashboard (dark) | ![Stats](screenshots/stats-dark.png)        |
+| Auction Debug (light)  | ![Debug light](screenshots/debug-light.png) |
+| Auction Debug (dark)   | ![Debug dark](screenshots/debug-dark.png)   |
 
 ### Auth & Validation
 
-| Page | Screenshot |
-|------|-----------|
-| Login | ![Login](screenshots/login.png) |
-| Login (validation errors) | ![Login validation](screenshots/login-validation.png) |
-| Register | ![Register](screenshots/register.png) |
+| Page                         | Screenshot                                                  |
+| ---------------------------- | ----------------------------------------------------------- |
+| Login                        | ![Login](screenshots/login.png)                             |
+| Login (validation errors)    | ![Login validation](screenshots/login-validation.png)       |
+| Register                     | ![Register](screenshots/register.png)                       |
 | Register (validation errors) | ![Register validation](screenshots/register-validation.png) |
 
 ### Create Advertisement
 
-| Page | Screenshot |
-|------|-----------|
+| Page              | Screenshot                                          |
+| ----------------- | --------------------------------------------------- |
 | Create Ad (light) | ![Create Ad light](screenshots/create-ad-light.png) |
-| Create Ad (dark) | ![Create Ad dark](screenshots/create-ad-dark.png) |
+| Create Ad (dark)  | ![Create Ad dark](screenshots/create-ad-dark.png)   |
 
 </details>
 

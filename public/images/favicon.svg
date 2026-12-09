@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <title>AdTell</title>
   <rect x="1" y="1" width="62" height="62" rx="10" fill="#6d4aff"/>
   <!-- stylized "A" -->
   <g stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none">

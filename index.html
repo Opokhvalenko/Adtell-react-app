@@ -26,14 +26,14 @@
     <meta name="twitter:image:alt" content="AdTell news feed with a live ad slot next to the articles" />
 
     <script>
-      (function () {
+      (() => {
         try {
-          var KEY = "theme";         
-          var saved = localStorage.getItem(KEY) || "system";
-          var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          var wantDark = saved === "dark" || (saved === "system" && prefersDark);
+          const KEY = "theme";
+          const saved = localStorage.getItem(KEY) || "system";
+          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          const wantDark = saved === "dark" || (saved === "system" && prefersDark);
 
-          var root = document.documentElement;
+          const root = document.documentElement;
           root.classList.toggle("dark", wantDark);
           root.style.colorScheme = wantDark ? "dark" : "light";
 

@@ -49,7 +49,8 @@ type DocRecord = {
 };
 
 function tableValue(doc: string, field: string): string | undefined {
-	const row = new RegExp(`^\\| ${field} \\| (.+?) \\|$`, "m").exec(doc);
+	// Cells may be padded to one width (the formatter aligns Markdown tables)
+	const row = new RegExp(`^\\| ${field} +\\| (.+?) *\\|$`, "m").exec(doc);
 	return row?.[1].replace(/`/g, "").trim();
 }
 
@@ -83,6 +84,53 @@ describe("parseBundleHeader", () => {
 		expect(
 			parseBundleHeader("/* prebid.js v10.11.0\nUpdated: 2025-10-18 */"),
 		).toBeNull();
+	});
+});
+
+describe("parseDoc", () => {
+	const expected: DocRecord = {
+		version: "10.11.0-pre",
+		size: 271520,
+		sha256: "abc123",
+		modules: ["a", "b"],
+	};
+
+	it("reads a table without padding", () => {
+		const doc = [
+			"| Field | Value |",
+			"|---|---|",
+			"| Prebid version | `10.11.0-pre` |",
+			"| Size | 271520 bytes |",
+			"| SHA-256 | `abc123` |",
+			"",
+			"Modules: a, b",
+		].join("\n");
+		expect(parseDoc(doc)).toEqual(expected);
+	});
+
+	// Biome 2.6 formats Markdown and pads table cells to one width
+	it("reads a table whose cells the formatter padded", () => {
+		const doc = [
+			"| Field          | Value         |",
+			"| -------------- | ------------- |",
+			"| Prebid version | `10.11.0-pre` |",
+			"| Size           | 271520 bytes  |",
+			"| SHA-256        | `abc123`      |",
+			"",
+			"Modules: a, b",
+		].join("\n");
+		expect(parseDoc(doc)).toEqual(expected);
+	});
+
+	it("reads a table saved with Windows line endings", () => {
+		const doc = [
+			"| Prebid version | `10.11.0-pre` |",
+			"| Size | 271520 bytes |",
+			"| SHA-256 | `abc123` |",
+			"",
+			"Modules: a, b",
+		].join("\r\n");
+		expect(parseDoc(doc)).toEqual(expected);
 	});
 });
 

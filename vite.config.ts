@@ -238,8 +238,9 @@ export default defineConfig(({ mode }) => {
 					// are still deleted, and a failed delete stops the build: none reach the host
 					sourcemaps: {
 						assets: "./dist/**",
-						// The host must never serve the maps: they expose the source
-						filesToDeleteAfterUpload: ["./dist/**/*.map"],
+						// The host must never serve the maps: they expose the source.
+						// `true` deletes every map the build emitted (they exist only in upload builds)
+						delete: true,
 					},
 				}),
 		].filter(Boolean) as PluginOption[],
