@@ -87,11 +87,11 @@ describe("app fallback rewrite (vercel.json)", () => {
 	const fallback = config.rewrites?.at(-1);
 	// Vercel serves real files before rewrites; this rule decides what a
 	// MISSING path returns. With only unnamed groups the source is a plain regexp.
-	// Assumed case-insensitive like path-to-regexp's default; the preview curl list
-	// in the PR is the real judge. The query string is never part of the match.
+	// Vercel matches it case-sensitively (preview deploy of PR #99, 09.12.2026:
+	// `/ASSETS/x` loads the app). This models the regexp only; a change in how Vercel
+	// matches shows up on a deploy, not here. The query string is never part of the match.
 	const toApp = (path: string) =>
-		fallback !== undefined &&
-		new RegExp(`^${fallback.source}$`, "i").test(path);
+		fallback !== undefined && new RegExp(`^${fallback.source}$`).test(path);
 
 	it.each([
 		"/",
@@ -112,6 +112,15 @@ describe("app fallback rewrite (vercel.json)", () => {
 		// folder names without a slash are harmless: the app shows its 404 page
 		"/assets",
 		"/images",
+		"/fonts",
+		"/prebid",
+		// folder prefixes are case-sensitive; built files are lowercase, so an
+		// upper-case folder without an extension gets the app's HTML (status 200,
+		// the client-side not-found view)
+		"/ASSETS/no-extension",
+		"/Assets/x",
+		"/IMAGES/x",
+		"/Fonts/x",
 	])("client route %s loads the app", (path) => {
 		expect(toApp(path)).toBe(true);
 	});
@@ -122,7 +131,9 @@ describe("app fallback rewrite (vercel.json)", () => {
 		"/assets/missing-123.js",
 		"/assets/index-DEcv36sg.css",
 		"/assets/no-extension",
-		"/ASSETS/no-extension",
+		// the extension rule ignores case; only the folder prefixes are case-sensitive
+		"/ASSETS/missing-123.js",
+		"/FAVICON.ICO",
 		"/images/",
 		"/images/og-image.png",
 		"/fonts/inter.woff2",
@@ -130,7 +141,6 @@ describe("app fallback rewrite (vercel.json)", () => {
 		"/robots.txt",
 		"/sitemap.xml",
 		"/favicon.ico",
-		"/FAVICON.ICO",
 		"/site.webmanifest",
 		"/.env",
 		"/wp-login.php",
