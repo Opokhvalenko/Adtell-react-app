@@ -78,7 +78,7 @@ To look around without registering, open **Login** and press **Try the demo acco
 - **Auction Debug Page** — real-time auction logs, bid responses, CPM tracking
 - **Analytics Dashboard** — stats with Recharts (pageLoad, auctionInit, bidWon events)
 - **Authentication** — login/register with JWT, protected routes, auth state hydration
-- **News Feed** — article list with modal preview and full article pages
+- **News Feed** — article list and full article pages
 - **Dark/Light Theme** — toggle with Tailwind CSS class-based dark mode
 - **Error Monitoring** — Sentry with custom error boundaries and session replay
 - **Code Splitting** — lazy-loaded routes, vendor chunk splitting, Brotli compression
@@ -90,7 +90,7 @@ src/
 ├── components/        # Shared UI (Header, Footer, Layout, ads/, form/, ui/)
 ├── features/          # Feature modules
 │   ├── auth/          # Login, Register, validation schemas
-│   ├── news/          # Feed, ArticlePage, NewsModal
+│   ├── news/          # Feed, ArticlePage
 │   ├── ads/           # AdDemo, AdsDebugPage, AuctionStats, CreateAd
 │   └── stats/         # Stats dashboard (hooks, components, utils)
 ├── lib/               # Core utilities
@@ -98,7 +98,7 @@ src/
 │   ├── analytics/     # Event reporter, queue, events
 │   ├── api.ts         # API client with auth interceptor
 │   └── sentry.ts      # Sentry initialization
-├── store/             # Zustand stores (auth, theme, tabs, users)
+├── store/             # Zustand stores (auth, theme)
 ├── routes/            # AppRoutes with auth guards
 ├── reporting/         # ErrorBoundary, error/analytics reporting
 └── types/             # TypeScript definitions, virtual module types

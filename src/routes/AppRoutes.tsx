@@ -20,7 +20,6 @@ import NotFound from "./NotFound";
 
 const Feed = lazy(() => import("@/features/news/Feed"));
 const ArticlePage = lazy(() => import("@/features/news/ArticlePage"));
-const NewsModal = lazy(() => import("@/features/news/NewsModal"));
 const LoginForm = lazy(() => import("@/features/auth/LoginForm"));
 const RegisterForm = lazy(() => import("@/features/auth/RegisterForm"));
 // Development builds only: the constant is false in production, so the chunk is not even built
@@ -182,14 +181,6 @@ export const routes = [
 				? [{ path: "ads-debug", element: <Navigate to="/ads/debug" replace /> }]
 				: []),
 		],
-	},
-	{
-		path: "news/:id/modal",
-		element: (
-			<RequireAuth>
-				<NewsModal />
-			</RequireAuth>
-		),
 	},
 ] satisfies RouteObject[];
 

@@ -48,7 +48,7 @@ With GAM off there is no Universal Creative either. So the `bidWon` listeners su
 forever:
 
 - debug log: `hookPrebidEvents` in `modules/prebid.auction.js`
-- analytics: [`src/lib/ads/prebidAnalytics.ts`](../../src/lib/ads/prebidAnalytics.ts) (`pb.onEvent?.("bidWon", …)`) and `setupPrebidAnalytics` in [`modules/analytics.module.js`](../../modules/analytics.module.js)
+- analytics: `setupPrebidAnalytics` in [`modules/analytics.module.js`](../../modules/analytics.module.js)
 - Stats page: [`src/features/ads/AuctionStats.tsx`](../../src/features/ads/AuctionStats.tsx) marks a row as the winner only on `bidWon`, or from its `pbjs.getAllWinningBids()` fallback, which is empty for the same reason (Prebid adds a bid to its winners only when it renders it or is told the bid was used)
 
 That is why the Stats page shows 0 wins while ads are on screen.

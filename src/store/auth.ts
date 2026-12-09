@@ -25,39 +25,35 @@ type AuthState = {
  * token is ever readable by JavaScript. A guest (no session hint) is known to be signed out at
  * once, without asking the backend.
  */
-export const useAuth = createStore<AuthState>(
-	"auth",
-	(set) => ({
-		isLoggedIn: false,
-		isLoading: hasSessionHint(),
+export const useAuth = createStore<AuthState>("auth", (set) => ({
+	isLoggedIn: false,
+	isLoading: hasSessionHint(),
 
-		hydrate: async () => {
-			if (!hasSessionHint()) {
-				set({ isLoggedIn: false, isLoading: false });
-				return false;
-			}
-			let isLoggedIn = false;
-			try {
-				const user = await fetchMe();
-				// The cookies expired or were revoked: next visit starts as a guest
-				if (user === null) clearSessionHint();
-				isLoggedIn = user !== null;
-			} catch {
-				// Server unavailable (asleep, 5xx, offline): keep the hint, the next load asks again
-			} finally {
-				set({ isLoggedIn, isLoading: false });
-			}
-			return isLoggedIn;
-		},
+	hydrate: async () => {
+		if (!hasSessionHint()) {
+			set({ isLoggedIn: false, isLoading: false });
+			return false;
+		}
+		let isLoggedIn = false;
+		try {
+			const user = await fetchMe();
+			// The cookies expired or were revoked: next visit starts as a guest
+			if (user === null) clearSessionHint();
+			isLoggedIn = user !== null;
+		} catch {
+			// Server unavailable (asleep, 5xx, offline): keep the hint, the next load asks again
+		} finally {
+			set({ isLoggedIn, isLoading: false });
+		}
+		return isLoggedIn;
+	},
 
-		logout: async () => {
-			await apiLogout().catch(() => {});
-			forgetServerPageTrip();
-			set({ isLoggedIn: false });
-		},
-	}),
-	{ label: "auth", persist: false },
-);
+	logout: async () => {
+		await apiLogout().catch(() => {});
+		forgetServerPageTrip();
+		set({ isLoggedIn: false });
+	},
+}));
 
 /** Signing out in another tab removes the hint there; this tab follows instead of looking signed in. */
 if (typeof window !== "undefined") {

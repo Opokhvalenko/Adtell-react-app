@@ -50,76 +50,72 @@ export interface ThemeState {
 
 let hydrated = false;
 
-export const useThemeStore = createStore<ThemeState>(
-	"theme",
-	(set, get) => {
-		const boot = (isBrowser ? window.__THEME_BOOT__ : undefined) as
-			| { saved: Theme; wantDark: boolean }
-			| undefined;
+export const useThemeStore = createStore<ThemeState>("theme", (set, get) => {
+	const boot = (isBrowser ? window.__THEME_BOOT__ : undefined) as
+		| { saved: Theme; wantDark: boolean }
+		| undefined;
 
-		const initialTheme: Theme = boot?.saved ?? readStored();
-		const initialDark =
-			typeof boot?.wantDark === "boolean"
-				? boot.wantDark
-				: computeIsDark(initialTheme);
+	const initialTheme: Theme = boot?.saved ?? readStored();
+	const initialDark =
+		typeof boot?.wantDark === "boolean"
+			? boot.wantDark
+			: computeIsDark(initialTheme);
 
-		if (!hydrated) {
-			applyThemeToDOM(initialTheme);
-			hydrated = true;
-		}
+	if (!hydrated) {
+		applyThemeToDOM(initialTheme);
+		hydrated = true;
+	}
 
-		if (media) {
-			media.addEventListener("change", () => {
-				const t = get().theme;
-				if (t === "system") {
-					applyThemeToDOM(t);
-					set({ isDark: computeIsDark(t) });
-				}
-			});
-		}
-
-		if (isBrowser) {
-			window.addEventListener("storage", (e: StorageEvent) => {
-				if (e.key === STORAGE_KEY) {
-					const t = readStored();
-					applyThemeToDOM(t);
-					set({ theme: t, isDark: computeIsDark(t) });
-				}
-			});
-		}
-
-		return {
-			theme: initialTheme,
-			isDark: initialDark,
-
-			ensureApplied: () => {
-				const t = get().theme;
+	if (media) {
+		media.addEventListener("change", () => {
+			const t = get().theme;
+			if (t === "system") {
 				applyThemeToDOM(t);
 				set({ isDark: computeIsDark(t) });
-			},
+			}
+		});
+	}
 
-			setTheme: (t) => {
-				persistTheme(t);
+	if (isBrowser) {
+		window.addEventListener("storage", (e: StorageEvent) => {
+			if (e.key === STORAGE_KEY) {
+				const t = readStored();
 				applyThemeToDOM(t);
 				set({ theme: t, isDark: computeIsDark(t) });
-				if (isBrowser) {
-					window.dispatchEvent(
-						new CustomEvent("themechange", { detail: { theme: t } }),
-					);
-				}
-			},
+			}
+		});
+	}
 
-			toggleTheme: () => {
-				const cur = get().theme;
-				const currentIsDark = computeIsDark(cur);
-				const next: Theme = currentIsDark ? "light" : "dark";
-				get().setTheme(next);
-			},
+	return {
+		theme: initialTheme,
+		isDark: initialDark,
 
-			setSystem: () => get().setTheme("system"),
-			setLight: () => get().setTheme("light"),
-			setDark: () => get().setTheme("dark"),
-		};
-	},
-	{ persist: false },
-);
+		ensureApplied: () => {
+			const t = get().theme;
+			applyThemeToDOM(t);
+			set({ isDark: computeIsDark(t) });
+		},
+
+		setTheme: (t) => {
+			persistTheme(t);
+			applyThemeToDOM(t);
+			set({ theme: t, isDark: computeIsDark(t) });
+			if (isBrowser) {
+				window.dispatchEvent(
+					new CustomEvent("themechange", { detail: { theme: t } }),
+				);
+			}
+		},
+
+		toggleTheme: () => {
+			const cur = get().theme;
+			const currentIsDark = computeIsDark(cur);
+			const next: Theme = currentIsDark ? "light" : "dark";
+			get().setTheme(next);
+		},
+
+		setSystem: () => get().setTheme("system"),
+		setLight: () => get().setTheme("light"),
+		setDark: () => get().setTheme("dark"),
+	};
+});
