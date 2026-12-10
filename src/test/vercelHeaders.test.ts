@@ -67,15 +67,21 @@ describe("production security headers (vercel.json)", () => {
 });
 
 describe("rewrites to the backend (vercel.json)", () => {
-	const BACKEND = "https://addtell-backend.onrender.com";
-	const toBackend = (config.rewrites ?? [])
-		.filter((r) => r.destination.startsWith(BACKEND))
-		.map((r) => r.source);
+	// The Frankfurt service, next to the database (the Oregon one took ~0.17 s per DB command)
+	const BACKEND = "https://adtell-api.onrender.com";
+	// Internal = a path on this site ("/…" but not "//host"); anything else leaves the site
+	const external = (config.rewrites ?? []).filter(
+		(r) => !/^\/(?!\/)/.test(r.destination),
+	);
 
 	it("only the paths the backend serves; a removed one would answer 404 through the site", () => {
-		expect(toBackend.sort()).toEqual(
-			["/api/:path*", "/create-lineitem", "/public/:path*"].sort(),
-		);
+		// Exact ordered pairs: a wrong host, a dropped `:path*`, a duplicate source
+		// (Vercel uses the first match) or an extra external target fails here
+		expect(external.map((r) => [r.source, r.destination])).toEqual([
+			["/api/:path*", `${BACKEND}/api/:path*`],
+			["/create-lineitem", `${BACKEND}/create-lineitem`],
+			["/public/:path*", `${BACKEND}/public/:path*`],
+		]);
 	});
 
 	it("the app fallback is the last rewrite, after the backend ones", () => {
