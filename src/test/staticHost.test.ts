@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(__dirname, "../..");
@@ -79,5 +79,49 @@ describe("root files browsers and crawlers ask for (public/)", () => {
 		expect(lines).toContain("Disallow: /api/");
 		expect(lines).toContain("Disallow: /create-lineitem");
 		expect(lines).toContain("Disallow: /public/");
+	});
+});
+
+// Site files that may point at /images/*; tests do not count, they are not the site.
+// Other public/ files (robots.txt, fonts, prebid) reference no images today; add one here if it does.
+const IMAGE_REFERRERS = [
+	"index.html",
+	"public/site.webmanifest",
+	"vercel.json",
+];
+const SRC_DIR = resolve(ROOT, "src");
+const TEST_DIR = resolve(SRC_DIR, "test");
+const TEST_FILE = /\.test\.tsx?$/;
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const siteSources = (dir: string): string[] =>
+	readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) return path === TEST_DIR ? [] : siteSources(path);
+		return TEST_FILE.test(entry.name) ? [] : [path];
+	});
+
+describe("public/images holds only files the site uses", () => {
+	it("every image is referenced by index.html, the manifest, vercel.json or src/", () => {
+		const text = [
+			...IMAGE_REFERRERS.map((file) => resolve(ROOT, file)),
+			...siteSources(SRC_DIR),
+		]
+			.map((file) => readFileSync(file, "utf8"))
+			.join("\n");
+		// Files only (no folders, no .DS_Store); the name must end where the reference ends
+		// (a sentence-ending "." is fine, "og-image.png.bak" is not)
+		const unused = readdirSync(resolve(ROOT, "public/images"), {
+			withFileTypes: true,
+		})
+			.filter((entry) => entry.isFile() && !entry.name.startsWith("."))
+			.map((entry) => entry.name)
+			.filter(
+				(name) =>
+					!new RegExp(`/images/${escapeRegExp(name)}(?![\\w-]|\\.\\w)`).test(
+						text,
+					),
+			);
+		expect(unused).toEqual([]);
 	});
 });
