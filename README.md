@@ -4,7 +4,7 @@ A news application with a built-in programmatic advertising platform. Features r
 
 ## Demo
 
-[Live Demo](https://adtell-react-app.vercel.app/) | [API Docs](https://addtell-backend.onrender.com/docs) | [Backend Repo](https://github.com/Opokhvalenko/addtell-parser)
+[Live Demo](https://adtell-react-app.vercel.app/) | [API Docs](https://adtell-api.onrender.com/docs) | [Backend Repo](https://github.com/Opokhvalenko/addtell-parser)
 
 To look around without registering, open **Login** and press **Try the demo account** — the server signs you into a shared demo account, no password needed.
 
