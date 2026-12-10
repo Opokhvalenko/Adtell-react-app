@@ -61,7 +61,7 @@ To look around without registering, open **Login** and press **Try the demo acco
 
 ## Tech Stack
 
-**Frontend:** React 19, TypeScript, Vite 7, Tailwind CSS 4, Headless UI
+**Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS 4, Headless UI
 **State:** Zustand, TanStack Query
 **Forms:** React Hook Form + Zod
 **Ads:** Prebid.js (own bundle with a custom bidder adapter, built in a fork), virtual modules

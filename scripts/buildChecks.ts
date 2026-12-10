@@ -1,0 +1,191 @@
+/**
+ * Rules for the production build in `dist/`. Run by `scripts/check-build.ts`
+ * (`npm run check:build`, CI step «Check build output») and unit-tested on fake builds.
+ */
+import fs from "node:fs";
+import path from "node:path";
+
+/** Route pages loaded with `lazy()` in `src/routes/AppRoutes.tsx`: each must stay a separate file. */
+export const LAZY_CHUNKS = [
+	"AdDemo",
+	"AdvertisePage",
+	"ArticlePage",
+	"CreateAdShadow",
+	"Feed",
+	"LoginForm",
+	"RegisterForm",
+	"StatsPage",
+] as const;
+
+/** Lazy pages built only in development (`ADS_DEBUG` is false in production): never in `dist`. */
+export const DEV_ONLY_CHUNKS = ["AdsDebugPage"] as const;
+
+/** Only `react-dom/client` has it: the code that mounts the app. */
+export const REACT_DOM_MARKER = "__reactContainer";
+
+/**
+ * `vite-plugin-compression` skips files below its default `threshold` (1025 bytes). It would also
+ * skip a file whose compressed copy is not smaller (`skipIfLargerOrEqual`); minified JS and CSS
+ * always shrink, so a missing copy above the threshold means the plugin did not run.
+ */
+export const COMPRESSION_THRESHOLD_BYTES = 1025;
+
+/** Any `console.<method>(` call: Terser's `drop_console` removes them all. */
+const CONSOLE_CALL = /\bconsole\.[A-Za-z]+\(/g;
+
+/**
+ * React Router ships an inline `<script>` as text (`dangerouslySetInnerHTML: { __html: '…console.log(…' }`):
+ * a string in the bundle, not a call the minifier can drop. A match is that text only when it sits
+ * inside a string literal that opens right after `__html:` and is still open, at most this far back.
+ */
+export const INLINE_HTML_WINDOW = 40;
+const INLINE_HTML_KEY = "__html:";
+
+/** Content hash of an output file name, as Vite/Rolldown write it: `<name>-<8 chars>.<ext>`. */
+const HASH = "[A-Za-z0-9_-]{8}";
+
+/** True when `index` is inside the string literal that starts right after the last `__html:` before it. */
+function insideInlineHtml(code: string, index: number): boolean {
+	const before = code.slice(Math.max(0, index - INLINE_HTML_WINDOW), index);
+	const key = before.lastIndexOf(INLINE_HTML_KEY);
+	if (key === -1) return false;
+	const text = before.slice(key + INLINE_HTML_KEY.length);
+	const quote = text[0];
+	if (quote !== "'" && quote !== '"' && quote !== "`") return false;
+	// Still open: no unescaped closing quote between the opening one and the match
+	return !new RegExp(`(?<!\\\\)${quote}`).test(text.slice(1));
+}
+
+/** Counts console calls in minified code, skipping the inline HTML text above. */
+export function consoleCalls(code: string): number {
+	return [...code.matchAll(CONSOLE_CALL)].filter(
+		(match) => !insideInlineHtml(code, match.index),
+	).length;
+}
+
+type VercelConfig = {
+	headers?: Array<{
+		source: string;
+		headers: Array<{ key: string; value: string }>;
+	}>;
+};
+
+/** Every file under `dir`, as paths relative to it with `/` separators. */
+function listFiles(dir: string): string[] {
+	return fs
+		.readdirSync(dir, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) =>
+			path
+				.relative(dir, path.join(entry.parentPath, entry.name))
+				.split(path.sep)
+				.join("/"),
+		);
+}
+
+/** The `vercel.json` header sources that mark a path as cached for a year. */
+function immutableSources(vercelJson: string): RegExp[] {
+	const config = JSON.parse(
+		fs.readFileSync(vercelJson, "utf8"),
+	) as VercelConfig;
+	return (
+		(config.headers ?? [])
+			.filter((rule) =>
+				rule.headers.some(
+					(h) =>
+						h.key.toLowerCase() === "cache-control" &&
+						h.value.includes("immutable"),
+				),
+			)
+			// Vercel sources are path-to-regexp; with only unnamed groups they are plain regexps
+			.map((rule) => new RegExp(`^${rule.source}$`))
+	);
+}
+
+export type BuildCheck = {
+	/** One line per broken rule; empty when the build is fine. */
+	problems: string[];
+	/** Files found under `dist`, so a run that saw nothing cannot pass unnoticed. */
+	files: number;
+};
+
+/** Checks `distDir` against the rules above. */
+export function checkBuild(distDir: string, vercelJson: string): BuildCheck {
+	const assetsDir = path.join(distDir, "assets");
+	if (!fs.existsSync(assetsDir)) {
+		return {
+			problems: [`${assetsDir} is missing: run the build first`],
+			files: 0,
+		};
+	}
+
+	const problems: string[] = [];
+	const files = listFiles(distDir);
+	const assets = fs
+		.readdirSync(assetsDir)
+		.filter((name) => /\.(?:js|css)$/.test(name));
+	const scripts = assets.filter((name) => name.endsWith(".js"));
+	const read = (name: string): string =>
+		fs.readFileSync(path.join(assetsDir, name), "utf8");
+	const chunk = (name: string): RegExp => new RegExp(`^${name}-${HASH}\\.js$`);
+
+	for (const map of files.filter((file) => file.endsWith(".map"))) {
+		problems.push(`source map on the host: ${map}`);
+	}
+
+	const vendor = scripts.filter((name) => chunk("vendor").test(name));
+	if (vendor.length !== 1) {
+		problems.push(
+			`expected one vendor chunk, found ${vendor.length}: ${vendor.join(", ")}`,
+		);
+	} else {
+		const code = read(vendor[0]);
+		if (!code.includes(REACT_DOM_MARKER))
+			problems.push(`${vendor[0]} has no React DOM`);
+		// Static (`from"./index-…"`, `import"./index-…"`) and dynamic (`import("./index-…")`) imports
+		if (/["']\.\/index-[^"']+["']/.test(code)) {
+			problems.push(`${vendor[0]} imports the entry chunk (circular chunks)`);
+		}
+	}
+	for (const name of scripts.filter((n) => !vendor.includes(n))) {
+		if (read(name).includes(REACT_DOM_MARKER)) {
+			problems.push(`${name} has React DOM: it belongs in the vendor chunk`);
+		}
+	}
+
+	for (const page of LAZY_CHUNKS) {
+		if (!scripts.some((name) => chunk(page).test(name))) {
+			problems.push(`lazy chunk ${page} is missing`);
+		}
+	}
+	for (const page of DEV_ONLY_CHUNKS) {
+		for (const name of scripts.filter((n) => chunk(page).test(n))) {
+			problems.push(`${name} is a development-only page`);
+		}
+	}
+
+	for (const name of scripts) {
+		if (consoleCalls(read(name)) > 0) problems.push(`${name} calls console`);
+	}
+
+	for (const name of assets) {
+		const size = fs.statSync(path.join(assetsDir, name)).size;
+		if (
+			size >= COMPRESSION_THRESHOLD_BYTES &&
+			!files.includes(`assets/${name}.br`)
+		) {
+			problems.push(`assets/${name} (${size} B) has no .br copy`);
+		}
+	}
+
+	const cached = immutableSources(vercelJson);
+	for (const name of assets) {
+		if (!cached.some((source) => source.test(`/assets/${name}`))) {
+			problems.push(
+				`/assets/${name} is not matched by the immutable cache rule in vercel.json`,
+			);
+		}
+	}
+
+	return { problems, files: files.length };
+}

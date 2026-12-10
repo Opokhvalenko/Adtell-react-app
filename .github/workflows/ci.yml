@@ -26,7 +26,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          # Vitest 5 and Vite 7 need Node >= 22.12
+          # Vitest 5 and Vite 8 need Node >= 22.12
           node-version: 22
           cache: npm
 
@@ -63,6 +63,11 @@ jobs:
       # On pull requests too: a broken build must not reach main
       - name: Build
         run: npm run build
+
+      # React in the vendor chunk, every lazy page split, no source maps, no console calls,
+      # a .br copy and the immutable cache rule for every hashed file
+      - name: Check build output
+        run: npm run check:build
 
   e2e:
     name: E2E (Playwright, mocked API)

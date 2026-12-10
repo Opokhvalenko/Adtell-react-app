@@ -10,7 +10,7 @@ import { defineConfig, loadEnv } from "vite";
 import checker from "vite-plugin-checker";
 import compression from "vite-plugin-compression";
 import inspect from "vite-plugin-inspect";
-import svgr from "vite-plugin-svgr";
+import { isVendorModule } from "./config/vendorChunk.ts";
 
 /* ───────────────────────── virtual:ads-config ────────────────────────── */
 function adsVirtualConfig(
@@ -204,7 +204,6 @@ export default defineConfig(({ mode }) => {
 
 		plugins: [
 			tailwindcss(),
-			svgr(),
 			// The debug page exposes the raw auction log: development builds only
 			adsVirtualConfig(env, isDev),
 			adsModulePlugin(env),
@@ -253,9 +252,10 @@ export default defineConfig(({ mode }) => {
 			// No console output in production; uncaught errors still reach Sentry via its global handlers
 			terserOptions: { compress: { drop_console: true, drop_debugger: true } },
 			chunkSizeWarningLimit: 1000,
-			rollupOptions: {
+			rolldownOptions: {
 				output: {
-					manualChunks: { vendor: ["react", "react-dom", "react-router-dom"] },
+					// React, React DOM and React Router in one long-cached chunk; see config/vendorChunk.ts
+					codeSplitting: { groups: [{ name: "vendor", test: isVendorModule }] },
 				},
 			},
 		},
