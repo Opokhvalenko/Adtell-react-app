@@ -10,6 +10,7 @@ import { defineConfig, loadEnv } from "vite";
 import checker from "vite-plugin-checker";
 import compression from "vite-plugin-compression";
 import inspect from "vite-plugin-inspect";
+import { TYPE_CHECKER_OPTIONS } from "./config/typeChecker.ts";
 import { isVendorModule } from "./config/vendorChunk.ts";
 
 /* ───────────────────────── virtual:ads-config ────────────────────────── */
@@ -210,7 +211,7 @@ export default defineConfig(({ mode }) => {
 			analyticsModulePlugin(env),
 			adsBridgePlugin(),
 			react(),
-			checker({ typescript: true }),
+			checker(TYPE_CHECKER_OPTIONS),
 			mode === "production" &&
 				compression({
 					algorithm: "brotliCompress",
