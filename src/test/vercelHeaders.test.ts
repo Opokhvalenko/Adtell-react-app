@@ -100,6 +100,8 @@ describe("rewrites to the backend (vercel.json)", () => {
 		// The Hobby default region is Washington (iad1): every API call then crossed the Atlantic
 		// twice (~+90 ms measured on the preview, 11.12)
 		expect(config.regions).toEqual(["fra1"]);
+		// `regions` applies to the Node runtime only; without it Vercel picks the edge runtime
+		expect(middlewareConfig.runtime).toBe("nodejs");
 	});
 
 	it("the app fallback is the last rewrite, after the backend ones", () => {

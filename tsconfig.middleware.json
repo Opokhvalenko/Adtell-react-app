@@ -1,0 +1,18 @@
+{
+	// The Vercel Routing Middleware, checked the way Vercel checks it at deploy (nodenext:
+	// relative imports need `.js`). tsconfig.node.json's bundler resolution would let it slip.
+	"compilerOptions": {
+		"tsBuildInfoFile": "./node_modules/.tmp/tsconfig.middleware.tsbuildinfo",
+		"target": "ES2023",
+		"lib": ["ES2023"],
+		"module": "NodeNext",
+		"moduleResolution": "NodeNext",
+		"types": ["node"],
+		"skipLibCheck": true,
+		"noEmit": true,
+		"strict": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true
+	},
+	"include": ["middleware.ts"]
+}

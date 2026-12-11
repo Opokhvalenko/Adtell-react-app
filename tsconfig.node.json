@@ -25,5 +25,5 @@
 			"@/*": ["src/*"]
 		}
 	},
-	"include": ["vite.config.ts", "vitest.config.ts", "config", "middleware.ts"]
+	"include": ["vite.config.ts", "vitest.config.ts", "config"]
 }
