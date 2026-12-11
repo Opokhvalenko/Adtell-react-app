@@ -11,13 +11,7 @@ export const config = {
 	// Vercel builds a middleware without this on the deprecated edge runtime. Node runs in the
 	// project region (`vercel.json` `regions`: fra1, next to the API)
 	runtime: "nodejs",
-	// SPIKE ONLY: `/spike-echo/:path*` (rewritten to a request echo) is removed before merge
-	matcher: [
-		"/api/:path*",
-		"/create-lineitem",
-		"/public/:path*",
-		"/spike-echo/:path*",
-	],
+	matcher: ["/api/:path*", "/create-lineitem", "/public/:path*"],
 };
 
 /**

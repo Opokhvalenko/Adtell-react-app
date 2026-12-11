@@ -80,8 +80,6 @@ describe("rewrites to the backend (vercel.json)", () => {
 		// Exact ordered pairs: a wrong host, a dropped `:path*`, a duplicate source
 		// (Vercel uses the first match) or an extra external target fails here
 		expect(external.map((r) => [r.source, r.destination])).toEqual([
-			// SPIKE ONLY (fix/adtell-client-ip step 1): removed with the rewrite before merge
-			["/spike-echo/:path*", "https://httpbin.org/anything/:path*"],
 			["/api/:path*", `${BACKEND}/api/:path*`],
 			["/create-lineitem", `${BACKEND}/create-lineitem`],
 			["/public/:path*", `${BACKEND}/public/:path*`],
