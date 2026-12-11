@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { config as middlewareConfig } from "../../middleware";
 
 type VercelConfig = {
+	regions?: string[];
 	rewrites?: Array<{ source: string; destination: string }>;
 	headers?: Array<{
 		source: string;
@@ -93,6 +94,12 @@ describe("rewrites to the backend (vercel.json)", () => {
 		expect([...middlewareConfig.matcher].sort()).toEqual(
 			external.map((r) => r.source).sort(),
 		);
+	});
+
+	it("the middleware runs in Frankfurt, next to the backend", () => {
+		// The Hobby default region is Washington (iad1): every API call then crossed the Atlantic
+		// twice (~+90 ms measured on the preview, 11.12)
+		expect(config.regions).toEqual(["fra1"]);
 	});
 
 	it("the app fallback is the last rewrite, after the backend ones", () => {
