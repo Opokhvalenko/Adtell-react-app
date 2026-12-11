@@ -4,6 +4,10 @@
 	"framework": "vite",
 	"rewrites": [
 		{
+			"source": "/spike-echo/:path*",
+			"destination": "https://httpbin.org/anything/:path*"
+		},
+		{
 			"source": "/api/:path*",
 			"destination": "https://adtell-api.onrender.com/api/:path*"
 		},

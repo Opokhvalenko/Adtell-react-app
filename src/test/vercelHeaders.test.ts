@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { config as middlewareConfig } from "../../middleware";
 
 type VercelConfig = {
 	rewrites?: Array<{ source: string; destination: string }>;
@@ -78,10 +79,20 @@ describe("rewrites to the backend (vercel.json)", () => {
 		// Exact ordered pairs: a wrong host, a dropped `:path*`, a duplicate source
 		// (Vercel uses the first match) or an extra external target fails here
 		expect(external.map((r) => [r.source, r.destination])).toEqual([
+			// SPIKE ONLY (fix/adtell-client-ip step 1): removed with the rewrite before merge
+			["/spike-echo/:path*", "https://httpbin.org/anything/:path*"],
 			["/api/:path*", `${BACKEND}/api/:path*`],
 			["/create-lineitem", `${BACKEND}/create-lineitem`],
 			["/public/:path*", `${BACKEND}/public/:path*`],
 		]);
+	});
+
+	it("every path rewritten to the backend runs the edge middleware (sends the edge secret)", () => {
+		// A rewrite without a matcher entry would reach the API without the secret and fall back
+		// to one shared rate-limit bucket for every visitor
+		expect([...middlewareConfig.matcher].sort()).toEqual(
+			external.map((r) => r.source).sort(),
+		);
 	});
 
 	it("the app fallback is the last rewrite, after the backend ones", () => {
