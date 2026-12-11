@@ -1,20 +1,24 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import middleware from "../../middleware";
-import { EDGE_SECRET_HEADER } from "./edgeSecret";
+import { EDGE_SECRET_HEADER, VISITOR_IP_HEADER } from "./edgeSecret";
 
 const SECRET = "c".repeat(64);
 const CLIENT_SECRET = "d".repeat(64);
+/** Vercel sets `x-real-ip` to the visitor's address; `ipAddress()` reads it. */
+const VISITOR_IP = "93.184.216.34";
+const FORGED_IP = "192.0.2.1";
 /** How `@vercel/functions` `next()` hands the upstream request headers to Vercel. */
 const OVERRIDE_LIST = "x-middleware-override-headers";
 const OVERRIDE_PREFIX = "x-middleware-request-";
 
-function run(headers: Record<string, string>) {
+function run(headers: HeadersInit) {
 	const res = middleware(
 		new Request("https://site.example/api/feed", { headers }),
 	);
 	const upstream = (res.headers.get(OVERRIDE_LIST) ?? "").split(",");
-	return { res, upstream };
+	const sent = (name: string) => res.headers.get(`${OVERRIDE_PREFIX}${name}`);
+	return { res, upstream, sent };
 }
 
 describe("edge middleware", () => {
@@ -22,48 +26,117 @@ describe("edge middleware", () => {
 		vi.unstubAllEnvs();
 	});
 
-	it("continues the request with the secret and the visitor's own headers", () => {
+	it("continues the request with the secret, the visitor and the visitor's own headers", () => {
 		vi.stubEnv("EDGE_PROXY_SECRET", SECRET);
 		const visitor = {
 			cookie: "sid=1",
-			"x-forwarded-for": "203.0.113.7",
 			"content-type": "multipart/form-data; boundary=x",
+			"x-forwarded-host": "site.example",
+			"x-forwarded-proto": "https",
 		};
-		const { res, upstream } = run(visitor);
+		const { res, upstream, sent } = run({
+			...visitor,
+			"x-real-ip": VISITOR_IP,
+		});
 		expect(res.headers.get("x-middleware-next")).toBe("1");
-		expect(res.headers.get(`${OVERRIDE_PREFIX}${EDGE_SECRET_HEADER}`)).toBe(
-			SECRET,
-		);
+		expect(sent(EDGE_SECRET_HEADER)).toBe(SECRET);
+		expect(sent(VISITOR_IP_HEADER)).toBe(VISITOR_IP);
 		for (const [name, value] of Object.entries(visitor)) {
 			expect(upstream).toContain(name);
-			expect(res.headers.get(`${OVERRIDE_PREFIX}${name}`)).toBe(value);
+			expect(sent(name)).toBe(value);
 		}
 	});
 
-	it("replaces a client-sent secret in any letter case", () => {
+	it.each([
+		["IPv6", "2a00:1450:4001:80b::200e"],
+		["IPv4-mapped IPv6", `::ffff:${VISITOR_IP}`],
+	])("forwards an %s visitor as Vercel reports it", (_case, ip) => {
 		vi.stubEnv("EDGE_PROXY_SECRET", SECRET);
-		const { res } = run({ "X-AdTell-Edge-Secret": CLIENT_SECRET });
-		expect(res.headers.get(`${OVERRIDE_PREFIX}${EDGE_SECRET_HEADER}`)).toBe(
-			SECRET,
-		);
+		const { sent } = run({ "X-Real-IP": ip });
+		expect(sent(VISITOR_IP_HEADER)).toBe(ip);
+		expect(sent(EDGE_SECRET_HEADER)).toBe(SECRET);
 	});
+
+	it("sends neither header when the visitor address comes twice", () => {
+		vi.stubEnv("EDGE_PROXY_SECRET", SECRET);
+		const headers = new Headers({ cookie: "sid=1" });
+		headers.append("X-Real-IP", VISITOR_IP);
+		headers.append("x-real-ip", FORGED_IP);
+		const { res, upstream } = run(headers);
+		expect(res.headers.get("x-middleware-next")).toBe("1");
+		expect(upstream).toContain("cookie");
+		expect(upstream).not.toContain(EDGE_SECRET_HEADER);
+		expect(upstream).not.toContain(VISITOR_IP_HEADER);
+	});
+
+	it("replaces a client-sent secret and visitor in any letter case", () => {
+		vi.stubEnv("EDGE_PROXY_SECRET", SECRET);
+		const { sent } = run({
+			"X-AdTell-Edge-Secret": CLIENT_SECRET,
+			"X-AdTell-Visitor-Ip": FORGED_IP,
+			"x-real-ip": VISITOR_IP,
+		});
+		expect(sent(EDGE_SECRET_HEADER)).toBe(SECRET);
+		expect(sent(VISITOR_IP_HEADER)).toBe(VISITOR_IP);
+	});
+
+	it("never forwards the client's own address headers", () => {
+		vi.stubEnv("EDGE_PROXY_SECRET", SECRET);
+		const { upstream } = run({
+			"x-forwarded-for": FORGED_IP,
+			"x-vercel-forwarded-for": FORGED_IP,
+			"x-real-ip": VISITOR_IP,
+		});
+		for (const name of [
+			"x-forwarded-for",
+			"x-vercel-forwarded-for",
+			"x-real-ip",
+		]) {
+			expect(upstream).not.toContain(name);
+		}
+	});
+
+	it.each([
+		["missing", undefined],
+		["not an address", "unknown"],
+		["a list", `${VISITOR_IP}, ${FORGED_IP}`],
+		["with a port", `${VISITOR_IP}:443`],
+	])(
+		"with the visitor address %s: sends neither the secret nor a visitor",
+		(_case, realIp) => {
+			vi.stubEnv("EDGE_PROXY_SECRET", SECRET);
+			const { res, upstream } = run({
+				[EDGE_SECRET_HEADER]: CLIENT_SECRET,
+				[VISITOR_IP_HEADER]: FORGED_IP,
+				cookie: "sid=1",
+				...(realIp === undefined ? {} : { "x-real-ip": realIp }),
+			});
+			expect(res.headers.get("x-middleware-next")).toBe("1");
+			expect(upstream).toContain("cookie");
+			expect(upstream).not.toContain(EDGE_SECRET_HEADER);
+			expect(upstream).not.toContain(VISITOR_IP_HEADER);
+		},
+	);
 
 	it.each([
 		["unset", undefined],
 		["with a pasted newline", `${SECRET}\n`],
 	])(
-		"with the env value %s: does not throw and drops a client-sent secret",
+		"with the env value %s: does not throw and drops a client-sent secret and visitor",
 		(_case, value) => {
 			vi.stubEnv("EDGE_PROXY_SECRET", value);
 			const { res, upstream } = run({
 				[EDGE_SECRET_HEADER]: CLIENT_SECRET,
+				[VISITOR_IP_HEADER]: FORGED_IP,
+				"x-real-ip": VISITOR_IP,
 				cookie: "sid=1",
 			});
 			expect(res.headers.get("x-middleware-next")).toBe("1");
 			// The override list exists (a bare `next()` without it forwards every client header)…
 			expect(upstream).toContain("cookie");
-			// …and the secret is not in it = not sent upstream at all
+			// …and neither header is in it = not sent upstream at all
 			expect(upstream).not.toContain(EDGE_SECRET_HEADER);
+			expect(upstream).not.toContain(VISITOR_IP_HEADER);
 		},
 	);
 });
