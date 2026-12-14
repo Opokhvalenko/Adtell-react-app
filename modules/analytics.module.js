@@ -1,6 +1,6 @@
 import { ANALYTICS_EVENTS as ENDPOINT } from "@/config/analytics";
 
-/** Queue timing and size. The backend takes ≤ 100 events and ≤ 256 KB per request. */
+/** Queue timing and size. The backend takes ≤ 50 events (keep BATCH_MAX ≤ 50) and ≤ 256 KB per request. */
 const FLUSH_MS = 1500;
 const BATCH_MAX = 50;
 /**
