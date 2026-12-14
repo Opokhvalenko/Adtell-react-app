@@ -129,6 +129,7 @@ describe("a rendered winner is reported as a win (LIVE-09)", () => {
 		expect(wins && within(wins).getByText("2")).toBeInTheDocument();
 		const avgCpm = screen.getByText(AUCTION_TEXT.avgCpm).parentElement;
 		expect(avgCpm && within(avgCpm).getByText("5.00")).toBeInTheDocument();
+		expect(avgCpm && within(avgCpm).getByText("USD")).toBeInTheDocument();
 		expect(screen.queryByText(AUCTION_TEXT.noWins)).toBeNull();
 	});
 

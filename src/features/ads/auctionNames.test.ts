@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import {
+	INLINE_SLOT_ID,
+	LEFT_SLOT_ID,
+	RIGHT_SLOT_ID,
+	TOP_SLOT_ID,
+} from "@/components/ads/placements";
+import { OWN_AD_SERVER, pickWinner } from "../../../modules/prebid.auction.js";
+import { bidderName, OWN_AD_SERVER_BIDDER, slotName } from "./auctionNames";
+
+describe("auction names", () => {
+	it("names every slot the site has", () => {
+		expect(
+			[TOP_SLOT_ID, RIGHT_SLOT_ID, LEFT_SLOT_ID, INLINE_SLOT_ID].map(slotName),
+		).toEqual(["Banner", "300×250 box", "Left box", "In-feed box"]);
+	});
+
+	it("names the bidders", () => {
+		expect(bidderName(OWN_AD_SERVER_BIDDER)).toBe("AdTell ad");
+		expect(bidderName("adtelligent")).toBe("Adtelligent");
+	});
+
+	// Codes come from page events: prototype keys must not return a function or an object
+	it.each(["ad-x", "constructor", "__proto__", "toString"])(
+		"shows an unknown code %s as it is",
+		(code) => {
+			expect(slotName(code)).toBe(code);
+			expect(bidderName(code)).toBe(code);
+		},
+	);
+
+	it("uses the auction's own ad server code", () => {
+		expect(OWN_AD_SERVER_BIDDER).toBe(OWN_AD_SERVER);
+	});
+
+	// AUCTION_TEXT.howItWorks says this: if the rule changes, change the text too
+	it("an AdTell ad beats a higher bid", () => {
+		const own = { bidder: OWN_AD_SERVER, bidderCode: OWN_AD_SERVER, cpm: 1 };
+		const adtelligent = { bidder: "adtelligent", cpm: 5 };
+		expect(pickWinner([adtelligent, own], null)).toBe(own);
+		expect(pickWinner([adtelligent], null)).toBe(adtelligent);
+	});
+});
