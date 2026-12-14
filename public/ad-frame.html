@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Advertisement</title>
+<script>
+  // Shell for one ad creative (modules/prebid.auction.js, connectAdFrame). Its own CSP in
+  // vercel.json allows the creative's inline scripts and styles and forces the sandbox.
+  (() => {
+    // Only as a frame, inside a sandbox without allow-same-origin (opaque origin). Opened as a
+    // page, or framed on the site's own origin, it renders nothing.
+    if (window.origin !== "null" || window.parent === window) return;
+
+    const CONNECT = "adtell:ad-frame:connect";
+    const RENDERED = "adtell:ad-frame:rendered";
+
+    const onConnect = (event) => {
+      if (event.source !== window.parent || event.data !== CONNECT) return;
+      if (event.ports.length !== 1) return;
+      window.removeEventListener("message", onConnect);
+
+      // The port lives only in this closure, and its methods are bound before the creative
+      // runs: creative scripts share this window and could patch the prototypes, but they
+      // never get a way to post `rendered` themselves.
+      const port = event.ports[0];
+      const send = port.postMessage.bind(port);
+      const close = port.close.bind(port);
+
+      port.onmessage = (message) => {
+        port.onmessage = null;
+        if (typeof message.data !== "string") {
+          close();
+          return;
+        }
+        // One write of the whole document (head + creative): a write after load replaces the
+        // document, so the head with color-scheme and the transparent canvas travels with it
+        document.open();
+        document.write(message.data);
+        document.close();
+        // No close() here: the page closes its end once it has the answer, and an immediate
+        // close right after posting is where browsers have differed
+        send(RENDERED);
+      };
+    };
+
+    window.addEventListener("message", onConnect);
+  })();
+</script>

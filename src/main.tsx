@@ -1,3 +1,5 @@
+// Must stay first: it configures Zod before any schema is built (see zodConfig.ts)
+import "@/lib/zodConfig";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./tailwind.css";

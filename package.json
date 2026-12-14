@@ -9,6 +9,7 @@
 		"dev": "vite",
 		"build": "npm run tw:build && vite build",
 		"check:build": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-build.ts",
+		"check:headers": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-live-headers.ts",
 		"preview": "vite preview",
 		"lint": "biome check --diagnostic-level=error .",
 		"biome:check": "biome check --diagnostic-level=error .",

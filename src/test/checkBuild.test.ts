@@ -5,11 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	AD_FRAME_HTML,
 	COMPRESSION_THRESHOLD_BYTES,
 	checkBuild,
 	consoleCalls,
+	cspHash,
 	DEV_ONLY_CHUNKS,
 	INLINE_HTML_WINDOW,
+	inlineScripts,
 	LAZY_CHUNKS,
 	REACT_DOM_MARKER,
 } from "../../scripts/buildChecks.ts";
@@ -19,6 +22,8 @@ const VERCEL_JSON = path.join(ROOT, "vercel.json");
 const CLI = path.join(ROOT, "scripts/check-build.ts");
 const HASH = "Ab3_x-9Z";
 const BIG = "x".repeat(COMPRESSION_THRESHOLD_BYTES);
+const SHELL = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const THEME_BOOT = inlineScripts(SHELL)[0] ?? "";
 
 let dist: string;
 
@@ -39,6 +44,15 @@ function goodBuild(): void {
 	for (const chunk of LAZY_CHUNKS) put(`assets/${chunk}-${HASH}.js`, BIG);
 	// A copied third-party file outside assets may log
 	put("prebid/prebid.js", 'console.log("pbjs")');
+	// The real shell and ad frame: their inline scripts must match the real vercel.json
+	put("index.html", SHELL, { br: false });
+	put(
+		AD_FRAME_HTML,
+		fs.readFileSync(path.join(ROOT, "public", AD_FRAME_HTML), "utf8"),
+		{
+			br: false,
+		},
+	);
 }
 
 const problems = (vercelJson = VERCEL_JSON): string[] =>
@@ -57,8 +71,8 @@ describe("checkBuild", () => {
 	it("accepts a build that meets every rule and counts the files it saw", () => {
 		expect(checkBuild(dist, VERCEL_JSON)).toEqual({
 			problems: [],
-			// 3 + small + lazy pages, each with a .br copy except small; prebid + its .br
-			files: (3 + LAZY_CHUNKS.length) * 2 + 1 + 2,
+			// 3 + small + lazy pages, each with a .br copy except small; prebid + its .br; 2 HTML
+			files: (3 + LAZY_CHUNKS.length) * 2 + 1 + 2 + 2,
 		});
 	});
 
@@ -190,6 +204,64 @@ describe("checkBuild", () => {
 				.readdirSync(path.join(dist, "assets"))
 				.filter((n) => !n.endsWith(".br")).length,
 		);
+	});
+});
+
+describe("checkBuild: inline scripts against the CSP hashes", () => {
+	it("the shell keeps exactly one inline script: the theme boot", () => {
+		expect(inlineScripts(SHELL)).toHaveLength(1);
+		expect(THEME_BOOT).toContain("matchMedia");
+	});
+
+	it("one changed character in the theme boot breaks its hash", () => {
+		put("index.html", SHELL.replace("const KEY", "const  KEY"), { br: false });
+		expect(problems()).toEqual([
+			expect.stringContaining("inline script without its hash"),
+			expect.stringContaining(`allows ${cspHash(THEME_BOOT)}, which no script`),
+		]);
+	});
+
+	it("a new inline script in the shell is reported", () => {
+		put(
+			"index.html",
+			SHELL.replace("</head>", "<script>window.x=1</script></head>"),
+			{
+				br: false,
+			},
+		);
+		expect(problems()).toEqual([
+			expect.stringContaining("inline script without its hash"),
+		]);
+	});
+
+	it("a CRLF shell is reported: the browser hashes the script with LF and would block it", () => {
+		put("index.html", SHELL.replace(/\n/g, "\r\n"), { br: false });
+		expect(problems()).toEqual([
+			"index.html has a carriage return in an inline script (CRLF line endings)",
+			expect.stringContaining("which no script in index.html has"),
+		]);
+	});
+
+	it("scripts with src are not inline scripts", () => {
+		expect(
+			inlineScripts(
+				'<script type="module" crossorigin src="/assets/i.js"></script><script defer src="/p.js"></script>',
+			),
+		).toEqual([]);
+	});
+
+	it("an inline script in any other HTML file is reported; the ad frame is the one exception", () => {
+		put("other/page.html", "<script>alert(1)</script>", { br: false });
+		expect(problems()).toEqual([
+			"other/page.html has an inline script the CSP blocks",
+		]);
+	});
+
+	it("reports a missing shell or ad frame", () => {
+		fs.rmSync(path.join(dist, AD_FRAME_HTML));
+		expect(problems()).toEqual([`${AD_FRAME_HTML} is missing`]);
+		fs.rmSync(path.join(dist, "index.html"));
+		expect(problems()).toEqual(["index.html is missing"]);
 	});
 });
 

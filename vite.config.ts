@@ -12,6 +12,7 @@ import compression from "vite-plugin-compression";
 import inspect from "vite-plugin-inspect";
 import { TYPE_CHECKER_OPTIONS } from "./config/typeChecker.ts";
 import { isVendorModule } from "./config/vendorChunk.ts";
+import { vercelHeadersPreview } from "./config/vercelHeaders.ts";
 
 /* ───────────────────────── virtual:ads-config ────────────────────────── */
 function adsVirtualConfig(
@@ -211,6 +212,10 @@ export default defineConfig(({ mode }) => {
 			analyticsModulePlugin(env),
 			adsBridgePlugin(),
 			react(),
+			// `vite preview` (and e2e) serve the production CSP and headers from vercel.json
+			vercelHeadersPreview(
+				fileURLToPath(new URL("./vercel.json", import.meta.url)),
+			),
 			checker(TYPE_CHECKER_OPTIONS),
 			mode === "production" &&
 				compression({

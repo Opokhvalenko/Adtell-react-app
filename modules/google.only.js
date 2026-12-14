@@ -1,5 +1,5 @@
 import { ADS_DEBUG, ENABLE_GAM, GAM_NETWORK_CALLS } from "virtual:ads-config";
-import { composeAdsCss } from "/modules/ads.styles.js";
+import "/modules/ads.css";
 
 const GPT_SRC = "https://securepubads.g.doubleclick.net/tag/js/gpt.js";
 const USE_GAM = ENABLE_GAM && !!GAM_NETWORK_CALLS;
@@ -35,13 +35,6 @@ function loadScript(src, id) {
 	});
 }
 
-function injectStylesOnce() {
-	if (w.__ads.stylesInjectedG) return;
-	w.__ads.stylesInjectedG = true;
-	const style = document.createElement("style");
-	style.textContent = composeAdsCss({ includeIframe: false });
-	document.head.appendChild(style);
-}
 function setWrapSize(el, [W, H]) {
 	const wrap = el?.parentElement;
 	if (wrap) {
@@ -97,7 +90,6 @@ function emitEmpty(id) {
 }
 
 function ensureContainers() {
-	injectStylesOnce();
 	const top = document.getElementById("ad-top");
 	const side = document.getElementById("ad-side");
 	const beautiful = document.getElementById("ad-beautiful");

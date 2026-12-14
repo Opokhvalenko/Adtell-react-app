@@ -16,9 +16,32 @@ const config = JSON.parse(
 	readFileSync(resolve(__dirname, "../../vercel.json"), "utf8"),
 ) as VercelConfig;
 
-const site = config.headers?.find((h) => h.source === "/(.*)");
-const header = (key: string) =>
-	site?.headers.find((h) => h.key.toLowerCase() === key.toLowerCase())?.value;
+type HeaderRule = NonNullable<VercelConfig["headers"]>[number];
+
+/**
+ * Every `headers` rule whose source matches the path, as Vercel applies them (all matching
+ * rules, in order). With only unnamed groups a Vercel source is a plain regexp, matched
+ * case-sensitively and without the query string.
+ */
+const rulesFor = (path: string): HeaderRule[] =>
+	(config.headers ?? []).filter((h) => new RegExp(`^${h.source}$`).test(path));
+
+/** All values a path gets for one header, one per matching rule. */
+const headerValues = (path: string, key: string): string[] =>
+	rulesFor(path).flatMap((rule) =>
+		rule.headers
+			.filter((h) => h.key.toLowerCase() === key.toLowerCase())
+			.map((h) => h.value),
+	);
+
+/** The one value of a header on a path; fails the test if the path gets it twice. */
+function header(path: string, key: string): string | undefined {
+	const values = headerValues(path, key);
+	expect(values.length, `${key} on ${path}`).toBeLessThanOrEqual(1);
+	return values[0];
+}
+
+const CSP = "Content-Security-Policy";
 
 function directives(csp: string | undefined): Map<string, string> {
 	return new Map(
@@ -33,38 +56,180 @@ function directives(csp: string | undefined): Map<string, string> {
 	);
 }
 
-describe("production security headers (vercel.json)", () => {
-	const csp = directives(header("Content-Security-Policy"));
+const sources = (value: string | undefined): string[] =>
+	(value ?? "").split(/\s+/).filter(Boolean);
 
-	it("apply to every path, each header once (a second copy would not be checked here)", () => {
-		expect(site).toBeDefined();
-		const keys = (site?.headers ?? []).map((h) => h.key.toLowerCase());
-		expect(new Set(keys).size).toBe(keys.length);
+/** The app's own pages and files. */
+const SPA_PATHS = [
+	"/",
+	"/login",
+	"/news/68e2cf52a1b2c3d4e5f60718",
+	"/stats",
+	"/assets/index-DEcv36sg.js",
+	"/prebid/prebid.js",
+	"/uploads/x.png",
+	// not the ad frame: Vercel matches case-sensitively, and a trailing slash is another path
+	"/AD-FRAME.HTML",
+	"/ad-frame.html/",
+	"/ad-frame.htmlx",
+	// not the backend paths either
+	"/apis",
+	"/create-lineitem/x",
+	"/publication",
+];
+/** Proxied to the backend, which sends its own CSP (see the line-item rule for the exception). */
+const BACKEND_PATHS = [
+	"/api",
+	"/api/health",
+	"/api/news/x",
+	"/public",
+	"/public/x.css",
+];
+const AD_FRAME = "/ad-frame.html";
+const LINE_ITEM = "/create-lineitem";
+const ALL_PATHS = [...SPA_PATHS, ...BACKEND_PATHS, AD_FRAME, LINE_ITEM];
+
+const spaCsp = directives(header("/", CSP));
+const adCsp = directives(header(AD_FRAME, CSP));
+const lineItemCsp = header(LINE_ITEM, CSP);
+
+describe("which CSP each path gets (vercel.json)", () => {
+	it.each(ALL_PATHS)(
+		"%s gets at most one CSP (two would both be enforced)",
+		(path) => {
+			expect(headerValues(path, CSP).length).toBeLessThanOrEqual(1);
+		},
+	);
+
+	it.each(SPA_PATHS)("%s gets the strict app CSP", (path) => {
+		expect(header(path, CSP)).toBe(header("/", CSP));
 	});
 
-	it("block plugins, <base> hijacking, foreign form targets and framing by other sites", () => {
-		expect(csp.get("object-src")).toBe("'none'");
-		expect(csp.get("base-uri")).toBe("'self'");
-		expect(csp.get("form-action")).toBe("'self'");
+	it.each(BACKEND_PATHS)(
+		"%s gets no CSP from the site: the backend's own one passes",
+		(path) => {
+			expect(headerValues(path, CSP)).toEqual([]);
+		},
+	);
+
+	it("only the exact ad frame path gets the permissive creative policy", () => {
+		const permissive = ALL_PATHS.filter((p) =>
+			headerValues(p, CSP).some((v) => v.includes("'unsafe-inline'")),
+		);
+		expect(permissive.sort()).toEqual([AD_FRAME, LINE_ITEM].sort());
+	});
+
+	it.each(ALL_PATHS)("%s gets the baseline headers, each once", (path) => {
+		expect(header(path, "X-Content-Type-Options")).toBe("nosniff");
+		expect(header(path, "Referrer-Policy")).toBe(
+			"strict-origin-when-cross-origin",
+		);
+		expect(header(path, "Permissions-Policy")).toContain("camera=()");
+		// two years; no includeSubDomains/preload: they mean nothing on a vercel.app subdomain
+		expect(header(path, "Strict-Transport-Security")).toBe("max-age=63072000");
+		// same-origin app; on proxied paths it would overwrite the backend's CORS
+		expect(headerValues(path, "Access-Control-Allow-Origin")).toEqual([]);
+	});
+
+	it("each rule sends a header at most once", () => {
+		for (const rule of config.headers ?? []) {
+			const keys = rule.headers.map((h) => h.key.toLowerCase());
+			expect(new Set(keys).size, rule.source).toBe(keys.length);
+		}
+	});
+});
+
+describe("app CSP (vercel.json)", () => {
+	it("runs only the site's own scripts and the hashed theme boot", () => {
+		const script = sources(spaCsp.get("script-src"));
+		expect(script[0]).toBe("'self'");
+		for (const s of script.slice(1))
+			expect(s).toMatch(/^'sha256-[A-Za-z0-9+/]+=*'$/);
+		expect(script).not.toContain("'unsafe-inline'");
+		expect(script).not.toContain("'unsafe-eval'");
+		expect(script).not.toContain("https:");
+		expect(spaCsp.get("style-src")).toBe("'self'");
+	});
+
+	it("still lets errors reach Sentry and bids reach the bidder", () => {
+		const connect = sources(spaCsp.get("connect-src"));
+		expect(connect).toContain("'self'");
+		expect(connect).toContain("https://*.ingest.de.sentry.io");
+		// The Adtelligent adapter rotates over three hosts (its endpoint list in
+		// public/prebid/prebid.js: "ghb" + ["", 1, 2] + ".adtelligent.com")
+		for (const host of ["ghb", "ghb1", "ghb2"]) {
+			expect(connect).toContain(`https://${host}.adtelligent.com`);
+		}
+		expect(connect).not.toContain("https:");
+	});
+
+	it("frames only https documents: the ad frame, the line-item form, adUrl creatives", () => {
+		expect(spaCsp.get("frame-src")).toBe("'self' https:");
+		expect(spaCsp.get("media-src")).toBe("'self'");
+		expect(spaCsp.get("worker-src")).toBe("'self'");
+	});
+
+	it("blocks plugins, <base> hijacking, foreign form targets and framing by other sites", () => {
+		expect(spaCsp.get("default-src")).toBe("'self'");
+		expect(spaCsp.get("object-src")).toBe("'none'");
+		expect(spaCsp.get("base-uri")).toBe("'self'");
+		expect(spaCsp.get("form-action")).toBe("'self'");
 		// 'self': the line-item form is embedded from the same origin
-		expect(csp.get("frame-ancestors")).toBe("'self'");
-		expect(header("X-Frame-Options")).toBe("SAMEORIGIN");
+		expect(spaCsp.get("frame-ancestors")).toBe("'self'");
+		expect(header("/", "X-Frame-Options")).toBe("SAMEORIGIN");
+		expect(header("/", "Cross-Origin-Opener-Policy")).toBe(
+			"same-origin-allow-popups",
+		);
+	});
+});
+
+describe("ad frame CSP (vercel.json)", () => {
+	it("forces an opaque origin itself, whatever the embedding page does", () => {
+		const sandbox = sources(adCsp.get("sandbox"));
+		expect(adCsp.has("sandbox")).toBe(true);
+		expect(sandbox).not.toContain("allow-same-origin");
+		expect(sandbox).not.toContain("allow-top-navigation");
+		expect(sandbox.sort()).toEqual(
+			[
+				"allow-popups",
+				"allow-popups-to-escape-sandbox",
+				"allow-scripts",
+			].sort(),
+		);
 	});
 
-	it("never allow plain http or eval for scripts", () => {
-		expect(csp.has("upgrade-insecure-requests")).toBe(true);
+	it("lets creatives run their own markup over https only, and only inside our pages", () => {
+		expect(adCsp.get("default-src")).toBe("'none'");
+		expect(adCsp.get("object-src")).toBe("'none'");
+		expect(adCsp.get("base-uri")).toBe("'none'");
+		expect(adCsp.get("form-action")).toBe("'none'");
+		expect(adCsp.get("frame-ancestors")).toBe("'self'");
+		// an http:// image in a creative was upgraded under the page policy before; it still is
+		expect(adCsp.has("upgrade-insecure-requests")).toBe(true);
+	});
+});
+
+describe("line-item form CSP (vercel.json)", () => {
+	it("is the backend's own page policy", () => {
+		// A copy of `pageCsp` in addtell-parser backend/src/plugins/security-headers.plugin.ts:
+		// Vercel replaces the backend's headers on proxied paths, so the policy that must win is
+		// set here. A change on one side needs the other; scripts/check-live-headers.ts compares
+		// the two on a deploy.
+		expect(lineItemCsp).toBe(
+			"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests",
+		);
+		expect(header(LINE_ITEM, "X-Frame-Options")).toBe("SAMEORIGIN");
+	});
+});
+
+describe("no policy allows plain http or eval (vercel.json)", () => {
+	it.each(ALL_PATHS)("%s", (path) => {
+		const csp = directives(header(path, CSP));
 		for (const [name, value] of csp) {
 			expect(value, name).not.toMatch(/(^|\s)http:/);
+			expect(value, name).not.toContain("'unsafe-eval'");
 		}
-		expect(csp.get("script-src")).not.toContain("'unsafe-eval'");
-		expect(csp.get("default-src")).toBe("'self'");
-	});
-
-	it("send the other baseline headers", () => {
-		expect(header("X-Content-Type-Options")).toBe("nosniff");
-		expect(header("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
-		expect(header("Permissions-Policy")).toContain("camera=()");
-		expect(header("Access-Control-Allow-Origin")).not.toBe("*");
+		if (csp.size > 0) expect(csp.has("upgrade-insecure-requests")).toBe(true);
 	});
 });
 

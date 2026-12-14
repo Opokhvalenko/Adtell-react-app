@@ -103,3 +103,12 @@ pbjs.requestBids → setTargetingForGPTAsync → googletag.pubads().refresh() �
 - Для house-креативів покладіть зображення в /public/house/* або змініть шляхи в modules/google.only.js.
 
 - Якщо лінтер лається на forEach з поверненням значення — замініть виклик на for..of або forEach(() => { ... }).
+
+## Рамка креативу (`/ad-frame.html`) і CSP
+
+- Розмітка ставки більше не йде в `srcdoc`: така рамка успадковує CSP сторінки, а в CSP сайту немає `'unsafe-inline'`. Креатив рендериться в `public/ad-frame.html`, і в нього своя політика у `vercel.json`. Вона дозволяє вбудовані скрипти й стилі креативу лише по https і сама вмикає `sandbox` (непрозоре походження, без `allow-same-origin`).
+- Порядок: сторінка створює `<iframe src="/ad-frame.html" sandbox="…">`. Після `load` вона передає один `MessagePort` (через `postMessage(…, "*")`, бо походження рамки `null`), а через порт — увесь документ (`AD_DOC_HEAD` + креатив). Рамка пише його одним `document.write` і відповідає `rendered`. Лише тоді зараховується показ (`reportWin`). Немає відповіді за `AD_FRAME_RENDER_TIMEOUT_MS` → слот показує порожню смужку.
+- Для скриптів креативу `location` тепер `/ad-frame.html`, а не `about:srcdoc`.
+- Увімкнути GAM: спершу додати хости GPT (`securepubads.g.doubleclick.net` тощо) у `script-src`, `connect-src` і `frame-src` CSP сайту у `vercel.json`. Без цього GPT заблокується.
+- Новий біддер: його хости потрібні в `connect-src` CSP сайту (зараз це `ghb`, `ghb1`, `ghb2.adtelligent.com`).
+- CSP сторінки `/create-lineitem` у `vercel.json` — копія `pageCsp` з бекенду (`security-headers.plugin.ts`). Vercel замінює заголовки бекенду на проксованих шляхах. Зміна на одному боці потребує зміни на іншому. `npm run check:headers` порівнює обидва боки на деплої.

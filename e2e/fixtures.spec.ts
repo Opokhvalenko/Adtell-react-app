@@ -34,14 +34,17 @@ test.describe("network fixture", () => {
 		await page.goto("/");
 		const failed = await page.evaluate(async () => {
 			try {
-				await fetch("https://example.com/track");
+				// A host the CSP allows (Sentry), so the request reaches the network fixture
+				await fetch("https://o1.ingest.de.sentry.io/track");
 				return false;
 			} catch {
 				return true;
 			}
 		});
 		expect(failed).toBe(true);
-		expect(violations).toEqual(["outside host: GET https://example.com/track"]);
+		expect(violations).toEqual([
+			"outside host: GET https://o1.ingest.de.sentry.io/track",
+		]);
 		violations.length = 0;
 	});
 	test("records a beacon to an unmocked backend path", async ({
@@ -139,5 +142,46 @@ test.describe("network fixture", () => {
 		await expect(
 			page.getByRole("main").getByText("Loading news...", { exact: true }),
 		).toBeAttached();
+	});
+});
+
+test.describe("CSP in the e2e run (vite preview serves vercel.json)", () => {
+	test("pages load without a single CSP violation", async ({
+		page,
+		violations,
+	}) => {
+		await page.goto("/");
+		await expect(page.getByRole("main")).toBeVisible();
+		await page.goto("/login");
+		await expect(page.getByRole("main")).toBeVisible();
+		expect(violations).toEqual([]);
+	});
+
+	test("an injected inline script and a foreign script are blocked and recorded", async ({
+		page,
+		violations,
+	}) => {
+		await page.goto("/");
+		const ran = await page.evaluate(async () => {
+			const w = window as unknown as { injected?: boolean };
+			const inline = document.createElement("script");
+			inline.textContent = "window.injected = true";
+			document.head.append(inline);
+			const foreign = document.createElement("script");
+			foreign.src = "https://example.com/x.js";
+			const done = new Promise((resolve) => {
+				foreign.onerror = resolve;
+				foreign.onload = resolve;
+			});
+			document.head.append(foreign);
+			await done;
+			return w.injected === true;
+		});
+		expect(ran).toBe(false);
+		await expect
+			.poll(() => violations.filter((v) => v.startsWith("CSP")).length)
+			.toBe(2);
+		expect(violations.every((v) => v.startsWith("CSP"))).toBe(true);
+		violations.length = 0;
 	});
 });
