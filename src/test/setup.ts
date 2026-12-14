@@ -1,4 +1,12 @@
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
+
+// How long findBy* / waitFor keep looking. The library default (1000 ms) leaves little room for
+// the first page render in a file on a busy machine (pre-push, CI with coverage): measured at
+// 0.5-0.7 s under load. Kept below the Vitest test timeout (setup.test.ts checks this), so a real
+// failure usually still reports which element was missing, not a bare "Test timed out".
+const ASYNC_UTIL_TIMEOUT_MS = 3000;
+configure({ asyncUtilTimeout: ASYNC_UTIL_TIMEOUT_MS });
 
 // Literal times in tests ("5 Oct 2025, 20:04") read the same on every machine: dates are shown
 // in the visitor's zone. A test for another zone uses `withTimeZone`. This needs the forks pool
