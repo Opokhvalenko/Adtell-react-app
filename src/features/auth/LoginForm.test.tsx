@@ -1,8 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { type InitialEntry, MemoryRouter } from "react-router-dom";
+import {
+	type InitialEntry,
+	MemoryRouter,
+	Route,
+	Routes,
+	useNavigate,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_ERROR_TEXT } from "@/lib/auth";
+import { focusTick } from "@/test/focusTick";
 import { LOGIN_TEXT } from "./AuthForm";
 import LoginForm from "./LoginForm";
 
@@ -27,6 +34,19 @@ beforeEach(() => {
 	vi.stubGlobal("fetch", mockFetch);
 });
 afterEach(() => vi.unstubAllGlobals());
+
+/** Opens /login again with another email, while LoginForm stays on the page. */
+function Resend() {
+	const navigate = useNavigate();
+	return (
+		<button
+			type="button"
+			onClick={() => navigate("/login", { state: { email: "b@example.com" } })}
+		>
+			resend
+		</button>
+	);
+}
 
 function renderLogin(entry: InitialEntry = "/login") {
 	const queryClient = new QueryClient({
@@ -217,5 +237,72 @@ describe("LoginForm Component", () => {
 		expect(
 			await screen.findByText(AUTH_ERROR_TEXT.sessionUnconfirmed),
 		).toBeInTheDocument();
+	});
+
+	describe("an email sent from Sign up", () => {
+		const emailInput = () => screen.getByLabelText(/email/i);
+		const passwordInput = () =>
+			screen.getByLabelText("Password", { selector: "input" });
+
+		it("is filled in and Password has focus", async () => {
+			renderLogin({ pathname: "/login", state: { email: "a@example.com" } });
+			expect(emailInput()).toHaveValue("a@example.com");
+			await waitFor(() => expect(passwordInput()).toHaveFocus());
+		});
+
+		it("still explains the detour when a page is waiting", () => {
+			renderLogin({
+				pathname: "/login",
+				state: { from: { pathname: "/stats" }, email: "a@example.com" },
+			});
+			expect(emailInput()).toHaveValue("a@example.com");
+			expect(screen.getByText(LOGIN_TEXT.continueNotice)).toBeInTheDocument();
+		});
+
+		it("does not make an unsafe saved page look like a detour", () => {
+			renderLogin({
+				pathname: "/login",
+				state: { from: "//evil.example", email: "a@example.com" },
+			});
+			expect(emailInput()).toHaveValue("a@example.com");
+			expect(screen.queryByText(LOGIN_TEXT.continueNotice)).toBeNull();
+		});
+
+		it.each([
+			["not an email", { email: "not-an-email" }],
+			["not a string", { email: 42 }],
+			["no state", null],
+		])("is ignored when it is %s: empty field, no focus", async (_, state) => {
+			renderLogin({ pathname: "/login", state });
+			expect(emailInput()).toHaveValue("");
+			await focusTick();
+			expect(passwordInput()).not.toHaveFocus();
+		});
+
+		it("is replaced when the same page gets a new one", async () => {
+			render(
+				<MemoryRouter
+					initialEntries={[
+						{ pathname: "/login", state: { email: "a@example.com" } },
+					]}
+				>
+					<Routes>
+						<Route
+							path="/login"
+							element={
+								<>
+									<LoginForm />
+									<Resend />
+								</>
+							}
+						/>
+					</Routes>
+				</MemoryRouter>,
+			);
+			expect(emailInput()).toHaveValue("a@example.com");
+			fireEvent.click(screen.getByRole("button", { name: "resend" }));
+			expect(emailInput()).toHaveValue("b@example.com");
+			await waitFor(() => expect(passwordInput()).toHaveFocus());
+		});
 	});
 });

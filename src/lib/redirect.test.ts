@@ -211,7 +211,24 @@ describe("authLinkTo", () => {
 	it("works with no query and no state", () => {
 		expect(
 			authLinkTo("/register", { pathname: "/login", search: "", state: null }),
-		).toEqual({ to: { pathname: "/register", search: "" }, state: null });
+		).toEqual({ to: { pathname: "/register", search: "" }, state: undefined });
+	});
+
+	it("passes on only the saved page, never a prefilled email", () => {
+		expect(
+			authLinkTo("/login", {
+				pathname: "/register",
+				search: "",
+				state: { ...saved, email: "a@example.com" },
+			}).state,
+		).toEqual(saved);
+		expect(
+			authLinkTo("/login", {
+				pathname: "/register",
+				search: "",
+				state: { email: "a@example.com" },
+			}).state,
+		).toBeUndefined();
 	});
 });
 

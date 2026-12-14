@@ -153,8 +153,9 @@ export function isAuthPath(pathname: string): boolean {
 /**
  * A link to the sign-in or sign-up page. Between those two pages it keeps the page the visitor
  * was going to: `?next=` is rebuilt from the validated target (the saved `state.from`, else
- * `?next=`; other parameters and an unsafe target are dropped) and `state` is passed on too. From any
- * other page it carries nothing: that page's query is not a redirect target.
+ * `?next=`; other parameters and an unsafe target are dropped) and the saved `state.from` is passed
+ * on too, nothing else from the state. From any other page it carries nothing: that page's query
+ * is not a redirect target.
  */
 export function authLinkTo(target: AuthPath, from: CurrentLocation): AuthLink {
 	if (!isAuthPath(from.pathname)) {
@@ -163,5 +164,10 @@ export function authLinkTo(target: AuthPath, from: CurrentLocation): AuthLink {
 	// The saved page wins, as when signing in: then the link also works in a new tab
 	const next = nextPathFrom(from.state, from.search);
 	const search = next === HOME ? "" : `?next=${encodeURIComponent(next)}`;
-	return { to: { pathname: target, search }, state: from.state };
+	// Only the saved page goes on: anything else (a prefilled email) belongs to one link
+	const saved = savedFrom(from.state);
+	return {
+		to: { pathname: target, search },
+		state: saved === undefined ? undefined : { from: saved },
+	};
 }
