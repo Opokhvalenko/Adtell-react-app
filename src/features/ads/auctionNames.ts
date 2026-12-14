@@ -4,12 +4,13 @@ import {
 	RIGHT_SLOT_ID,
 	TOP_SLOT_ID,
 } from "@/components/ads/placements";
+import { OWN_AD_SERVER_ADAPTER } from "@/config/analytics";
 
 /**
  * The bidder code of a line item from our own ad server (My ads); the same value as
  * `OWN_AD_SERVER` in `modules/ownAdServer.js` (a test keeps the two equal).
  */
-export const OWN_AD_SERVER_BIDDER = "adtell";
+export const OWN_AD_SERVER_BIDDER = OWN_AD_SERVER_ADAPTER;
 
 // A Map, not an object: codes come from page events, and "constructor" must not hit the prototype
 const SLOT_NAMES: ReadonlyMap<string, string> = new Map([

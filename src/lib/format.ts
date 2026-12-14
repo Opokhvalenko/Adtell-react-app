@@ -40,6 +40,18 @@ const DAY_MONTH_YEAR = new Intl.DateTimeFormat("en-GB", {
 	year: "numeric",
 	timeZone: "UTC",
 });
+const MONTH_YEAR = new Intl.DateTimeFormat("en-GB", {
+	month: "long",
+	year: "numeric",
+	timeZone: "UTC",
+});
+const FULL_DATE = new Intl.DateTimeFormat("en-GB", {
+	weekday: "long",
+	day: "numeric",
+	month: "long",
+	year: "numeric",
+	timeZone: "UTC",
+});
 
 /** A date up to this far ahead is clock skew ("Just now"); further ahead it is not "now". */
 const FUTURE_TOLERANCE_MS = 5 * MINUTE_MS;
@@ -168,21 +180,42 @@ export function formatCount(value: number): string {
 		: COMPACT_COUNT.format(value);
 }
 
+/** A real `YYYY-MM-DD` day at UTC midnight; null for anything else, "2026-02-30" too. */
 function parseDay(value: string): Date | null {
-	if (!DAY.test(value)) return null;
-	const date = new Date(`${value}T00:00:00Z`);
-	return Number.isNaN(date.getTime()) ? null : date;
+	if (!DAY.test(value) || !isRealIsoDay(value)) return null;
+	return new Date(`${value}T00:00:00Z`);
 }
 
 /**
- * "9 Nov – 9 Dec 2026" for two `YYYY-MM-DD` days (UTC); both years when they differ,
- * null when either value is not such a day.
+ * "9 Nov – 9 Dec 2026" for two `YYYY-MM-DD` days (UTC); both years when they differ, one day
+ * when they are the same, null when either value is not such a day.
  */
 export function formatDayRange(from: string, to: string): string | null {
 	const start = parseDay(from);
 	const end = parseDay(to);
 	if (!start || !end) return null;
+	if (from === to) return DAY_MONTH_YEAR.format(end);
 	const sameYear = start.getUTCFullYear() === end.getUTCFullYear();
 	const first = (sameYear ? DAY_MONTH : DAY_MONTH_YEAR).format(start);
 	return `${first} – ${DAY_MONTH_YEAR.format(end)}`;
+}
+
+function formatDay(format: Intl.DateTimeFormat, value: string): string | null {
+	const day = parseDay(value);
+	return day ? format.format(day) : null;
+}
+
+/** "13 Dec" for a `YYYY-MM-DD` day (chart axis); null when it is not a real day. */
+export function formatDayMonth(value: string): string | null {
+	return formatDay(DAY_MONTH, value);
+}
+
+/** "December 2026" for a `YYYY-MM-DD` day (calendar title); null when it is not a real day. */
+export function formatMonthYear(value: string): string | null {
+	return formatDay(MONTH_YEAR, value);
+}
+
+/** "Tuesday 1 December 2026" for a `YYYY-MM-DD` day (calendar day name); null when not a real day. */
+export function formatFullDate(value: string): string | null {
+	return formatDay(FULL_DATE, value);
 }

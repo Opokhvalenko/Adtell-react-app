@@ -1,0 +1,139 @@
+import type { Page } from "@playwright/test";
+import type { ApiMock } from "./fixtures";
+import { expect, signIn, test } from "./fixtures";
+
+const STATS = "GET /api/analytics/stats";
+const HTTP_OK = 200;
+const SMALL_PHONE = { width: 320, height: 640 };
+const PHONE = { width: 375, height: 740 };
+const DESKTOP = { width: 1280, height: 800 };
+
+/** Rows grouped the way the request asks, with the longest label and the largest numbers. */
+function serveStats(api: ApiMock): void {
+	api.set(STATS, (request) => {
+		const groupBy =
+			new URL(request.url()).searchParams.get("groupBy")?.split(",") ?? [];
+		const row = (event: string, adapter: string, count: number) => ({
+			...(groupBy.includes("day") && { day: "2026-12-13" }),
+			...(groupBy.includes("event") && { event }),
+			...(groupBy.includes("adapter") && { adapter }),
+			count,
+			wins: event === "bidWon" ? count : 0,
+			cpmAvg: event === "bidWon" ? 999.99 : null,
+		});
+		return {
+			status: HTTP_OK,
+			body: [
+				row("bidWon", "adtell", 2_147_483_647),
+				row("adRenderFailed", "prebid", 1),
+				row("pageLoad", "", 300),
+			],
+		};
+	});
+}
+
+async function openStats(page: Page, api: ApiMock): Promise<void> {
+	await signIn(page, api);
+	serveStats(api);
+	await page.goto("/stats");
+	await expect(
+		page.getByRole("cell", { name: "Ad failed to show" }),
+	).toBeVisible();
+}
+
+const frame = (page: Page) =>
+	page.getByRole("region", { name: "Statistics table" });
+
+/** How far the page and the table frame are wider than what they show. */
+async function overflow(page: Page) {
+	const pageOverflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - window.innerWidth,
+	);
+	const frameOverflow = await frame(page).evaluate(
+		(el) => el.scrollWidth - el.clientWidth,
+	);
+	return { pageOverflow, frameOverflow };
+}
+
+test.describe("Stats", () => {
+	for (const size of [SMALL_PHONE, PHONE]) {
+		test(`at ${size.width} px the table scrolls in its own frame, by keyboard too`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openStats(page, api);
+
+			const { pageOverflow, frameOverflow } = await overflow(page);
+			expect(pageOverflow).toBeLessThanOrEqual(0);
+			expect(frameOverflow).toBeGreaterThan(0);
+
+			await frame(page).focus();
+			await page.keyboard.press("ArrowRight");
+			await expect
+				.poll(() => frame(page).evaluate((el) => el.scrollLeft))
+				.toBeGreaterThan(0);
+		});
+	}
+
+	test("at 1280 px the whole table fits", async ({ page, api }) => {
+		await page.setViewportSize(DESKTOP);
+		await openStats(page, api);
+		const { pageOverflow, frameOverflow } = await overflow(page);
+		expect(pageOverflow).toBeLessThanOrEqual(0);
+		expect(frameOverflow).toBeLessThanOrEqual(0);
+	});
+
+	test("shows names in words and asks again after a Group by click", async ({
+		page,
+		api,
+	}) => {
+		await openStats(page, api);
+		await expect(page.getByRole("cell", { name: "Bid won" })).toBeVisible();
+		await expect(page.getByRole("cell", { name: "AdTell ad" })).toBeVisible();
+		await expect(
+			page.getByRole("cell", { name: "13 Dec 2026" }).first(),
+		).toBeVisible();
+
+		const group = page.getByRole("group", { name: "Group by" });
+		await group.getByRole("button", { name: "Adapter" }).click();
+		await expect
+			.poll(() => api.calls.filter((c) => c.startsWith(STATS)).at(-1) ?? "")
+			.toContain("groupBy=day%2Cevent&");
+		await expect(
+			page.getByRole("columnheader", { name: /^Adapter/ }),
+		).toHaveCount(0);
+	});
+
+	test("the chart names days like the table", async ({ page, api }) => {
+		await openStats(page, api);
+		await page.getByRole("button", { name: "Chart" }).click();
+		const dialog = page.getByRole("dialog");
+		// Axis ticks; the ISO day must not show anywhere in the chart
+		await expect(
+			dialog.getByText("13 Dec", { exact: true }).first(),
+		).toBeVisible();
+		await expect(dialog.getByText("2026-12-13")).toHaveCount(0);
+	});
+
+	test("the edge shadow style is built and the table stays put when one choice is left", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(PHONE);
+		await openStats(page, api);
+		// Not proof that the shadow shows (screenshots are), but a missing utility gives "none"
+		const background = await frame(page).evaluate(
+			(el) => getComputedStyle(el).backgroundImage,
+		);
+		expect(background).toContain("radial-gradient");
+
+		const before = await frame(page).boundingBox();
+		const group = page.getByRole("group", { name: "Group by" });
+		await group.getByRole("button", { name: "Day" }).click();
+		await group.getByRole("button", { name: "Adapter" }).click();
+		await expect(group.getByText("Keep at least one.")).toBeVisible();
+		const after = await frame(page).boundingBox();
+		expect(after?.y).toBe(before?.y);
+	});
+});

@@ -43,7 +43,10 @@ const MAX_DOMAIN_CHARS = 253;
  * The Prebid events relayed to the backend. With `pageLoad`, the only names it stores: any other
  * name still gets 204 but is dropped.
  */
-const PREBID_EVENTS = [
+/** The `adapter` every relayed Prebid event carries; Stats names it (`PREBID_ADAPTER` in `src/config/analytics.ts`). */
+export const PREBID_ADAPTER = "prebid";
+
+export const PREBID_EVENTS = [
 	"auctionInit",
 	"auctionEnd",
 	"bidRequested",
@@ -349,7 +352,7 @@ function subscribeToPrebid() {
 			onEvent.call(window.pbjs, name, (data) => {
 				// Some payloads are arrays (bidTimeout); only plain objects carry fields
 				const fields = data && !Array.isArray(data) ? data : {};
-				emit({ ...fields, adapter: "prebid", event: name });
+				emit({ ...fields, adapter: PREBID_ADAPTER, event: name });
 			});
 		}
 	});

@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { MODAL_TEXT } from "@/components/ui/Modal";
 import { METRICS } from "../constants/metrics";
 import type { StatRow } from "../types";
-import { CHART_DIALOG_TITLE, ChartModal } from "./ChartModal";
+import {
+	CHART_DIALOG_TITLE,
+	ChartModal,
+	dayTick,
+	dayTitle,
+} from "./ChartModal";
 
 const ROWS: StatRow[] = [
 	{ day: "2026-12-08", count: 120, wins: 4, cpmAvg: 1.25 },
@@ -109,5 +114,21 @@ describe("ChartModal", () => {
 		fireEvent.click(backdrop);
 
 		await expectClosedWithFocusOn(trigger);
+	});
+});
+
+// Recharts draws no axis in jsdom (zero-size container), so the formatters are checked directly
+describe("chart day labels", () => {
+	it("shows 13 Dec on the axis and 13 Dec 2026 in the tooltip", () => {
+		expect(dayTick("2026-12-13")).toBe("13 Dec");
+		expect(dayTitle("2026-12-13")).toBe("13 Dec 2026");
+	});
+
+	it("keeps a value that is not a day as it is", () => {
+		// Rows not grouped by day have no day: the axis key is ""
+		expect(dayTick("")).toBe("");
+		expect(dayTitle("")).toBe("");
+		expect(dayTick("2026-02-30")).toBe("2026-02-30");
+		expect(dayTick(7)).toBe("");
 	});
 });

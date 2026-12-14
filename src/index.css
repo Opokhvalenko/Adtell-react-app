@@ -102,6 +102,22 @@ html.dark {
   grid-template-columns: 300px minmax(0, 1fr) 300px;
 }
 
+/*
+ * A shadow on the side that has more to scroll (wide tables on phones). The two surface-coloured
+ * covers move with the content (`local`) and hide a shadow once its edge is reached; the shadows
+ * stay at the frame's edges (`scroll`). Pure CSS: no scroll listeners.
+ */
+@utility scroll-fade-x {
+  --fade-size: --spacing(4);
+  --fade-shadow: color-mix(in oklab, var(--app-fg) 15%, transparent);
+  background:
+    linear-gradient(to right, var(--app-surface) 30%, transparent) left center / calc(var(--fade-size) * 2) 100% no-repeat local,
+    linear-gradient(to left, var(--app-surface) 30%, transparent) right center / calc(var(--fade-size) * 2) 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--fade-shadow), transparent) left center / var(--fade-size) 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--fade-shadow), transparent) right center / var(--fade-size) 100% no-repeat scroll,
+    var(--app-surface);
+}
+
 @layer base {
   body { @apply bg-page text-fg antialiased; }
 }

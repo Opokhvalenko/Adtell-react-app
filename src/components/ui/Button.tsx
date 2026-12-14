@@ -1,7 +1,7 @@
 import { forwardRef } from "react";
 import { cn } from "@/lib/cn";
 
-export type Variant = "primary" | "secondary" | "ghost" | "danger";
+export type Variant = "primary" | "secondary" | "ghost" | "danger" | "toggle";
 /** `cn` only joins classes, so sizes live here instead of being overridden by className. */
 export type Size = "md" | "sm" | "icon";
 
@@ -27,11 +27,16 @@ const sizes: Record<Size, string> = {
 const variants: Record<Variant, string> = {
 	primary:
 		"bg-accent-solid text-on-accent font-semibold hover:bg-accent-solid-hover focus-visible:ring-accent",
+	// `aria-disabled` (focusable, with a reason) looks disabled and does not react to hover
 	secondary:
-		"border border-border bg-surface text-fg hover:bg-surface-2 focus-visible:ring-accent",
+		"border border-border bg-surface text-fg hover:bg-surface-2 focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-surface",
 	ghost: "text-fg hover:bg-surface-2 focus-visible:ring-accent",
 	danger:
 		"bg-red-700 text-white font-semibold hover:bg-red-800 focus-visible:ring-red-500",
+	// An on/off choice: the caller sets `aria-pressed`; `aria-disabled` keeps it focusable and its
+	// look (a locked pressed button must not look less pressed than an unpressed one)
+	toggle:
+		"border border-border bg-surface-2/50 text-fg hover:bg-surface aria-pressed:border-accent aria-pressed:bg-surface aria-disabled:cursor-not-allowed focus-visible:ring-accent",
 };
 
 /**

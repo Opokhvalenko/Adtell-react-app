@@ -6,10 +6,13 @@ import {
 	Controls,
 	type ControlsProps,
 	ExportActions,
+	GROUP_TEXT,
 	RETENTION_TEXT,
 } from "./Controls";
 
-function setup(range: Partial<Pick<ControlsProps, "from" | "to">> = {}) {
+function setup(
+	range: Partial<Pick<ControlsProps, "from" | "to" | "groupBy">> = {},
+) {
 	const props: ControlsProps = {
 		from: "2026-12-01",
 		to: "2026-12-03",
@@ -28,17 +31,55 @@ function setup(range: Partial<Pick<ControlsProps, "from" | "to">> = {}) {
 	return props;
 }
 
+/** A December 2026 calendar day's name; ICU versions differ on the comma after the weekday. */
 const dayName = (day: number) =>
-	new Date(2026, 11, day).toLocaleDateString(undefined, { dateStyle: "full" });
+	new RegExp(`^[A-Z][a-z]+,? ${day} December 2026$`);
 
 const trigger = () => screen.getByRole("button", { name: /Dates \(UTC\)/ });
 
 describe("date range picker", () => {
 	it("names the trigger with the chosen range", () => {
 		setup();
+		expect(trigger()).toHaveAccessibleName("Dates (UTC) 1 Dec – 3 Dec 2026");
+	});
+
+	it("names one day once", () => {
+		setup({ from: "2026-12-14", to: "2026-12-14" });
+		expect(trigger()).toHaveAccessibleName("Dates (UTC) 14 Dec 2026");
+	});
+
+	it("shows a value that is not a real day as it is", () => {
+		setup({ from: "2026-02-30", to: "2026-03-02" });
 		expect(trigger()).toHaveAccessibleName(
-			"Dates (UTC) 12/01/2026 - 12/03/2026",
+			"Dates (UTC) 2026-02-30 – 2026-03-02",
 		);
+	});
+
+	// The calendar used the browser language and the local zone before; now it names its own days
+	describe.each([
+		["en-US", "Europe/Kyiv"],
+		["fr-FR", "America/Los_Angeles"],
+	])("under %s in %s", (language, zone) => {
+		afterEach(() => vi.unstubAllGlobals());
+
+		it.each([1, 31])("names day %i of December in English", async (day) => {
+			vi.stubGlobal("navigator", {
+				...navigator,
+				language,
+				languages: [language],
+			});
+			await withTimeZone(zone, () => {
+				setup({ from: "2026-12-01", to: "2026-12-03" });
+				fireEvent.click(trigger());
+				expect(screen.getByText("December 2026")).toBeVisible();
+				expect(
+					screen.getByRole("button", { name: dayName(day) }),
+				).toBeVisible();
+				expect(
+					screen.getByRole("button", { name: /^Tuesday,? 1 December 2026$/ }),
+				).toBeVisible();
+			});
+		});
 	});
 
 	it("picks a range with two clicks, in any order", () => {
@@ -91,7 +132,7 @@ describe("date range picker", () => {
 describe("retention hint", () => {
 	/** 10:00 UTC: the backend has already deleted the first 10 hours of 2026-12-06. */
 	const NOW = new Date("2026-12-14T10:00:00Z");
-	const FIRST_FULL_DAY = "12/07/2026";
+	const FIRST_FULL_DAY = "7 Dec 2026";
 
 	function setupAt(now: Date, range: Pick<ControlsProps, "from" | "to">) {
 		vi.useFakeTimers({ toFake: ["Date"] });
@@ -139,7 +180,7 @@ describe("retention hint", () => {
 		[
 			"partial on day 9",
 			"2026-12-09T12:00:00Z",
-			RETENTION_TEXT.partial("12/02/2026"),
+			RETENTION_TEXT.partial("2 Dec 2026"),
 		],
 	])("treats This Month as %s", (_case, now, text) => {
 		setupAt(new Date(now), { from: "2026-12-01", to: "2026-12-31" });
@@ -183,5 +224,54 @@ describe("ExportActions", () => {
 		for (const button of screen.getAllByRole("button")) {
 			expect(button).toBeDisabled();
 		}
+	});
+});
+
+describe("Group by", () => {
+	const chip = (name: string) => screen.getByRole("button", { name });
+
+	it("shows the grouping as pressed buttons in a named group", () => {
+		setup({ groupBy: "day,adapter" });
+		expect(
+			screen.getByRole("group", { name: GROUP_TEXT.legend }),
+		).toBeVisible();
+		expect(chip("Day")).toHaveAttribute("aria-pressed", "true");
+		expect(chip("Event")).toHaveAttribute("aria-pressed", "false");
+		expect(chip("Adapter")).toHaveAttribute("aria-pressed", "true");
+		// Not by colour alone: a pressed button has a check mark
+		expect(chip("Day").querySelector("svg")).not.toBeNull();
+		expect(chip("Event").querySelector("svg")).toBeNull();
+	});
+
+	it.each([
+		["day,adapter", "Event", "day,event,adapter"],
+		["adapter", "Day", "day,adapter"],
+		["day,event", "Day", "event"],
+		// A saved view in any order still gives the backend order
+		["event, day,foo", "Adapter", "day,event,adapter"],
+	])("from %j, a click on %s sets %j", (groupBy, name, expected) => {
+		const props = setup({ groupBy });
+		fireEvent.click(chip(name));
+		expect(props.setGroupBy).toHaveBeenCalledWith(expected);
+	});
+
+	it("keeps the last pressed button and says why", () => {
+		const props = setup({ groupBy: "event" });
+		const last = chip("Event");
+		expect(last).toHaveAttribute("aria-disabled", "true");
+		expect(last).toHaveAccessibleDescription(GROUP_TEXT.keepOne);
+		// Still focusable, so a keyboard user hears the reason
+		expect(last).not.toBeDisabled();
+		fireEvent.click(last);
+		expect(props.setGroupBy).not.toHaveBeenCalled();
+		expect(chip("Day")).not.toHaveAttribute("aria-disabled");
+	});
+
+	it("has no hint with two or more pressed, and the hint line keeps its place", () => {
+		setup({ groupBy: "day,event" });
+		expect(chip("Day")).not.toHaveAttribute("aria-describedby");
+		expect(screen.queryByText(GROUP_TEXT.keepOne)).not.toBeInTheDocument();
+		const group = screen.getByRole("group", { name: GROUP_TEXT.legend });
+		expect(group.querySelector("p")).toHaveClass("min-h-4");
 	});
 });

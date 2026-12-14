@@ -1,6 +1,7 @@
 import {
 	CalendarDays,
 	ChartLine,
+	Check,
 	ChevronLeft,
 	ChevronRight,
 	Copy,
@@ -10,7 +11,16 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { EVENT_RETENTION_DAYS } from "@/config/analytics";
+import {
+	formatAbsoluteDate,
+	formatDayRange,
+	formatFullDate,
+	formatMonthYear,
+} from "@/lib/format";
+import { GROUP_LABELS } from "../constants/eventNames";
+import { GROUP_KEYS, type GroupKey } from "../types";
 import { addDays, utcToday } from "../utils/dates";
+import { groupByParam, parseGroupBy, toggleGroupKey } from "../utils/groupBy";
 
 /** One look for every filter field on the page: date button, text input, select. */
 const FIELD =
@@ -34,6 +44,15 @@ export type ControlsProps = {
 	onLoadView: (name: string) => void;
 };
 
+export const EXPORT_TEXT = {
+	chartNeedsDay: "The chart needs Group by Day.",
+} as const;
+
+export const GROUP_TEXT = {
+	legend: "Group by",
+	keepOne: "Keep at least one.",
+} as const;
+
 /** The line under the filters about how long the backend keeps the events Stats reads. */
 export const RETENTION_TEXT = {
 	kept: `Events are kept for ${EVENT_RETENTION_DAYS} days.`,
@@ -52,17 +71,13 @@ function firstFullDataDay(now = new Date()): string {
 type ExportActionsProps = {
 	/** Nothing to export yet (loading, error or no rows). */
 	disabled?: boolean;
+	/** The rows have no day (not grouped by Day): a chart over time has nothing to draw. */
+	noDays?: boolean;
 	onOpenChart: () => void;
 	onExportCSV: () => void;
 	onCopyCSV: () => void;
 };
 
-function fmtDisplay(d: Date) {
-	const mm = `${d.getMonth() + 1}`.padStart(2, "0");
-	const dd = `${d.getDate()}`.padStart(2, "0");
-	const yyyy = d.getFullYear();
-	return `${mm}/${dd}/${yyyy}`;
-}
 function parseYMD(s: string) {
 	const [y, m, d] = s.split("-").map(Number);
 	return new Date(y, (m || 1) - 1, d || 1);
@@ -162,7 +177,8 @@ function DateRangePickerLite({
 		return cells;
 	}, [cursor]);
 
-	const label = `${fmtDisplay(parseYMD(from))} - ${fmtDisplay(parseYMD(to))}`;
+	// The app's one date format; raw days if a value is not a real day
+	const label = formatDayRange(from, to) ?? `${from} – ${to}`;
 
 	const presets: Array<{ label: string; calc: () => [Date, Date] }> = [
 		{
@@ -306,10 +322,8 @@ function DateRangePickerLite({
 							<ChevronLeft aria-hidden="true" className="size-4" />
 						</button>
 						<div className="text-sm font-semibold text-fg">
-							{cursor.toLocaleString(undefined, {
-								month: "long",
-								year: "numeric",
-							})}
+							{/* From the calendar day's own text: no zone or browser language can shift it */}
+							{formatMonthYear(toYMD(cursor)) ?? toYMD(cursor)}
 						</div>
 						<button
 							type="button"
@@ -339,12 +353,10 @@ function DateRangePickerLite({
 									type="button"
 									onClick={() => pickDay(cell.date as Date)}
 									aria-pressed={isInRange(cell.date as Date)}
-									aria-label={(cell.date as Date).toLocaleDateString(
-										undefined,
-										{
-											dateStyle: "full",
-										},
-									)}
+									aria-label={
+										formatFullDate(toYMD(cell.date as Date)) ??
+										toYMD(cell.date as Date)
+									}
 									className={[
 										"h-9 rounded-control text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
 										isInRange(cell.date as Date)
@@ -394,6 +406,56 @@ function DateRangePickerLite({
 	);
 }
 
+/**
+ * Group by as on/off buttons: the only place it is edited. The last pressed one stays (the
+ * backend always groups by something) and says why, instead of being silently disabled.
+ */
+function GroupByChoice({
+	groupBy,
+	setGroupBy,
+}: Pick<ControlsProps, "groupBy" | "setGroupBy">) {
+	const hintId = useId();
+	const keys = parseGroupBy(groupBy);
+	const onlyOne = keys.length === 1;
+
+	function toggle(key: GroupKey) {
+		setGroupBy(groupByParam(toggleGroupKey(keys, key)));
+	}
+
+	return (
+		<fieldset className="min-w-0">
+			<legend className={FIELD_LABEL}>{GROUP_TEXT.legend}</legend>
+			<div className="flex flex-wrap gap-2">
+				{GROUP_KEYS.map((key) => {
+					const pressed = keys.includes(key);
+					const locked = pressed && onlyOne;
+					return (
+						<Button
+							key={key}
+							variant="toggle"
+							size="sm"
+							aria-pressed={pressed}
+							aria-disabled={locked || undefined}
+							aria-describedby={locked ? hintId : undefined}
+							onClick={() => {
+								if (!locked) toggle(key);
+							}}
+						>
+							{/* Pressed is shown by a mark too, not by colour alone (WCAG 1.4.1) */}
+							{pressed && <Check aria-hidden="true" className="size-4" />}
+							{GROUP_LABELS[key]}
+						</Button>
+					);
+				})}
+			</div>
+			{/* The line keeps its height, so the hint never moves the table */}
+			<p id={hintId} className="mt-1 min-h-4 text-xs text-muted">
+				{onlyOne ? GROUP_TEXT.keepOne : ""}
+			</p>
+		</fieldset>
+	);
+}
+
 export function Controls(props: ControlsProps) {
 	const {
 		from,
@@ -416,8 +478,9 @@ export function Controls(props: ControlsProps) {
 
 	return (
 		<div className="space-y-2">
-			<div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+			{/* Top-aligned: labels line up, and the Group by hint line hangs below without moving the fields */}
+			<div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-start">
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-start">
 					<DateRangePickerLite
 						from={from}
 						to={to}
@@ -428,15 +491,7 @@ export function Controls(props: ControlsProps) {
 						describedBy={retentionId}
 					/>
 
-					<label className="block w-full sm:w-64">
-						<span className={FIELD_LABEL}>Group by</span>
-						<input
-							value={groupBy}
-							onChange={(e) => setGroupBy(e.target.value)}
-							placeholder="day,event,adapter"
-							className={`${FIELD} font-mono`}
-						/>
-					</label>
+					<GroupByChoice groupBy={groupBy} setGroupBy={setGroupBy} />
 				</div>
 
 				<div className="flex items-end gap-2 lg:ml-auto">
@@ -478,7 +533,9 @@ export function Controls(props: ControlsProps) {
 				className={`text-xs ${partial ? "text-fg" : "text-muted"}`}
 			>
 				{partial
-					? RETENTION_TEXT.partial(fmtDisplay(parseYMD(firstFullDay)))
+					? RETENTION_TEXT.partial(
+							formatAbsoluteDate(firstFullDay) ?? firstFullDay,
+						)
 					: RETENTION_TEXT.kept}
 			</p>
 		</div>
@@ -487,13 +544,29 @@ export function Controls(props: ControlsProps) {
 /** Page-level actions; they sit in the page header next to the title. */
 export function ExportActions({
 	disabled,
+	noDays,
 	onOpenChart,
 	onExportCSV,
 	onCopyCSV,
 }: ExportActionsProps) {
+	const reasonId = useId();
+	// Kept focusable with the reason attached, so keyboard and screen-reader users get it too
+	const chartBlocked = !disabled && Boolean(noDays);
 	return (
 		<div className="flex items-center gap-2">
-			<Button size="sm" disabled={disabled} onClick={onOpenChart}>
+			<span id={reasonId} className="sr-only">
+				{chartBlocked ? EXPORT_TEXT.chartNeedsDay : ""}
+			</span>
+			<Button
+				size="sm"
+				disabled={disabled}
+				aria-disabled={chartBlocked || undefined}
+				aria-describedby={chartBlocked ? reasonId : undefined}
+				title={chartBlocked ? EXPORT_TEXT.chartNeedsDay : undefined}
+				onClick={() => {
+					if (!chartBlocked) onOpenChart();
+				}}
+			>
 				<ChartLine aria-hidden="true" className="size-4" />
 				Chart
 			</Button>
