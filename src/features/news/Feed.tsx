@@ -37,7 +37,6 @@ export const FEED_TEXT = {
 	readMore: "Read more",
 	latestStory: "Latest story",
 	topStory: "Top story",
-	utc: "UTC",
 	errorTitle: "Failed to load feed",
 	errorBody: "The news server did not answer. It may still be waking up.",
 	retry: "Try again",
@@ -62,13 +61,14 @@ const SKELETON_ROWS = 5;
  * refreshed (the API does not say), and a date too far ahead is a bad value, not the newest.
  */
 function newestDate(items: FeedItem[]): string | null {
-	let newest: Date | null = null;
+	let newest: { date: Date; value: string } | null = null;
 	for (const item of items) {
 		const date = parseDate(item.date);
-		if (!date || isTooFarAhead(date)) continue;
-		if (!newest || date > newest) newest = date;
+		if (!date || !item.date || isTooFarAhead(date)) continue;
+		if (!newest || date > newest.date) newest = { date, value: item.date };
 	}
-	return newest ? formatAbsoluteDate(newest) : null;
+	// The raw value, so a day with no time stays a day
+	return newest ? formatAbsoluteDate(newest.value) : null;
 }
 
 export default function Feed() {
@@ -122,7 +122,7 @@ export default function Feed() {
 					{latest && (
 						<>
 							{" "}
-							· {FEED_TEXT.latestStory} {latest} {FEED_TEXT.utc}
+							· {FEED_TEXT.latestStory} {latest}
 						</>
 					)}
 				</p>

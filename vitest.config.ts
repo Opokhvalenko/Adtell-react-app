@@ -24,6 +24,8 @@ export default defineConfig({
 	plugins: [react()],
 	test: {
 		environment: "jsdom",
+		// Explicit: the TZ pin in src/test/setup.ts needs a real process per worker
+		pool: "forks",
 		globals: true,
 		setupFiles: "src/test/setup.ts",
 		include: ["src/**/*.{test,spec}.{ts,tsx,js,jsx}"],

@@ -17,13 +17,13 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { formatAbsoluteDate } from "@/lib/format";
 import { queryClient } from "@/lib/query";
 import { BUSY_TEXT } from "@/lib/requestError";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
 import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
 import { createFakeServer, jsonResponse as json } from "@/test/fakeServer";
+import { withTimeZone } from "@/test/withTimeZone";
 import { MY_ADS_URL } from "./api";
 import MyAdsPage from "./MyAdsPage";
 import {
@@ -252,12 +252,10 @@ describe("MyAdsPage — states", () => {
 		);
 		expect(within(rowOf(UNICODE)).getByText(MY_ADS_TEXT.active)).toBeVisible();
 		expect(within(rowOf(LONG)).getByText(MY_ADS_TEXT.paused)).toBeVisible();
-		const created = formatAbsoluteDate(UNICODE.createdAt);
-		expect(created).not.toBeNull();
-		expect(within(rowOf(UNICODE)).getByText(created ?? "")).toHaveAttribute(
-			"datetime",
-			UNICODE.createdAt,
-		);
+		// UTC: the test setup pins the zone
+		expect(
+			within(rowOf(UNICODE)).getByText("14 Dec 2026, 06:27"),
+		).toHaveAttribute("datetime", UNICODE.createdAt);
 		// A name the full BE length is all there, with the full text in `title`
 		expect(screen.getByTitle(LONG.name)).toHaveAttribute("title", LONG.name);
 
@@ -266,6 +264,15 @@ describe("MyAdsPage — states", () => {
 			"href",
 			PATHS.createAd,
 		);
+	});
+
+	it("shows Created in the visitor's zone (switches TZ at runtime)", async () => {
+		await withTimeZone("Europe/Prague", async () => {
+			await renderWith(ADS);
+			expect(
+				within(rowOf(UNICODE)).getByText("14 Dec 2026, 07:27"),
+			).toHaveAttribute("datetime", UNICODE.createdAt);
+		});
 	});
 
 	it("each row's buttons carry the ad name, emoji and all", async () => {

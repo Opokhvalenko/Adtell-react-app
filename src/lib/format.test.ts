@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withTimeZone } from "@/test/withTimeZone";
 import {
 	DATE_TEXT,
 	firstValidDate,
@@ -170,6 +171,70 @@ describe("formatAbsoluteDate", () => {
 		expect(formatAbsoluteDate(undefined)).toBeNull();
 		expect(formatAbsoluteDate("nope")).toBeNull();
 	});
+});
+
+describe("dates in the visitor's zone (switches TZ at runtime: formatters are built per call)", () => {
+	it("runs every other test in UTC (the pin in setup is active)", () => {
+		expect(new Date("2026-06-01T00:00:00Z").getHours()).toBe(0);
+	});
+
+	it("shows an exact time in Prague time, from a string or a Date", async () => {
+		await withTimeZone("Europe/Prague", () => {
+			expect(formatAbsoluteDate("2026-12-14T10:31:00Z")).toBe(
+				"14 Dec 2026, 11:31",
+			);
+			expect(formatAbsoluteDate(new Date("2026-12-14T06:27:00Z"))).toBe(
+				"14 Dec 2026, 07:27",
+			);
+		});
+	});
+
+	it("moves to the next day after local midnight, as 00:30 and not 24:30", async () => {
+		await withTimeZone("Europe/Prague", () => {
+			expect(formatAbsoluteDate("2026-12-14T23:30:00Z")).toBe(
+				"15 Dec 2026, 00:30",
+			);
+		});
+	});
+
+	it("moves a card date to the day before in Los Angeles", async () => {
+		await withTimeZone("America/Los_Angeles", () => {
+			expect(formatArticleDate("2026-12-06T05:00:00Z", NOW)).toBe(
+				"5 Dec 2026, 21:00",
+			);
+		});
+	});
+
+	it("shows a card date far ahead in local time too", async () => {
+		await withTimeZone("Europe/Prague", () => {
+			expect(formatArticleDate("2026-12-11T12:00:00Z", NOW)).toBe(
+				"11 Dec 2026, 13:00",
+			);
+		});
+	});
+
+	it("skips the hour that does not exist when Prague moves to summer time", async () => {
+		await withTimeZone("Europe/Prague", () => {
+			expect(formatAbsoluteDate("2026-03-29T00:59:00Z")).toBe(
+				"29 Mar 2026, 01:59",
+			);
+			expect(formatAbsoluteDate("2026-03-29T01:00:00Z")).toBe(
+				"29 Mar 2026, 03:00",
+			);
+		});
+	});
+
+	it.each(["UTC", "America/Los_Angeles", "Asia/Tokyo", "Pacific/Kiritimati"])(
+		"keeps a day with no time as that day, without a time, in %s",
+		async (zone) => {
+			await withTimeZone(zone, () => {
+				expect(formatAbsoluteDate("2026-12-07")).toBe("7 Dec 2026");
+				expect(formatArticleDate("2026-12-07", NOW)).toBe("7 Dec 2026");
+				expect(formatAbsoluteDate(" 2026-12-07 ")).toBe("7 Dec 2026");
+				expect(formatArticleDate(" 2026-12-07 ", NOW)).toBe("7 Dec 2026");
+			});
+		},
+	);
 });
 
 describe("sourceName", () => {
