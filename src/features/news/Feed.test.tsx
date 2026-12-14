@@ -6,6 +6,7 @@ import { INLINE_SLOT_ID } from "@/components/ads/placements";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
 import { useAuth } from "@/store/auth";
+import { withTimeZone } from "@/test/withTimeZone";
 import Feed, { FEED_TEXT, storyCount } from "./Feed";
 
 const WAKE_UP_TEXT = FEED_TEXT.wakeUp;
@@ -251,10 +252,58 @@ describe("Feed layout", () => {
 		expect(document.querySelectorAll(`#${INLINE_SLOT_ID}`)).toHaveLength(1);
 		// Newest of the stories, not the first one
 		expect(
-			screen.getByText(/Latest story 5 Oct 2025, 10:00 UTC/),
+			screen.getByText(/Latest story 5 Oct 2025, 10:00$/),
 		).toBeInTheDocument();
 		// The newest story date is not a refresh time, so the header never claims one
 		expect(screen.queryByText(/updated/i)).toBeNull();
+	});
+
+	it("shows the card and the newest story in the visitor's zone, without a UTC mark (switches TZ at runtime)", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		mockFetch.mockImplementation(() =>
+			reply(200, { ...FEED, items: [story(1, "2025-10-05T10:00:00Z")] }),
+		);
+		await withTimeZone("Europe/Prague", async () => {
+			renderFeed();
+			expect(await screen.findByText("Story 1")).toBeInTheDocument();
+			// Summer time in Prague: UTC+2
+			expect(
+				screen.getByText(/Latest story 5 Oct 2025, 12:00$/),
+			).toBeInTheDocument();
+			const time = screen.getByText("5 Oct 2025, 12:00");
+			expect(time).toHaveAttribute("datetime", "2025-10-05T10:00:00.000Z");
+			expect(screen.queryByText(/UTC/)).toBeNull();
+		});
+	});
+
+	it("names a newest story with no time as a day, in any zone", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		mockFetch.mockImplementation(() =>
+			reply(200, {
+				...FEED,
+				items: [story(1, "2025-10-01T10:00:00Z"), story(2, "2025-10-07")],
+			}),
+		);
+		await withTimeZone("America/Los_Angeles", async () => {
+			renderFeed();
+			expect(await screen.findByText("Story 2")).toBeInTheDocument();
+			expect(screen.getByText(/Latest story 7 Oct 2025$/)).toBeInTheDocument();
+		});
+	});
+
+	it("counts a day with no time as the start of that day when naming the newest story", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		mockFetch.mockImplementation(() =>
+			reply(200, {
+				...FEED,
+				items: [story(1, "2025-10-07"), story(2, "2025-10-07T03:00:00Z")],
+			}),
+		);
+		renderFeed();
+		expect(await screen.findByText("Story 1")).toBeInTheDocument();
+		expect(
+			screen.getByText(/Latest story 7 Oct 2025, 03:00$/),
+		).toBeInTheDocument();
 	});
 
 	it("skips a story dated far in the future when naming the newest one", async () => {
@@ -272,7 +321,7 @@ describe("Feed layout", () => {
 
 		expect(await screen.findByText("Story 1")).toBeInTheDocument();
 		expect(
-			screen.getByText(/Latest story 1 Oct 2025, 10:00 UTC/),
+			screen.getByText(/Latest story 1 Oct 2025, 10:00$/),
 		).toBeInTheDocument();
 		expect(screen.queryByText("Just now")).toBeNull();
 	});

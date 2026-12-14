@@ -12,25 +12,43 @@ export const DATE_TEXT = {
 	hAgo: (hours: number): string => `${hours} h ago`,
 };
 
-// One fixed locale and zone: the server stores UTC, and a fixed format keeps
-// server-side tests and screenshots stable across machines
-const ABSOLUTE = new Intl.DateTimeFormat("en-GB", {
+// A fixed locale (the UI is English) and the visitor's own zone: an ad created at 11:31
+// in Prague reads 11:31 there. No `timeZone`, so the formatter takes the zone it is built in
+const ABSOLUTE_OPTIONS: Intl.DateTimeFormatOptions = {
 	day: "numeric",
 	month: "short",
 	year: "numeric",
 	hour: "2-digit",
 	minute: "2-digit",
+};
+
+/** Built per call: a formatter fixes the zone when it is created, so one made at import would keep a stale zone. */
+function absoluteFormat(date: Date): string {
+	return new Intl.DateTimeFormat("en-GB", ABSOLUTE_OPTIONS).format(date);
+}
+
+/** A day with no time ("2026-12-07"): the same day in every zone, so its formatters stay in UTC. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MONTH = new Intl.DateTimeFormat("en-GB", {
+	day: "numeric",
+	month: "short",
+	timeZone: "UTC",
+});
+const DAY_MONTH_YEAR = new Intl.DateTimeFormat("en-GB", {
+	day: "numeric",
+	month: "short",
+	year: "numeric",
 	timeZone: "UTC",
 });
 
 /** A date up to this far ahead is clock skew ("Just now"); further ahead it is not "now". */
 const FUTURE_TOLERANCE_MS = 5 * MINUTE_MS;
 
-// `new Date()` is lenient ("08.12" or "foo 2001" become dates), so only the two shapes
-// the API sends are accepted: ISO, and the older `Date.toString()` text
 /**
- * "2026-12-07" (UTC midnight) or "2026-12-07T10:00:00.000Z" / "…+02:00". A time without a zone
- * is rejected: the browser would read it as local time, and the page says UTC.
+ * `new Date()` is lenient ("08.12" or "foo 2001" become dates), so only the two shapes the API
+ * sends are accepted: ISO, and the older `Date.toString()` text.
+ * "2026-12-07" (a day, read as UTC midnight) or "2026-12-07T10:00:00.000Z" / "…+02:00".
+ * A time without a zone is rejected: it is ambiguous, and the browser would guess its own zone.
  */
 const ISO_DATE =
 	/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2}))?$/;
@@ -85,18 +103,29 @@ export function isTooFarAhead(date: Date, now: number = Date.now()): boolean {
 	return date.getTime() - now > FUTURE_TOLERANCE_MS;
 }
 
-/** "5 Oct 2025, 20:04" (UTC), or null when the value is not a date. */
+/** True for "2026-12-07": a day with no time, the same day in every zone. */
+function isDayOnly(value: Date | string | null | undefined): value is string {
+	return typeof value === "string" && DAY.test(value.trim());
+}
+
+/**
+ * "5 Oct 2025, 20:04" in the visitor's zone, "7 Dec 2026" for a day with no time
+ * (a string only: a `Date` has lost that, so pass the raw value), or null when the value is not a date.
+ */
 export function formatAbsoluteDate(
 	value: Date | string | null | undefined,
 ): string | null {
 	const date = value instanceof Date ? value : parseDate(value);
 	// An Invalid Date would make Intl throw a RangeError
-	return date && !Number.isNaN(date.getTime()) ? ABSOLUTE.format(date) : null;
+	if (!date || Number.isNaN(date.getTime())) return null;
+	// Local time would move a day to the day before in the Americas, with an invented hour
+	return isDayOnly(value) ? DAY_MONTH_YEAR.format(date) : absoluteFormat(date);
 }
 
 /**
- * Card date: "3 h ago" inside a day, otherwise "5 Oct 2025, 20:04" (UTC).
- * Up to 5 min ahead (clock skew) reads as "Just now"; further ahead, the full date.
+ * Card date: "3 h ago" inside a day, otherwise "5 Oct 2025, 20:04" in the visitor's zone
+ * ("7 Dec 2026" for a day with no time). Up to 5 min ahead (clock skew) reads as "Just now";
+ * further ahead, the full date.
  */
 export function formatArticleDate(
 	value: string | null | undefined,
@@ -104,12 +133,13 @@ export function formatArticleDate(
 ): string {
 	const date = parseDate(value);
 	if (!date) return DATE_TEXT.unknown;
-	if (isTooFarAhead(date, now)) return ABSOLUTE.format(date);
+	if (isDayOnly(value)) return DAY_MONTH_YEAR.format(date);
+	if (isTooFarAhead(date, now)) return absoluteFormat(date);
 	const age = now - date.getTime();
 	if (age < MINUTE_MS) return DATE_TEXT.justNow;
 	if (age < HOUR_MS) return DATE_TEXT.minAgo(Math.floor(age / MINUTE_MS));
 	if (age < DAY_MS) return DATE_TEXT.hAgo(Math.floor(age / HOUR_MS));
-	return ABSOLUTE.format(date);
+	return absoluteFormat(date);
 }
 
 /** "bbc.co.uk" for "https://www.bbc.co.uk/news/1"; null when the link is not a web URL. */
@@ -137,19 +167,6 @@ export function formatCount(value: number): string {
 		? formatFullCount(value)
 		: COMPACT_COUNT.format(value);
 }
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const DAY_MONTH = new Intl.DateTimeFormat("en-GB", {
-	day: "numeric",
-	month: "short",
-	timeZone: "UTC",
-});
-const DAY_MONTH_YEAR = new Intl.DateTimeFormat("en-GB", {
-	day: "numeric",
-	month: "short",
-	year: "numeric",
-	timeZone: "UTC",
-});
 
 function parseDay(value: string): Date | null {
 	if (!DAY.test(value)) return null;
