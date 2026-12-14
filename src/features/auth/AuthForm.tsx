@@ -55,6 +55,7 @@ export const REGISTER_TEXT = {
 	title: "Sign up",
 	subtitle: "Create your account to get started.",
 	submit: "Create account",
+	haveAccount: "Already have an account?",
 } as const;
 
 export default function AuthForm<T extends FieldValues>({

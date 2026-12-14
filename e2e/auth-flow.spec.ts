@@ -174,6 +174,7 @@ test.describe("auth flow", () => {
 			page.getByRole("main").getByText("Article body", { exact: true }),
 		).toBeVisible();
 	});
+
 	test("registering a taken email shows the error, not the server's text", async ({
 		page,
 		api,
@@ -193,10 +194,11 @@ test.describe("auth flow", () => {
 			.getByRole("button", { name: "Create account", exact: true })
 			.click();
 
-		await expect(main.getByRole("alert")).toHaveText(
-			"This email is already registered.",
-		);
+		const alert = main.getByRole("alert");
+		await expect(alert).toHaveText("This email is already registered. Sign in");
 		await expect(page).toHaveURL("/register");
+		await alert.getByRole("link", { name: "Sign in", exact: true }).click();
+		await expect(page).toHaveURL("/login");
 		await expect(page.getByText("duplicate key")).toHaveCount(0);
 	});
 
@@ -280,5 +282,52 @@ test.describe("auth flow", () => {
 		).toBeVisible();
 		await expect(alert).toHaveCount(0);
 		await expect.poll(() => api.count("POST /api/auth/logout")).toBe(2);
+	});
+
+	test("the header switches from Sign up to Sign in and keeps the page to open", async ({
+		page,
+	}) => {
+		await page.goto("/register?next=%2Fstats");
+		const banner = page.getByRole("banner");
+		await expect(
+			banner.getByRole("link", { name: "Sign up", exact: true }),
+		).toHaveAttribute("aria-current", "page");
+		await banner.getByRole("link", { name: "Sign in", exact: true }).click();
+
+		await expect(page).toHaveURL(/\/login\?next=%2Fstats$/);
+		const main = page.getByRole("main");
+		await expect(
+			main.getByText("Sign in to continue to the page you opened.", {
+				exact: true,
+			}),
+		).toBeVisible();
+	});
+
+	test("Show password reveals the text and keeps the caret", async ({
+		page,
+	}) => {
+		await page.goto("/login");
+		const main = page.getByRole("main");
+		const field = main.getByLabel("Password", { exact: true });
+		await field.fill("secret-123");
+		await field.evaluate((el: HTMLInputElement) => el.setSelectionRange(3, 3));
+
+		const toggle = main.getByRole("button", { name: "Show password" });
+		await toggle.click();
+
+		await expect(field).toHaveAttribute("type", "text");
+		await expect(toggle).toHaveAttribute("aria-pressed", "true");
+		await expect(field).toBeFocused();
+		expect(
+			await field.evaluate((el: HTMLInputElement) => [
+				el.selectionStart,
+				el.selectionEnd,
+			]),
+		).toEqual([3, 3]);
+
+		// The toggle never takes Enter: Enter in the field submits the form
+		await field.press("Enter");
+		await expect(main.getByText("Enter a valid email")).toBeVisible();
+		await expect(field).toHaveAttribute("type", "password");
 	});
 });

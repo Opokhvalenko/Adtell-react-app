@@ -300,7 +300,9 @@ describe("after signing in", () => {
 
 	it("Sign up keeps ?next=, and a new account lands on that page", async () => {
 		renderAt("/login?next=%2Fstats");
-		fireEvent.click(await screen.findByRole("link", { name: /sign up/i }));
+		// The form's own link (the header has a «Sign up» too)
+		const main = await screen.findByRole("main");
+		fireEvent.click(within(main).getByRole("link", { name: /sign up/i }));
 
 		expect(
 			await screen.findByRole("heading", { name: /sign up/i }),
@@ -310,7 +312,10 @@ describe("after signing in", () => {
 		fireEvent.change(screen.getByLabelText(/email/i), {
 			target: { value: "new@example.com" },
 		});
-		const [password, confirm] = screen.getAllByLabelText(/password/i);
+		const password = screen.getByLabelText("Password", { selector: "input" });
+		const confirm = screen.getByLabelText("Confirm Password", {
+			selector: "input",
+		});
 		fireEvent.change(password, { target: { value: "password-123" } });
 		fireEvent.change(confirm, { target: { value: "password-123" } });
 		fireEvent.click(screen.getByRole("button", { name: /create account/i }));

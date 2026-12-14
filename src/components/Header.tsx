@@ -12,10 +12,11 @@ import {
 	Wrench,
 	X,
 } from "lucide-react";
-import { useEffect, useId } from "react";
+import { type ReactNode, useEffect, useId } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { type AuthPath, authLinkTo, isOnPath } from "@/lib/redirect";
 import { reportError } from "@/reporting/errors";
 import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
@@ -131,7 +132,6 @@ function NavLinks({ links, layout, onSelect }: NavLinksProps) {
 function HeaderActions({
 	isLoggedIn,
 	isChecking,
-	onAuthPage = false,
 	isSigningOut,
 	onSignOut,
 	onSelect,
@@ -141,7 +141,6 @@ function HeaderActions({
 	isSigningOut: boolean;
 	/** The session check is still running: only this area waits, the rest of the header does not */
 	isChecking: boolean;
-	onAuthPage?: boolean;
 	onSignOut: () => void;
 	onSelect?: () => void;
 	stacked?: boolean;
@@ -172,19 +171,49 @@ function HeaderActions({
 					<span>{isSigningOut ? NAV_TEXT.signingOut : NAV_TEXT.signOut}</span>
 				</button>
 			) : (
-				// On the sign-in and sign-up pages the form is the action; header links would drop ?next=
-				!onAuthPage && (
-					<span className="flex items-center gap-2">
-						<Link to="/register" onClick={onSelect} className={SIGN_UP_CLASSES}>
-							{NAV_TEXT.signUp}
-						</Link>
-						<Link to="/login" onClick={onSelect} className={SIGN_IN_CLASSES}>
-							{NAV_TEXT.signIn}
-						</Link>
-					</span>
-				)
+				<span className="flex items-center gap-2">
+					<AuthLink
+						to="/register"
+						onSelect={onSelect}
+						className={SIGN_UP_CLASSES}
+					>
+						{NAV_TEXT.signUp}
+					</AuthLink>
+					<AuthLink to="/login" onSelect={onSelect} className={SIGN_IN_CLASSES}>
+						{NAV_TEXT.signIn}
+					</AuthLink>
+				</span>
 			)}
 		</div>
+	);
+}
+
+/**
+ * «Sign in» / «Sign up» in the header. Shown on the auth pages too, so the visitor can switch
+ * forms; there it keeps `?next=` and the saved page, and marks the page that is open.
+ */
+function AuthLink({
+	to,
+	onSelect,
+	className,
+	children,
+}: {
+	to: AuthPath;
+	onSelect?: () => void;
+	className: string;
+	children: ReactNode;
+}) {
+	const location = useLocation();
+	const isCurrent = isOnPath(location.pathname, to);
+	return (
+		<Link
+			{...authLinkTo(to, location)}
+			onClick={onSelect}
+			aria-current={isCurrent ? "page" : undefined}
+			className={className}
+		>
+			{children}
+		</Link>
 	);
 }
 
@@ -210,7 +239,6 @@ export default function Header({
 	const navigate = useNavigate();
 	const links = useNavLinks(isLoggedIn, variant);
 	const { pathname } = useLocation();
-	const onAuthPage = pathname === "/login" || pathname === "/register";
 	const menu = useMobileMenu();
 	const panelId = useId();
 
@@ -269,7 +297,6 @@ export default function Header({
 					<HeaderActions
 						isLoggedIn={isLoggedIn}
 						isChecking={isLoading}
-						onAuthPage={onAuthPage}
 						isSigningOut={logoutPending}
 						onSignOut={handleSignOut}
 					/>
@@ -308,7 +335,6 @@ export default function Header({
 					<HeaderActions
 						isLoggedIn={isLoggedIn}
 						isChecking={isLoading}
-						onAuthPage={onAuthPage}
 						isSigningOut={logoutPending}
 						onSignOut={handleSignOut}
 						onSelect={menu.closeAndFocus}

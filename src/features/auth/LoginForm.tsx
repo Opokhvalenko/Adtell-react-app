@@ -7,7 +7,7 @@ import {
 	apiLogin,
 	authErrorMessage,
 } from "@/lib/auth";
-import { hasPendingRedirect } from "@/lib/redirect";
+import { authLinkTo, hasPendingRedirect } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
 import AuthForm, { AUTH_FIELD_TEXT, LOGIN_TEXT } from "./AuthForm";
 import { LoginSchema, type LoginValues } from "./schemas";
@@ -77,8 +77,7 @@ export default function LoginForm() {
 						{LOGIN_TEXT.noAccount}{" "}
 						<Link
 							// Signing up instead keeps the page the visitor was going to
-							to={{ pathname: "/register", search: location.search }}
-							state={location.state}
+							{...authLinkTo("/register", location)}
 							className="link"
 						>
 							{NAV_TEXT.signUp}
