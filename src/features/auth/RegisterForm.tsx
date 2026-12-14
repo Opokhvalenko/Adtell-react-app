@@ -5,13 +5,17 @@ import { AUTH_ERROR_TEXT, apiRegister, authErrorMessage } from "@/lib/auth";
 import { authLinkTo } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
 import AuthForm, { AUTH_FIELD_TEXT, REGISTER_TEXT } from "./AuthForm";
+import { withPrefillEmail } from "./prefillEmail";
 import { RegisterSchema, type RegisterValues } from "./schemas";
 
 export default function RegisterForm() {
 	const location = useLocation();
 	const { hydrate } = useAuth();
 	const [pending, setPending] = useState(false);
-	const [err, setErr] = useState<string | null>(null);
+	// The email goes with its error: a new submit clears both
+	const [err, setErr] = useState<{ message: string; email?: string } | null>(
+		null,
+	);
 	// Signing in instead keeps the page the visitor was going to
 	const signInLink = authLinkTo("/login", location);
 
@@ -23,16 +27,21 @@ export default function RegisterForm() {
 			submitLabel={REGISTER_TEXT.submit}
 			submitting={pending}
 			error={
-				err === AUTH_ERROR_TEXT.taken ? (
-					// The account exists: offer signing in, to the same page the visitor was going to
+				err?.message === AUTH_ERROR_TEXT.taken && err.email ? (
+					// The account exists: offer signing in, to the same page the visitor was going to,
+					// with the email it is about already filled in
 					<>
-						{err}{" "}
-						<Link {...signInLink} className="link">
+						{err.message}{" "}
+						<Link
+							to={signInLink.to}
+							state={withPrefillEmail(signInLink.state, err.email)}
+							className="link"
+						>
 							{NAV_TEXT.signIn}
 						</Link>
 					</>
 				) : (
-					err
+					err?.message
 				)
 			}
 			fields={[
@@ -66,10 +75,11 @@ export default function RegisterForm() {
 			onSubmit={async (values) => {
 				setErr(null);
 				setPending(true);
+				const email = values.email.trim();
 				try {
-					await apiRegister(values.email.trim(), values.password);
+					await apiRegister(email, values.password);
 				} catch (e) {
-					setErr(authErrorMessage(e));
+					setErr({ message: authErrorMessage(e), email });
 					setPending(false);
 					return;
 				}
@@ -78,7 +88,7 @@ export default function RegisterForm() {
 				// a failed /me must not look like nothing happened (a second submit would say "taken").
 				const confirmed = await hydrate();
 				setPending(false);
-				if (!confirmed) setErr(AUTH_ERROR_TEXT.sessionUnconfirmed);
+				if (!confirmed) setErr({ message: AUTH_ERROR_TEXT.sessionUnconfirmed });
 			}}
 		/>
 	);

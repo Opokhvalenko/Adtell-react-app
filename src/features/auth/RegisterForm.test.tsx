@@ -6,11 +6,13 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { AUTH_ERROR_TEXT, AuthRequestError } from "@/lib/auth";
+import { focusTick } from "@/test/focusTick";
 import { REGISTER_TEXT } from "./AuthForm";
+import LoginForm from "./LoginForm";
 import RegisterForm from "./RegisterForm";
 
 const mockRegister = vi.fn();
@@ -23,6 +25,12 @@ vi.mock("@/lib/auth", async () => ({
 vi.mock("@/store/auth", () => ({
 	useAuth: () => ({ hydrate: mockHydrate }),
 }));
+
+/** The current address, so a test can see where a link went. */
+function WhereAmI() {
+	const { pathname, search } = useLocation();
+	return <output aria-label="location">{pathname + search}</output>;
+}
 
 function renderRegister(entry = "/register") {
 	return render(
@@ -178,5 +186,107 @@ describe("RegisterForm integration", () => {
 		expect(
 			await screen.findByText(AUTH_ERROR_TEXT.sessionUnconfirmed),
 		).toBeInTheDocument();
+	});
+
+	describe("Sign in from «already registered»", () => {
+		/** Both auth pages, so the link can be followed. */
+		function renderAuthPages(entry = "/register") {
+			return render(
+				<MemoryRouter initialEntries={[entry]}>
+					<Routes>
+						<Route path="/register" element={<RegisterForm />} />
+						<Route path="/login" element={<LoginForm />} />
+					</Routes>
+					<WhereAmI />
+				</MemoryRouter>,
+			);
+		}
+
+		const alertSignIn = async () =>
+			within(await screen.findByRole("alert")).getByRole("link", {
+				name: NAV_TEXT.signIn,
+			});
+
+		it("opens Sign in with the email filled in and Password focused, keeping ?next=", async () => {
+			mockRegister.mockRejectedValue(new AuthRequestError(409));
+			renderAuthPages("/register?next=%2Fstats");
+			fillForm("  taken@example.com ");
+			fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+			fireEvent.click(await alertSignIn());
+
+			expect(screen.getByLabelText("location")).toHaveTextContent(
+				"/login?next=%2Fstats",
+			);
+			expect(screen.getByLabelText(/email/i)).toHaveValue("taken@example.com");
+			await waitFor(() => expect(passwordInput("Password")).toHaveFocus());
+		});
+
+		it("carries the email the error is about, not one typed after it", async () => {
+			mockRegister.mockRejectedValue(new AuthRequestError(409));
+			renderAuthPages();
+			fillForm("a@example.com");
+			fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+			const link = await alertSignIn();
+			fireEvent.change(screen.getByLabelText(/email/i), {
+				target: { value: "b@example.com" },
+			});
+
+			fireEvent.click(link);
+
+			expect(screen.getByLabelText(/email/i)).toHaveValue("a@example.com");
+		});
+
+		it("a second «already registered» carries the new email", async () => {
+			mockRegister.mockRejectedValue(new AuthRequestError(409));
+			renderAuthPages();
+			fillForm("a@example.com");
+			fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+			await alertSignIn();
+			fireEvent.change(screen.getByLabelText(/email/i), {
+				target: { value: "b@example.com" },
+			});
+			// The second answer waits until the first alert is gone, so the link clicked is the new one
+			let rejectSecond: (reason: unknown) => void = () => {};
+			mockRegister.mockImplementationOnce(
+				() =>
+					new Promise((_, reject) => {
+						rejectSecond = reject;
+					}),
+			);
+			fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+			await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+			rejectSecond(new AuthRequestError(409));
+
+			fireEvent.click(await alertSignIn());
+
+			expect(screen.getByLabelText(/email/i)).toHaveValue("b@example.com");
+		});
+
+		it("the footer Sign in carries no email", async () => {
+			renderAuthPages();
+			fireEvent.change(screen.getByLabelText(/email/i), {
+				target: { value: "a@example.com" },
+			});
+			fireEvent.click(screen.getByRole("link", { name: NAV_TEXT.signIn }));
+
+			expect(screen.getByLabelText(/email/i)).toHaveValue("");
+			await focusTick();
+			expect(passwordInput("Password")).not.toHaveFocus();
+		});
+
+		it("forgets the email once the visitor switches pages again", async () => {
+			mockRegister.mockRejectedValue(new AuthRequestError(409));
+			renderAuthPages();
+			fillForm("a@example.com");
+			fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+			fireEvent.click(await alertSignIn());
+			expect(screen.getByLabelText(/email/i)).toHaveValue("a@example.com");
+
+			fireEvent.click(screen.getByRole("link", { name: NAV_TEXT.signUp }));
+			fireEvent.click(screen.getByRole("link", { name: NAV_TEXT.signIn }));
+
+			expect(screen.getByLabelText(/email/i)).toHaveValue("");
+		});
 	});
 });

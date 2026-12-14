@@ -10,6 +10,7 @@ import {
 import { authLinkTo, hasPendingRedirect } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
 import AuthForm, { AUTH_FIELD_TEXT, LOGIN_TEXT } from "./AuthForm";
+import { prefillEmailFrom } from "./prefillEmail";
 import { LoginSchema, type LoginValues } from "./schemas";
 
 export default function LoginForm() {
@@ -17,6 +18,8 @@ export default function LoginForm() {
 	const { hydrate } = useAuth();
 	const [pending, setPending] = useState(false);
 	const [err, setErr] = useState<string | null>(null);
+	// Sent here from «already registered» on Sign up: the email is filled in, Password is next
+	const email = prefillEmailFrom(location.state);
 
 	async function signIn(request: () => Promise<unknown>) {
 		setErr(null);
@@ -35,6 +38,10 @@ export default function LoginForm() {
 
 	return (
 		<AuthForm<LoginValues>
+			// The form reads its starting values once: a new email means a new form
+			key={email ?? ""}
+			defaultValues={{ email }}
+			initialFocus={email ? "password" : undefined}
 			title={LOGIN_TEXT.title}
 			subtitle={LOGIN_TEXT.subtitle}
 			schema={LoginSchema}

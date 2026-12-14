@@ -32,6 +32,8 @@ type AuthFormProps<T extends FieldValues> = {
 	submitting?: boolean;
 	/** Shown under the heading, e.g. why the visitor was sent here. */
 	notice?: React.ReactNode;
+	/** A field to focus when the form appears. */
+	initialFocus?: FieldPath<T>;
 };
 
 /** One pair of words across the site: «Sign in» / «Sign out» (+ «Sign up»), never «Login». */
@@ -70,6 +72,7 @@ export default function AuthForm<T extends FieldValues>({
 	error,
 	submitting,
 	notice,
+	initialFocus,
 }: AuthFormProps<T>) {
 	return (
 		// The auth layout already draws the card; the form only fills it
@@ -99,6 +102,7 @@ export default function AuthForm<T extends FieldValues>({
 			<Form<T>
 				schema={schema}
 				defaultValues={defaultValues}
+				initialFocus={initialFocus}
 				onSubmit={onSubmit}
 				className="space-y-6"
 			>

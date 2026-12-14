@@ -35,6 +35,13 @@ test.describe("auth flow", () => {
 		).toBeVisible();
 		await expect(main.getByLabel("Email", { exact: true })).toBeVisible();
 		await expect(main.getByLabel("Password", { exact: true })).toBeVisible();
+		// A plain visit starts empty: nothing filled in, no field focused for the visitor
+		await expect(main.getByLabel("Email", { exact: true })).toHaveValue("");
+		// Focusing runs in a timeout: let one pass, so «not focused» is not just «too early»
+		await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
+		await expect(
+			main.getByLabel("Password", { exact: true }),
+		).not.toBeFocused();
 	});
 
 	test("register page has email, password and confirmation", async ({
@@ -175,7 +182,7 @@ test.describe("auth flow", () => {
 		).toBeVisible();
 	});
 
-	test("registering a taken email shows the error, not the server's text", async ({
+	test("registering a taken email shows the error, not the server's text, and Sign in keeps the email", async ({
 		page,
 		api,
 	}) => {
@@ -185,7 +192,8 @@ test.describe("auth flow", () => {
 		});
 		await page.goto("/register");
 		const main = page.getByRole("main");
-		await main.getByLabel("Email", { exact: true }).fill(USER.email);
+		// Spaces around it, as when pasted: Sign in gets the trimmed email
+		await main.getByLabel("Email", { exact: true }).fill(`  ${USER.email} `);
 		await main.getByLabel("Password", { exact: true }).fill(NEW_PASSWORD);
 		await main
 			.getByLabel("Confirm Password", { exact: true })
@@ -198,7 +206,12 @@ test.describe("auth flow", () => {
 		await expect(alert).toHaveText("This email is already registered. Sign in");
 		await expect(page).toHaveURL("/register");
 		await alert.getByRole("link", { name: "Sign in", exact: true }).click();
+		// No query at all: the email travels in router state, never in the address
 		await expect(page).toHaveURL("/login");
+		await expect(main.getByLabel("Email", { exact: true })).toHaveValue(
+			USER.email,
+		);
+		await expect(main.getByLabel("Password", { exact: true })).toBeFocused();
 		await expect(page.getByText("duplicate key")).toHaveCount(0);
 	});
 
