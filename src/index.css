@@ -43,6 +43,8 @@
   --app-accent-soft: #eeeaff;
   --app-accent-ink: #4b2fd6;
   --app-danger: #b91c1c;
+  /* Success messages (5.0:1 on surface). Copied by the BE create-ad form; no FE user yet */
+  --app-success: #15803d;
   /* Chart series 2 and 3 (series 1 is the accent): ≥ 3:1 against the surface */
   --app-chart-2: #0e7490;
   --app-chart-3: #c2410c;
@@ -63,6 +65,7 @@ html.dark {
   --app-accent-soft: #2a2350;
   --app-accent-ink: #c9beff;
   --app-danger: #f87171;
+  --app-success: #4ade80;
   --app-chart-2: #22d3ee;
   --app-chart-3: #fb923c;
 }
@@ -81,6 +84,7 @@ html.dark {
   --color-accent-soft: var(--app-accent-soft);
   --color-accent-ink: var(--app-accent-ink);
   --color-danger: var(--app-danger);
+  --color-success: var(--app-success);
 }
 
 @theme {

@@ -1,38 +1,65 @@
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { API_ORIGIN } from "@/lib/apiBase";
+import { CREATE_AD_TEXT } from "./createAdText";
 
 /** Same origin in production too (Vercel rewrite), so the page gets the session cookie. */
-const src = `${API_ORIGIN}/create-lineitem`;
+const FORM_URL = `${API_ORIGIN}/create-lineitem`;
 
-type Msg =
-	| { type: "resize"; height: number }
-	| { type: "ready" }
-	| { type: "ack" };
+type ResizeMsg = { type: "resize"; height: number };
 
 const MIN_HEIGHT = 600;
+/** Height before the form's first `resize` message; the skeleton fills it meanwhile. */
+const START_HEIGHT = 1200;
+/** The form posts `ready` from its own `load`; without it by then the page counts as broken. */
+export const READY_TIMEOUT_MS = 15_000;
+const THEME_DEBOUNCE_MS = 50;
 
-function isResizeMsg(
-	d: Msg | unknown,
-): d is { type: "resize"; height: number } {
+function isDarkNow(): boolean {
+	return document.documentElement.classList.contains("dark");
+}
+
+/**
+ * The theme rides in the first URL only, so the form paints in the right colours at once.
+ * Later changes go by postMessage: changing `src` would reload the frame and lose the input.
+ */
+function initialFrameSrc(): string {
+	return `${FORM_URL}?theme=${isDarkNow() ? "dark" : "light"}`;
+}
+
+function messageType(d: unknown): unknown {
+	return d && typeof d === "object"
+		? (d as { type?: unknown }).type
+		: undefined;
+}
+
+function isResizeMsg(d: unknown): d is ResizeMsg {
 	return (
-		!!d && typeof d === "object" && (d as { type?: unknown }).type === "resize"
+		messageType(d) === "resize" &&
+		Number.isFinite((d as { height?: unknown }).height)
 	);
 }
 
 export default function CreateAdShadow() {
 	const frameRef = useRef<HTMLIFrameElement>(null);
-	const [loading, setLoading] = useState(true);
+	const [frameSrc] = useState(initialFrameSrc);
+	const [ready, setReady] = useState(false);
 	const [broken, setBroken] = useState(false);
 
 	useEffect(() => {
-		const expected = new URL(src, window.location.origin).origin;
+		if (ready) return;
+		const timer = window.setTimeout(() => setBroken(true), READY_TIMEOUT_MS);
+		return () => window.clearTimeout(timer);
+	}, [ready]);
+
+	useEffect(() => {
+		const expected = new URL(FORM_URL, window.location.origin).origin;
 
 		let lastDark: boolean | undefined;
 		let debounceTimer: number | undefined;
 
 		const postTheme = (win: Window) => {
-			const dark = document.documentElement.classList.contains("dark");
+			const dark = isDarkNow();
 			if (dark === lastDark) return;
 			lastDark = dark;
 			try {
@@ -44,20 +71,26 @@ export default function CreateAdShadow() {
 
 		const scheduleTheme = (win: Window) => {
 			if (debounceTimer !== undefined) window.clearTimeout(debounceTimer);
-			debounceTimer = window.setTimeout(() => postTheme(win), 50);
+			debounceTimer = window.setTimeout(
+				() => postTheme(win),
+				THEME_DEBOUNCE_MS,
+			);
 		};
 
-		const onMessage = (e: MessageEvent<Msg>) => {
+		const onMessage = (e: MessageEvent<unknown>) => {
 			const win = frameRef.current?.contentWindow;
 			if (!win || e.source !== win || e.origin !== expected) return;
 
-			if (isResizeMsg(e.data) && typeof e.data.height === "number") {
+			if (isResizeMsg(e.data)) {
 				const el = frameRef.current;
 				if (el?.style)
 					el.style.height = `${Math.max(MIN_HEIGHT, e.data.height)}px`;
 				return;
 			}
-			if (e.data?.type === "ready") {
+			if (messageType(e.data) === "ready") {
+				// A late `ready` (slow cold start) still wins over the timeout: the form did load
+				setReady(true);
+				setBroken(false);
 				lastDark = undefined;
 				postTheme(win);
 			}
@@ -97,60 +130,79 @@ export default function CreateAdShadow() {
 		};
 	}, []);
 
+	const loading = !ready && !broken;
+
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Create ad"
-				description="Upload a creative and set its size, price and targeting."
+				title={CREATE_AD_TEXT.title}
+				description={CREATE_AD_TEXT.description}
 			/>
 
-			<div className="relative overflow-hidden rounded-card border border-border bg-surface">
-				{loading && !broken && (
-					<div className="absolute inset-0 grid place-items-center">
-						<div className="animate-pulse text-sm text-muted">
-							Loading form…
+			<div
+				className="relative overflow-hidden rounded-card border border-border bg-surface"
+				aria-busy={loading}
+			>
+				{loading && (
+					<div className="absolute inset-0 z-10 bg-surface p-6">
+						<output className="sr-only">{CREATE_AD_TEXT.loading}</output>
+						<div aria-hidden="true" className="animate-pulse space-y-4">
+							<div className="h-4 w-32 rounded bg-surface-2" />
+							<div className="h-10 w-full rounded-control bg-surface-2" />
+							<div className="h-10 w-full rounded-control bg-surface-2" />
+							<div className="h-4 w-40 rounded bg-surface-2" />
+							<div className="h-10 w-full rounded-control bg-surface-2" />
+							<div className="h-32 w-full rounded-control bg-surface-2" />
+							<div className="h-10 w-36 rounded-control bg-surface-2" />
 						</div>
 					</div>
 				)}
 				{broken && (
-					<div className="p-6 text-sm text-danger">
-						Couldn’t load the form. Open it in a new tab:{" "}
+					<p role="alert" className="p-6 text-sm text-danger">
+						{CREATE_AD_TEXT.broken}{" "}
 						<a
 							className="link break-all"
-							href={src}
+							href={FORM_URL}
 							target="_blank"
 							rel="noreferrer"
 						>
-							{src}
+							{FORM_URL}
 						</a>
-					</div>
+					</p>
 				)}
 
-				<iframe
-					ref={frameRef}
-					src={src}
-					title="Create Line Item"
-					className="block w-full"
-					style={{ height: "1200px", border: 0 }}
-					// Our own server-rendered form: it needs same-origin for the session cookie. The
-					// user's untrusted creative HTML is previewed inside it in a separate iframe whose
-					// sandbox has no allow-same-origin, and the API sanitizes it before storing.
-					sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals"
-					referrerPolicy="strict-origin-when-cross-origin"
-					allow="clipboard-read; clipboard-write"
-					loading="lazy"
-					onLoad={() => setLoading(false)}
-					onError={() => {
-						setLoading(false);
-						setBroken(true);
-					}}
-				/>
+				{/* Never display:none: the frame keeps loading, so a late `ready` can still show it */}
+				<div
+					data-testid="form-frame-wrap"
+					className={broken ? "h-0 overflow-hidden" : undefined}
+				>
+					<iframe
+						ref={frameRef}
+						src={frameSrc}
+						title={CREATE_AD_TEXT.frameTitle}
+						className={`block w-full border-0 transition-opacity${ready ? "" : " opacity-0"}`}
+						style={{ height: `${START_HEIGHT}px` }}
+						inert={!ready}
+						// Our own server-rendered form: it needs same-origin for the session cookie. The
+						// user's untrusted creative HTML is previewed inside it in a separate iframe whose
+						// sandbox is empty, and the API sanitizes it before storing. Top navigation only on
+						// a user's click: the form's «See it on the ad demo page» and «Sign in again» links.
+						sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-top-navigation-by-user-activation"
+						referrerPolicy="strict-origin-when-cross-origin"
+						allow="clipboard-read; clipboard-write"
+					/>
+				</div>
 			</div>
 
 			<p className="text-center text-xs text-muted">
-				If the form doesn’t appear, open it{" "}
-				<a href={src} target="_blank" rel="noreferrer" className="underline">
-					in a new tab
+				{CREATE_AD_TEXT.fallbackBefore}{" "}
+				<a
+					href={FORM_URL}
+					target="_blank"
+					rel="noreferrer"
+					className="underline"
+				>
+					{CREATE_AD_TEXT.fallbackLink}
 				</a>
 				.
 			</p>
