@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportError } from "@/reporting/errors";
-import { composeAdsCss } from "../../../modules/ads.styles.js";
 import {
 	EMPTY_SLOT_TEXT,
 	finishWithoutWinner,
@@ -128,13 +129,34 @@ describe("AdSlot", () => {
 		expect(screen.getByText(AD_SLOT_TEXT.empty)).toBeInTheDocument();
 	});
 
+	it("the ad modules ship their CSS as build stylesheets, never as a runtime <style>", () => {
+		// The page CSP has no 'unsafe-inline' for styles: an injected <style> would be blocked
+		const modules = resolve(__dirname, "../../../modules");
+		for (const [file, sheets] of [
+			["prebid.auction.js", ["ads.css", "prebid.ads.css"]],
+			["google.only.js", ["ads.css"]],
+		] as const) {
+			const code = readFileSync(resolve(modules, file), "utf8");
+			expect(code, file).not.toMatch(/createElement\(\s*["']style["']/);
+			for (const sheet of sheets) {
+				expect(code, file).toContain(`import "/modules/${sheet}";`);
+			}
+		}
+	});
+
 	it("the module's slot CSS leaves colours and corners to the page tokens", () => {
 		// Unlayered module CSS beats Tailwind utilities, so it must not set any of these
-		const slotRule = composeAdsCss({ includeIframe: true }).match(
-			/\.ads-slot\{[^}]*\}/,
-		)?.[0];
-		expect(slotRule).toBeDefined();
-		expect(slotRule).not.toMatch(/background|border|border-radius/);
+		for (const file of ["ads.css", "prebid.ads.css"]) {
+			const css = readFileSync(
+				resolve(__dirname, "../../../modules", file),
+				"utf8",
+			);
+			const slotRules = css.match(/\.ads-slot\s*\{[^}]*\}/g) ?? [];
+			expect(slotRules.length, file).toBeGreaterThan(0);
+			for (const rule of slotRules) {
+				expect(rule, file).not.toMatch(/background|border|border-radius/);
+			}
+		}
 	});
 
 	it("every slot left without a winner ends as the empty bar, not a blank box", () => {

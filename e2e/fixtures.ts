@@ -49,6 +49,9 @@ const STATIC_RESOURCE_TYPES = new Set([
  */
 const AD_PARTNER_HOSTS = [/(^|\.)adtelligent\.com$/];
 
+/** Chrome's console text for anything the Content Security Policy blocked. */
+const CSP_VIOLATION = /Content Security Policy/i;
+
 const HTTP_NOT_IMPLEMENTED = 501;
 const HTTP_SERVER_ERROR = 500;
 
@@ -224,8 +227,18 @@ export const test = base.extend<Fixtures>({
 		}
 	},
 	// Every page goes through the mock table, even in a test that never names `api`
-	page: async ({ page, api }, use) => {
+	page: async ({ page, api, violations }, use) => {
 		void api;
+		// `vite preview` serves the vercel.json CSP. Chrome logs every blocked load, inline script,
+		// style or eval as a console error, in the page and in every frame (also the ad frame
+		// after it rewrote its document, where a DOM listener would be gone)
+		page.on("console", (message) => {
+			if (message.type() === "error" && CSP_VIOLATION.test(message.text())) {
+				violations.push(
+					`CSP in ${message.location().url || page.url()}: ${message.text()}`,
+				);
+			}
+		});
 		await use(page);
 	},
 });

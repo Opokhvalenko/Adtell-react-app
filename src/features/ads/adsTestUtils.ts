@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { playAdFrames, stubSyncAdFrameChannel } from "@/test/adFrame";
 
 export type RequestBidsArgs = {
 	adUnitCodes: string[];
@@ -30,6 +31,7 @@ export type FakePbjs = ReturnType<typeof fakePbjs>;
 /** A fresh module per test: the one-time setup and the auction guard live in module scope. */
 export async function loadModule() {
 	vi.resetModules();
+	stubSyncAdFrameChannel();
 	return import("../../../modules/prebid.auction.js");
 }
 
@@ -92,5 +94,8 @@ export async function answerAuction(
 	index: number,
 ): Promise<void> {
 	await pbjs.requestBids.mock.calls[index][0].bidsBackHandler();
+	// Markup frames load and answer as in a browser (jsdom loads no frame)
+	playAdFrames();
 	await vi.advanceTimersByTimeAsync(SHORT_MS);
+	playAdFrames();
 }

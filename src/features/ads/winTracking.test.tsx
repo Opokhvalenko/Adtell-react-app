@@ -1,6 +1,10 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EMPTY_SLOT_TEXT } from "../../../modules/prebid.auction.js";
+import { creativeIn, playAdFrames } from "@/test/adFrame";
+import {
+	AD_FRAME_SRC,
+	EMPTY_SLOT_TEXT,
+} from "../../../modules/prebid.auction.js";
 import AuctionStats, { AUCTION_TEXT } from "./AuctionStats";
 import {
 	answerAuction,
@@ -150,6 +154,7 @@ describe("a rendered winner is reported as a win (LIVE-09)", () => {
 		await pbjs.requestBids.mock.calls[0][0].bidsBackHandler();
 		late = true;
 		await vi.advanceTimersByTimeAsync(SHORT_MS);
+		playAdFrames();
 
 		expect(frameIn(TOP)).not.toBeNull();
 		expect(bidWon).toHaveBeenCalledTimes(1);
@@ -250,6 +255,7 @@ describe("a rendered winner is reported as a win (LIVE-09)", () => {
 		late = true;
 		await handled;
 		await vi.advanceTimersByTimeAsync(SHORT_MS);
+		playAdFrames();
 
 		expect(
 			document.getElementById(TOP)?.querySelectorAll("iframe"),
@@ -352,7 +358,8 @@ describe("only this auction's bids can win (AFE-R36)", () => {
 		expect(lastAuctionId(pbjs)).not.toBe(firstId);
 		await answerAuction(pbjs, 1);
 
-		expect(frameIn(TOP)?.getAttribute("srcdoc")).toContain("<b>new</b>");
+		expect(frameIn(TOP)?.getAttribute("src")).toBe(AD_FRAME_SRC);
+		expect(creativeIn(frameIn(TOP))).toContain("<b>new</b>");
 	});
 
 	it("with no bid in this auction the slot gets the empty bar, not the old bid", async () => {

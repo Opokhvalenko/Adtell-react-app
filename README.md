@@ -108,9 +108,11 @@ modules/               # Ad modules, bundled by Vite through the virtual:ads-* m
 ├── ownAdServer.js     # Direct-sold line items from the own ad server (/api/bid)
 ├── google.only.js     # Google GAM integration
 ├── analytics.module.js
-└── ads.styles.js
+├── ads.css            # Slot layout shared by the ad modules
+└── prebid.ads.css     # Prebid-only slot and frame rules
 
 public/prebid/prebid.js  # Prebid.js 10.11 bundle built from the fork, committed (see docs/ads/PREBID_BUNDLE.md)
+public/ad-frame.html     # Sandboxed page the creatives run in, with its own CSP (see docs/ads/README.md)
 ```
 
 Ads deep dives: [Prebid bundle: source, hash, rebuild](docs/ads/PREBID_BUNDLE.md) · [Prebid research](docs/ads/PREBID_RESEARCH.md) (`bidWon` and `getHighestCpmBids` vs `onEvent('bidResponse')`) · [Own bidder adapter](docs/ads/POKHVALENKO_ADAPTER.md).

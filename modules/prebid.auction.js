@@ -6,7 +6,8 @@ import {
 	ENABLE_GAM,
 	GAM_NETWORK_CALLS,
 } from "virtual:ads-config";
-import { composeAdsCss } from "/modules/ads.styles.js";
+import "/modules/ads.css";
+import "/modules/prebid.ads.css";
 import {
 	fetchDirectSoldForSlots,
 	OWN_AD_SERVER,
@@ -122,24 +123,6 @@ function logEvent(type, payload) {
 	w.__adslog.unshift(item);
 	w.dispatchEvent(new CustomEvent("ads:prebid", { detail: item }));
 	if (ADS_DEBUG) console.log("[ads]", type, payload);
-}
-
-function injectStylesOnce() {
-	if (w.__ads.stylesInjected) return;
-	w.__ads.stylesInjected = true;
-	const css =
-		composeAdsCss({
-			includeIframe: true,
-			includeSideFixed: false,
-		}) +
-		`
-    .ads-slot{ display:inline-block; vertical-align:top; }
-    .ads-placeholder{ width:100%; height:100%; }
-  `;
-	const style = document.createElement("style");
-	style.dataset.ads = "styles";
-	style.textContent = css;
-	document.head.appendChild(style);
 }
 
 /* ───────────────────── quiet demo CMP (TCF/USP/GPP robust stubs) ──────── */
@@ -307,8 +290,6 @@ function injectStylesOnce() {
 /* ───────────────────── containers provided by React ───────────────────── */
 
 function ensureContainers() {
-	injectStylesOnce();
-
 	const grab = (id) => {
 		const el = document.getElementById(id);
 		if (!el) return null;
@@ -915,9 +896,39 @@ function renderDirect(winner) {
 		return;
 	}
 
-	el.appendChild(createAdFrame(winner, W, H));
-	w.__ads.rendered[id] = true;
+	const ifr = createAdFrame(winner, W, H);
+	el.appendChild(ifr);
+	// Registered at once, not on `rendered`: the duplicate guard must see a creative that is still
+	// loading, so a second slot in the same pass cannot pick it too
 	if (winner.adId) w.__ads.renderedByAdId.add(winner.adId);
+
+	if (!hasMarkup(winner)) {
+		// An adUrl frame is the bidder's own page: it cannot report back, so it counts at once
+		markRendered(id, winner);
+		return;
+	}
+
+	// While the frame loads, the slot counts as filled (`hasAd`), so a fill-empty pass skips it;
+	// a timeout turns it into the empty bar, which a later pass may fill. A new auction's
+	// `resetRenderFlags` does not cancel a pending frame that is still current: its `rendered`
+	// still counts once, because that creative is what the slot shows.
+	// Late answers of a frame that a newer render (or a page switch) already replaced change nothing
+	const isCurrent = () =>
+		ifr.isConnected && document.getElementById(id)?.contains(ifr) === true;
+	connectAdFrame(ifr, `${AD_DOC_HEAD}${winner.ad}`, {
+		onRendered: () => {
+			if (isCurrent()) markRendered(id, winner);
+		},
+		onTimeout: () => {
+			if (!isCurrent()) return;
+			if (winner.adId) w.__ads.renderedByAdId.delete(winner.adId);
+			renderEmptySlot(id);
+		},
+	});
+}
+
+function markRendered(id, winner) {
+	w.__ads.rendered[id] = true;
 	reportWin(winner);
 }
 
@@ -1022,12 +1033,12 @@ export function isHttpsUrl(value) {
 	return httpsAdUrl(value) !== null;
 }
 
-/** Creative markup for the sandboxed srcdoc: a non-blank string. */
+/** Creative markup for the sandboxed ad frame: a non-blank string. */
 export function hasMarkup(bid) {
 	return typeof bid?.ad === "string" && bid.ad.trim() !== "";
 }
 
-/** A bid the page can show: markup for the sandboxed srcdoc, or an https ad URL. */
+/** A bid the page can show: markup for the sandboxed ad frame, or an https ad URL. */
 export function isRenderableBid(bid) {
 	return hasMarkup(bid) || isHttpsUrl(bid?.adUrl);
 }
@@ -1055,12 +1066,63 @@ export function createAdFrame(winner, width, height) {
 	// opaque frame canvas, shows as a white edge on the dark theme
 	ifr.style.cssText = `display:block;border:0;width:${width}px;height:${height}px;overflow:hidden;background:transparent;color-scheme:${AD_FRAME_SCHEME}`;
 	if (hasMarkup(winner)) {
-		ifr.srcdoc = `${AD_DOC_HEAD}${winner.ad}`;
+		ifr.src = AD_FRAME_SRC;
 	} else {
 		const adUrl = httpsAdUrl(winner.adUrl);
 		if (adUrl) ifr.src = adUrl;
 	}
 	return ifr;
+}
+
+/**
+ * Creative markup no longer goes into `srcdoc`: a srcdoc frame inherits the page CSP, which has
+ * no 'unsafe-inline'. It runs in `public/ad-frame.html` instead, a same-site file with its own
+ * permissive policy (vercel.json) that also forces the sandbox. See docs/ads/README.md.
+ */
+export const AD_FRAME_SRC = "/ad-frame.html";
+/** Messages between this page and ad-frame.html (the frame has the same strings). */
+export const AD_FRAME_MESSAGE = Object.freeze({
+	connect: "adtell:ad-frame:connect",
+	rendered: "adtell:ad-frame:rendered",
+});
+/**
+ * From the frame's creation to its `rendered` answer: the load of a tiny cached file plus one
+ * message round trip. A ceiling, not a measurement: far longer than any bid timeout, so a slow
+ * mobile network does not turn a real ad into the empty bar (cold mobile load to be measured on
+ * the preview deploy of fix/strict-csp).
+ */
+export const AD_FRAME_RENDER_TIMEOUT_MS = 5000;
+
+/**
+ * Hands the creative document to a markup frame once it has loaded. `onRendered` runs once when
+ * the frame says it wrote the document; `onTimeout` runs instead when it does not answer in time.
+ */
+export function connectAdFrame(ifr, doc, { onRendered, onTimeout }) {
+	const { port1, port2 } = new MessageChannel();
+	let settled = false;
+	const settle = (done) => {
+		if (settled) return;
+		settled = true;
+		clearTimeout(timer);
+		port1.close();
+		done();
+	};
+	const timer = setTimeout(() => settle(onTimeout), AD_FRAME_RENDER_TIMEOUT_MS);
+	port1.onmessage = (event) => {
+		if (event.data === AD_FRAME_MESSAGE.rendered) settle(onRendered);
+	};
+	// `once`: writing the creative (document.close) fires `load` on the iframe a second time
+	ifr.addEventListener(
+		"load",
+		() => {
+			if (settled) return;
+			// "*": the sandboxed frame's origin is opaque ("null"), so no origin string can name it.
+			// Only a port travels this way; the creative itself goes through the port.
+			ifr.contentWindow?.postMessage(AD_FRAME_MESSAGE.connect, "*", [port2]);
+			port1.postMessage(doc);
+		},
+		{ once: true },
+	);
 }
 
 /* ───────────────────────────── public API ──────────────────────────────── */

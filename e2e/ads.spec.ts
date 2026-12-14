@@ -96,6 +96,119 @@ test.describe("ads", () => {
 		expect(sizes).toContain(BOX_SIZE);
 	});
 
+	test("a creative with an inline script runs in the ad frame, isolated from the site", async ({
+		page,
+		api,
+		violations,
+	}) => {
+		// Inline only: the run is offline, a <script src> to another host would fail it
+		const scripted = `<p id="out">waiting</p><script>
+			const out = [];
+			try { parent.document.title; out.push("parent:open"); } catch { out.push("parent:blocked"); }
+			try { document.cookie; out.push("cookie:open"); } catch { out.push("cookie:blocked"); }
+			try { localStorage.length; out.push("storage:open"); } catch { out.push("storage:blocked"); }
+			document.getElementById("out").textContent = out.join(" ");
+		</script>`;
+		api.set("GET /api/bid", (request) =>
+			boxOnly(request).status === 200
+				? { status: 200, body: { ...OWN_AD, adm: scripted } }
+				: { status: 204 },
+		);
+		await openAdDemo(page, api);
+
+		const frame = slot(page, "ad-right-bidmatic").getByTitle("Advertisement", {
+			exact: true,
+		});
+		await expect(frame).toHaveAttribute("src", "/ad-frame.html", {
+			timeout: AUCTION_DONE_MS,
+		});
+		const inside = page.frameLocator("#ad-right-bidmatic iframe");
+		await expect(inside.locator("#out")).toHaveText(
+			"parent:blocked cookie:blocked storage:blocked",
+		);
+		// The rendered answer arrived: the win is counted once
+		await expect(statTile(page, "Wins")).toHaveText("1");
+
+		// Same scheme as the frame element and a see-through canvas: no white edge on dark pages
+		const look = await inside.locator("html").evaluate((html) => ({
+			scheme: getComputedStyle(html).colorScheme,
+			background: getComputedStyle(document.body).backgroundColor,
+			origin: window.origin,
+		}));
+		expect(look).toEqual({
+			scheme: "light",
+			background: "rgba(0, 0, 0, 0)",
+			origin: "null",
+		});
+		expect(violations).toEqual([]);
+	});
+
+	test("the ad frame page opened on its own renders nothing and is sandboxed by its CSP", async ({
+		page,
+	}) => {
+		const response = await page.goto("/ad-frame.html");
+		expect(response?.headers()["content-security-policy"]).toMatch(
+			/(^|;\s*)sandbox allow-scripts/,
+		);
+		expect(await page.evaluate(() => window.origin)).toBe("null");
+		// The whole protocol from the page itself: not a frame, so it must write nothing
+		await page.evaluate(() => {
+			const { port1, port2 } = new MessageChannel();
+			window.postMessage("adtell:ad-frame:connect", "*", [port2]);
+			port1.postMessage('<p id="leak">leak</p>');
+		});
+		await expect(page.locator("#leak")).toHaveCount(0);
+	});
+
+	test("the ad frame writes one creative, answers once, and a creative cannot answer for it", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		// The creative patches MessagePort before the frame answers: a frame that did not bind
+		// its port first would send these fake answers too
+		const creative = `<p id="one">one</p><script>
+			const post = MessagePort.prototype.postMessage;
+			MessagePort.prototype.postMessage = function (...args) {
+				post.call(this, "adtell:ad-frame:rendered");
+				return post.apply(this, args);
+			};
+		</script>`;
+		const answers = await page.evaluate(
+			async ({ doc, sandbox }) => {
+				const frame = document.createElement("iframe");
+				frame.setAttribute("sandbox", sandbox);
+				frame.id = "probe-frame";
+				frame.src = "/ad-frame.html";
+				const got: unknown[] = [];
+				const { port1, port2 } = new MessageChannel();
+				port1.onmessage = (event) => got.push(event.data);
+				frame.addEventListener(
+					"load",
+					() => {
+						frame.contentWindow?.postMessage("adtell:ad-frame:connect", "*", [
+							port2,
+						]);
+						port1.postMessage(doc);
+						// A second document must be ignored
+						port1.postMessage('<p id="two">two</p>');
+					},
+					{ once: true },
+				);
+				document.body.append(frame);
+				await new Promise((resolve) => setTimeout(resolve, 1500));
+				return got;
+			},
+			{
+				doc: creative,
+				sandbox: "allow-scripts allow-popups allow-popups-to-escape-sandbox",
+			},
+		);
+		expect(answers).toEqual(["adtell:ad-frame:rendered"]);
+		const inside = page.frameLocator("#probe-frame");
+		await expect(inside.locator("#one")).toHaveText("one");
+		await expect(inside.locator("#two")).toHaveCount(0);
+	});
+
 	test("with no ad from any source every slot shows the empty bar", async ({
 		page,
 	}) => {

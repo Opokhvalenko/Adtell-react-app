@@ -2,6 +2,7 @@
  * Rules for the production build in `dist/`. Run by `scripts/check-build.ts`
  * (`npm run check:build`, CI step «Check build output») and unit-tested on fake builds.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -103,6 +104,91 @@ function immutableSources(vercelJson: string): RegExp[] {
 	);
 }
 
+/**
+ * The one HTML file with inline scripts besides the app shell: ad creatives run there, under its
+ * own permissive, sandboxed policy in vercel.json (see modules/prebid.auction.js, AD_FRAME_SRC).
+ */
+export const AD_FRAME_HTML = "ad-frame.html";
+
+const SCRIPT_TAG = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+const SRC_ATTRIBUTE = /\ssrc\s*=/i;
+const CSP_HASH = /'sha256-[A-Za-z0-9+/]+=*'/g;
+
+/** The bodies of the inline `<script>` elements (those without `src`), byte for byte. */
+export function inlineScripts(html: string): string[] {
+	return [...html.matchAll(SCRIPT_TAG)]
+		.filter((match) => !SRC_ATTRIBUTE.test(match[1]))
+		.map((match) => match[2]);
+}
+
+/** The CSP source that allows one inline script: the hash of its exact UTF-8 bytes. */
+export function cspHash(script: string): string {
+	return `'sha256-${createHash("sha256").update(script, "utf8").digest("base64")}'`;
+}
+
+/** The CSP that `vercel.json` sends with the app shell (`/`). */
+function appCsp(vercelJson: string): string | undefined {
+	const config = JSON.parse(
+		fs.readFileSync(vercelJson, "utf8"),
+	) as VercelConfig;
+	return (config.headers ?? [])
+		.filter((rule) => new RegExp(`^${rule.source}$`).test("/"))
+		.flatMap((rule) => rule.headers)
+		.find((h) => h.key.toLowerCase() === "content-security-policy")?.value;
+}
+
+/** Inline scripts of the built HTML against the hashes in the app CSP, both ways. */
+function checkInlineScripts(
+	distDir: string,
+	files: string[],
+	vercelJson: string,
+): string[] {
+	const problems: string[] = [];
+	const shell = path.join(distDir, "index.html");
+	if (!fs.existsSync(shell)) return ["index.html is missing"];
+	if (!files.includes(AD_FRAME_HTML))
+		problems.push(`${AD_FRAME_HTML} is missing`);
+
+	// Raw file text, never normalised: the hash covers indentation and line endings
+	const scripts = inlineScripts(fs.readFileSync(shell, "utf8"));
+	const allowed: string[] = appCsp(vercelJson)?.match(CSP_HASH) ?? [];
+	for (const script of scripts) {
+		// The HTML parser turns CRLF into LF before the browser hashes the script, so a CR here
+		// would pass this check and still be blocked (an autocrlf checkout, a Windows build)
+		if (script.includes("\r")) {
+			problems.push(
+				"index.html has a carriage return in an inline script (CRLF line endings)",
+			);
+			continue;
+		}
+		const hash = cspHash(script);
+		if (!allowed.includes(hash)) {
+			problems.push(
+				`index.html has an inline script without its hash ${hash} in the vercel.json CSP`,
+			);
+		}
+	}
+	const used = new Set(scripts.map(cspHash));
+	for (const hash of allowed) {
+		if (!used.has(hash)) {
+			problems.push(
+				`the vercel.json CSP allows ${hash}, which no script in index.html has`,
+			);
+		}
+	}
+
+	for (const html of files.filter((f) => f.endsWith(".html"))) {
+		if (html === "index.html" || html === AD_FRAME_HTML) continue;
+		if (
+			inlineScripts(fs.readFileSync(path.join(distDir, html), "utf8")).length >
+			0
+		) {
+			problems.push(`${html} has an inline script the CSP blocks`);
+		}
+	}
+	return problems;
+}
+
 export type BuildCheck = {
 	/** One line per broken rule; empty when the build is fine. */
 	problems: string[];
@@ -178,6 +264,8 @@ export function checkBuild(distDir: string, vercelJson: string): BuildCheck {
 			problems.push(`assets/${name} (${size} B) has no .br copy`);
 		}
 	}
+
+	problems.push(...checkInlineScripts(distDir, files, vercelJson));
 
 	const cached = immutableSources(vercelJson);
 	for (const name of assets) {

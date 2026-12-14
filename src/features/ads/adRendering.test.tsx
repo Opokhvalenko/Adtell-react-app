@@ -1,7 +1,15 @@
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	creativeIn,
+	playAdFrames,
+	stubSyncAdFrameChannel,
+} from "@/test/adFrame";
 import { fetchDirectSold } from "../../../modules/ownAdServer.js";
 import {
+	AD_DOC_HEAD,
+	AD_FRAME_RENDER_TIMEOUT_MS,
+	AD_FRAME_SRC,
 	AD_SANDBOX,
 	createAdFrame,
 	finishWithoutWinner,
@@ -29,19 +37,19 @@ describe("createAdFrame (third-party bid markup)", () => {
 		expect(sandbox).not.toContain("allow-same-origin");
 	});
 
-	it("puts the markup into srcdoc instead of writing into the page's origin", () => {
+	it("loads markup into our own ad frame page, never srcdoc (which inherits the page CSP)", () => {
 		const frame = createAdFrame({ ad: MARKUP }, 300, 250);
-		expect(frame.srcdoc).toContain(MARKUP);
+		expect(frame.getAttribute("src")).toBe(AD_FRAME_SRC);
+		expect(frame.hasAttribute("srcdoc")).toBe(false);
 	});
 
 	it("keeps the frame and its document on one color scheme, so no white canvas shows", () => {
 		const frame = createAdFrame({ ad: MARKUP }, 300, 250);
 		// The bidder's own nested frames declare no scheme (= light), so the chain is light
 		expect(frame.style.colorScheme).toBe("light");
-		expect(frame.srcdoc).toContain(
-			'<meta name="color-scheme" content="light">',
-		);
-		expect(frame.srcdoc).toContain("background:transparent");
+		// The head travels with the creative: the frame writes both in one go
+		expect(AD_DOC_HEAD).toContain('<meta name="color-scheme" content="light">');
+		expect(AD_DOC_HEAD).toContain("background:transparent");
 		expect(frame.style.background).toBe("transparent");
 	});
 
@@ -78,7 +86,7 @@ describe("createAdFrame (third-party bid markup)", () => {
 	])("never loads a non-https ad URL: %s", (adUrl) => {
 		const frame = createAdFrame({ adUrl }, 300, 250);
 		expect(frame.hasAttribute("src")).toBe(false);
-		expect(frame.srcdoc).toBe("");
+		expect(frame.hasAttribute("srcdoc")).toBe(false);
 	});
 
 	it("loads the checked, normalised address, not the raw string", () => {
@@ -97,17 +105,16 @@ describe("createAdFrame (third-party bid markup)", () => {
 			250,
 		);
 		expect(frame.getAttribute("src")).toBe("https://ads.example.test/c");
-		expect(frame.srcdoc).toBe("");
+		expect(frame.hasAttribute("srcdoc")).toBe(false);
 	});
 
-	it("prefers markup in srcdoc over an ad URL when a bid has both", () => {
+	it("prefers markup over an ad URL when a bid has both", () => {
 		const frame = createAdFrame(
-			{ ad: MARKUP, adUrl: "javascript:alert(1)" },
+			{ ad: MARKUP, adUrl: "https://ads.example.test/c" },
 			300,
 			250,
 		);
-		expect(frame.srcdoc).toContain(MARKUP);
-		expect(frame.hasAttribute("src")).toBe(false);
+		expect(frame.getAttribute("src")).toBe(AD_FRAME_SRC);
 	});
 });
 
@@ -178,9 +185,11 @@ describe("a late Adtelligent bid reaching the slot", () => {
 		};
 	};
 	beforeEach(() => {
+		stubSyncAdFrameChannel();
 		document.body.innerHTML = `<div id="${SLOT}"></div>`;
 	});
 	afterEach(() => {
+		vi.unstubAllGlobals();
 		delete ads.pbjs;
 		ads.__ads.renderedByAdId.clear();
 		document.body.innerHTML = "";
@@ -217,8 +226,10 @@ describe("a late Adtelligent bid reaching the slot", () => {
 		withBids({ ad: "<b>ad</b>", adUrl: "javascript:alert(1)" });
 		finishWithoutWinner([SLOT]);
 		const frame = slot().querySelector("iframe");
-		expect(frame?.srcdoc).toContain("<b>ad</b>");
-		expect(frame?.hasAttribute("src")).toBe(false);
+		expect(frame?.getAttribute("src")).toBe(AD_FRAME_SRC);
+		playAdFrames();
+		expect(creativeIn(frame ?? null)).toContain("<b>ad</b>");
+		expect(creativeIn(frame ?? null)).not.toContain("javascript:");
 	});
 
 	it("blank markup with no usable URL ends as the empty bar, not a blank frame", () => {
@@ -234,6 +245,172 @@ describe("a late Adtelligent bid reaching the slot", () => {
 		finishWithoutWinner([SLOT]);
 		expect(slot().querySelector("iframe")).toBeNull();
 		expect(slot().querySelector("[data-ad-fallback]")).not.toBeNull();
+	});
+});
+
+describe("a markup creative in the ad frame (async render)", () => {
+	const SLOT = "ad-frame-slot";
+	const OTHER = "ad-frame-other";
+	const ads = window as unknown as {
+		pbjs?: { getBidResponsesForAdUnitCode: (code: string) => unknown };
+		__ads: { renderedByAdId: Set<string>; rendered: Record<string, boolean> };
+		__analytics?: { bidWon: ReturnType<typeof vi.fn> };
+	};
+	let bidWon: ReturnType<typeof vi.fn>;
+	/** Every slot code gets one Adtelligent markup bid with this adId. */
+	const withMarkupBid = (adId: string) => {
+		ads.pbjs = {
+			getBidResponsesForAdUnitCode: (code: string) => ({
+				bids: [
+					{
+						bidderCode: "adtelligent",
+						adUnitCode: code,
+						adId,
+						width: 300,
+						height: 250,
+						cpm: 1,
+						ad: `<b>${adId}</b>`,
+					},
+				],
+			}),
+		};
+	};
+	const slot = (id = SLOT) => document.getElementById(id) as HTMLElement;
+	const frameIn = (id = SLOT) => slot(id).querySelector("iframe");
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		stubSyncAdFrameChannel();
+		bidWon = vi.fn();
+		ads.__analytics = { bidWon };
+		document.body.innerHTML = `<div id="${SLOT}"></div><div id="${OTHER}"></div>`;
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		delete ads.pbjs;
+		delete ads.__analytics;
+		ads.__ads.renderedByAdId.clear();
+		document.body.innerHTML = "";
+	});
+
+	it("claims the creative at once, but counts the win only when the frame says it rendered", () => {
+		withMarkupBid("m-1");
+		finishWithoutWinner([SLOT]);
+
+		expect(ads.__ads.renderedByAdId.has("m-1")).toBe(true);
+		expect(ads.__ads.rendered[SLOT]).toBe(false);
+		expect(bidWon).not.toHaveBeenCalled();
+
+		const { received } = playAdFrames();
+		expect(received).toEqual([`${AD_DOC_HEAD}<b>m-1</b>`]);
+		expect(ads.__ads.rendered[SLOT]).toBe(true);
+		expect(bidWon).toHaveBeenCalledTimes(1);
+	});
+
+	it("sends the creative once, although writing it fires `load` a second time", () => {
+		withMarkupBid("m-2");
+		finishWithoutWinner([SLOT]);
+		const frame = frameIn();
+		const postMessage = vi.fn();
+		Object.defineProperty(frame, "contentWindow", { value: { postMessage } });
+
+		frame?.dispatchEvent(new Event("load"));
+		frame?.dispatchEvent(new Event("load"));
+
+		expect(postMessage).toHaveBeenCalledTimes(1);
+		// Only a port goes out with "*" (the frame's origin is opaque); the creative is not in it
+		expect(postMessage.mock.calls[0][0]).not.toContain("<b>m-2</b>");
+		expect(postMessage.mock.calls[0][1]).toBe("*");
+		expect(postMessage.mock.calls[0][2]).toHaveLength(1);
+	});
+
+	it("a frame that never answers ends as the empty bar, without a win, and frees the creative", () => {
+		withMarkupBid("m-3");
+		finishWithoutWinner([SLOT]);
+		playAdFrames("silent");
+
+		vi.advanceTimersByTime(AD_FRAME_RENDER_TIMEOUT_MS - 1);
+		expect(frameIn()).not.toBeNull();
+
+		vi.advanceTimersByTime(1);
+		expect(frameIn()).toBeNull();
+		expect(slot().querySelector("[data-ad-fallback]")).not.toBeNull();
+		expect(bidWon).not.toHaveBeenCalled();
+		expect(ads.__ads.rendered[SLOT]).toBe(false);
+		expect(ads.__ads.renderedByAdId.has("m-3")).toBe(false);
+	});
+
+	it("two slots in one pass never show the same creative while its frame still loads", () => {
+		withMarkupBid("same");
+		finishWithoutWinner([SLOT, OTHER]);
+
+		expect(frameIn(SLOT)).not.toBeNull();
+		expect(frameIn(OTHER)).toBeNull();
+		expect(slot(OTHER).querySelector("[data-ad-fallback]")).not.toBeNull();
+	});
+
+	it("a replaced frame's late answer counts nothing for the new ad", () => {
+		withMarkupBid("old");
+		finishWithoutWinner([SLOT]);
+		const { answerLater } = playAdFrames("held");
+
+		withMarkupBid("new");
+		finishWithoutWinner([SLOT]);
+		const fresh = frameIn();
+
+		for (const answer of answerLater) answer();
+		expect(bidWon).not.toHaveBeenCalled();
+		expect(ads.__ads.rendered[SLOT]).toBe(false);
+
+		playAdFrames();
+		expect(bidWon).toHaveBeenCalledTimes(1);
+		expect(creativeIn(fresh)).toContain("<b>new</b>");
+	});
+
+	it("a frame replaced before it ever loaded changes nothing on the new ad", () => {
+		withMarkupBid("old");
+		finishWithoutWinner([SLOT]);
+		// No load for the old frame: the new render replaces it at once
+		withMarkupBid("new");
+		finishWithoutWinner([SLOT]);
+		const fresh = frameIn();
+		playAdFrames();
+
+		vi.advanceTimersByTime(AD_FRAME_RENDER_TIMEOUT_MS + 1);
+		expect(frameIn()).toBe(fresh);
+		expect(bidWon).toHaveBeenCalledTimes(1);
+	});
+
+	it("a current frame that answers after a new auction reset the flags counts once", () => {
+		withMarkupBid("m-4");
+		finishWithoutWinner([SLOT]);
+		const { answerLater } = playAdFrames("held");
+		// What resetRenderFlags does when the next auction starts
+		ads.__ads.rendered[SLOT] = false;
+
+		for (const answer of answerLater) answer();
+		for (const answer of answerLater) answer();
+		expect(ads.__ads.rendered[SLOT]).toBe(true);
+		expect(bidWon).toHaveBeenCalledTimes(1);
+	});
+
+	it("a replaced frame's timeout does not wipe the new ad", () => {
+		withMarkupBid("old");
+		finishWithoutWinner([SLOT]);
+		playAdFrames("silent");
+		vi.advanceTimersByTime(AD_FRAME_RENDER_TIMEOUT_MS / 2);
+
+		withMarkupBid("new");
+		finishWithoutWinner([SLOT]);
+		const fresh = frameIn();
+		playAdFrames();
+
+		// Past the old frame's deadline
+		vi.advanceTimersByTime(AD_FRAME_RENDER_TIMEOUT_MS / 2 + 1);
+		expect(frameIn()).toBe(fresh);
+		expect(slot().querySelector("[data-ad-fallback]")).toBeNull();
+		expect(bidWon).toHaveBeenCalledTimes(1);
 	});
 });
 
