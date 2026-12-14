@@ -1,7 +1,8 @@
+import { NAV_TEXT } from "@/components/nav/navText";
 import { BUSY_TEXT } from "@/lib/requestError";
 
 export const MY_ADS_TEXT = {
-	title: "My ads",
+	title: NAV_TEXT.myAds,
 	subtitle: "Pause, resume or delete the ads you created.",
 	limitHint:
 		"Only deleting an ad frees a place under your ad limit. A paused ad still counts.",
@@ -14,7 +15,8 @@ export const MY_ADS_TEXT = {
 	columnSize: "Size",
 	columnStatus: "Status",
 	columnCreated: "Created",
-	noSize: "—",
+	columnActions: "Actions",
+	none: "—",
 	active: "Active",
 	paused: "Paused",
 	pause: "Pause",
@@ -23,6 +25,8 @@ export const MY_ADS_TEXT = {
 	resuming: "Resuming…",
 	deleteAd: "Delete ad",
 	deleted: "Ad deleted.",
+	pausedNotice: "Ad paused.",
+	resumedNotice: "Ad resumed.",
 } as const;
 
 export const DELETE_DIALOG_TEXT = {

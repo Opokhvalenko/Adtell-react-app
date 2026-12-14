@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
+import { MODAL_TEXT } from "@/components/ui/Modal";
 import { METRICS } from "../constants/metrics";
 import type { StatRow } from "../types";
 import { CHART_DIALOG_TITLE, ChartModal } from "./ChartModal";
@@ -10,7 +11,7 @@ const ROWS: StatRow[] = [
 	{ day: "2026-12-09", count: 95, wins: 0, cpmAvg: null },
 ];
 const OPEN_LABEL = "Chart";
-const CLOSE_NAME = "Close dialog";
+const CLOSE_NAME = MODAL_TEXT.close;
 
 /** The Stats page in miniature: a button that opens the dialog and owns `open`. */
 function Harness() {

@@ -34,6 +34,11 @@ type AuthState = {
 	/** Shows the reader as signed out; call after `logout()` resolved to true. */
 	completeLogout: () => void;
 	clearLogoutError: () => void;
+	/**
+	 * A request answered 401 even after the refresh: the server session is gone. Shows the reader
+	 * as signed out, so RequireAuth sends them to sign in and back to the page they were on.
+	 */
+	endExpiredSession: () => void;
 };
 
 /**
@@ -113,6 +118,12 @@ export const useAuth = createStore<AuthState>("auth", (set, get) => ({
 	},
 
 	clearLogoutError: () => set({ logoutFailed: false }),
+
+	endExpiredSession: () => {
+		clearSessionHint();
+		forgetServerPageTrip();
+		set(signedOut());
+	},
 }));
 
 /** Signing out in another tab removes the hint there; this tab follows instead of looking signed in. */

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "@/lib/query";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
 import { useAuth } from "@/store/auth";
+import { createFakeServer, jsonResponse } from "@/test/fakeServer";
 import { MY_ADS_URL, MyAdsRequestError } from "./api";
 import type { MyAd } from "./types";
 import { myAdsKey, useMyAds } from "./useMyAds";
@@ -36,50 +37,9 @@ const AD_2: MyAd = {
 	createdAt: "2026-12-13T18:02:00.000Z",
 };
 
-function json(status: number, body: unknown): Response {
-	return new Response(JSON.stringify(body), {
-		status,
-		headers: { "content-type": "application/json" },
-	});
-}
-
-type Pending = { resolve: (res: Response) => void };
-
-/** Every request waits until the test answers it, so pending states can be seen. */
-const requests: { method: string; url: string; pending: Pending }[] = [];
-const mockFetch = vi.fn<typeof fetch>((input, init) => {
-	let resolve: (res: Response) => void = () => {};
-	const promise = new Promise<Response>((r) => {
-		resolve = r;
-	});
-	requests.push({
-		method: init?.method ?? "GET",
-		url: String(input),
-		pending: { resolve },
-	});
-	return promise;
-});
-
-function sent(method: string, url: string) {
-	return requests.filter((r) => r.method === method && r.url === url);
-}
-
-/** A mutation sends its request a few microtasks after the call; wait for it, then answer. */
-async function answer(method: string, url: string, res: Response) {
-	const open = await waitFor(() => {
-		const last = sent(method, url).at(-1);
-		if (!last) throw new Error(`no ${method} ${url}`);
-		return last;
-	});
-	await act(async () => open.pending.resolve(res));
-}
-
-async function expectSentOnce(method: string, url: string) {
-	await waitFor(() => expect(sent(method, url)).toHaveLength(1));
-	// A second press must not follow later either
-	await act(async () => {});
-	expect(sent(method, url)).toHaveLength(1);
-}
+const server = createFakeServer();
+const { sent, answer, expectSentOnce } = server;
+const json = jsonResponse;
 
 function wrapper({ children }: { children: ReactNode }) {
 	return (
@@ -88,9 +48,9 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 /** Catches at once: a rejection answered before the test looks at it is not "unhandled". */
-function settle(promise: Promise<void>): Promise<unknown> {
+function settle(promise: Promise<boolean>): Promise<unknown> {
 	return promise.then(
-		() => null,
+		(ran) => (ran ? null : "ignored"),
 		(e: unknown) => e,
 	);
 }
@@ -103,9 +63,8 @@ async function renderLoaded(ads: MyAd[]) {
 }
 
 beforeEach(() => {
-	requests.length = 0;
-	mockFetch.mockClear();
-	vi.stubGlobal("fetch", mockFetch);
+	server.reset();
+	vi.stubGlobal("fetch", server.fetch);
 	queryClient.clear();
 	useAuth.setState({ isLoggedIn: true, isLoading: false, userId: USER_A });
 });
@@ -119,7 +78,7 @@ describe("useMyAds", () => {
 		useAuth.setState({ userId: null });
 		const { result } = renderHook(() => useMyAds(), { wrapper });
 		expect(result.current.query.isPending).toBe(true);
-		expect(mockFetch).not.toHaveBeenCalled();
+		expect(server.fetch).not.toHaveBeenCalled();
 	});
 
 	it("keeps the list under the account's own key", async () => {
@@ -132,10 +91,13 @@ describe("useMyAds", () => {
 		const url = `${MY_ADS_URL}/${AD_1.id}`;
 
 		let first: Promise<unknown> = Promise.resolve(null);
+		let second: Promise<unknown> = Promise.resolve(null);
 		act(() => {
 			first = settle(result.current.setActive(AD_1.id, false));
-			void result.current.setActive(AD_1.id, false);
+			second = settle(result.current.setActive(AD_1.id, false));
 		});
+		// The ignored press says so: the page must not read it as done
+		expect(await second).toBe("ignored");
 
 		await expectSentOnce("PATCH", url);
 		await waitFor(() =>
@@ -389,9 +351,7 @@ describe("useMyAds", () => {
 
 			await switchToB();
 			const b = renderHook(() => useMyAds(), { wrapper });
-			await act(async () =>
-				lateA.pending.resolve(json(HTTP_OK, { items: [AD_1] })),
-			);
+			await act(async () => lateA.resolve(json(HTTP_OK, { items: [AD_1] })));
 
 			expect(queryClient.getQueryData(myAdsKey(USER_A))).toBeUndefined();
 			expect(b.result.current.query.data).toBeUndefined();

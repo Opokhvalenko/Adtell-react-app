@@ -14,6 +14,7 @@ import {
 } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reportError } from "@/reporting/errors";
+import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
 import Header from "./Header";
 import { BRAND_NAME } from "./Logo";
@@ -235,6 +236,36 @@ describe("Header navigation", () => {
 		expect(
 			within(nav).queryByRole("link", { name: NAV_TEXT.advertise }),
 		).toBeNull();
+	});
+
+	it("lists My ads right after Create ad in the advertiser bar and the phone menu, marked on /ads/mine", () => {
+		useAuth.setState({ isLoggedIn: true, isLoading: false });
+		render(
+			<MemoryRouter initialEntries={[PATHS.myAds]}>
+				<Header variant="advertiser" />
+			</MemoryRouter>,
+		);
+		const nav = screen.getByRole("navigation", {
+			name: NAV_TEXT.advertiserNav,
+		});
+		const labels = within(nav)
+			.getAllByRole("link")
+			.map((link) => link.textContent);
+		expect(labels.indexOf(NAV_TEXT.myAds)).toBe(
+			labels.indexOf(NAV_TEXT.createAd) + 1,
+		);
+		const myAds = within(nav).getByRole("link", { name: NAV_TEXT.myAds });
+		expect(myAds).toHaveAttribute("href", PATHS.myAds);
+		expect(myAds).toHaveAttribute("aria-current", "page");
+		expect(
+			within(nav).getByRole("link", { name: NAV_TEXT.createAd }),
+		).not.toHaveAttribute("aria-current");
+
+		openMenu();
+		const phone = screen.getByRole("navigation", { name: NAV_TEXT.mobileNav });
+		expect(
+			within(phone).getByRole("link", { name: NAV_TEXT.myAds }),
+		).toHaveAttribute("aria-current", "page");
 	});
 
 	it("shows the AdTell brand", () => {

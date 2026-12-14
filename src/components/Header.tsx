@@ -2,6 +2,7 @@ import { ADS_DEBUG, ENABLE_REPORTING } from "virtual:ads-config";
 import {
 	ArrowLeft,
 	ChartColumn,
+	ListChecks,
 	LogOut,
 	type LucideIcon,
 	Megaphone,
@@ -86,6 +87,12 @@ function useNavLinks(isLoggedIn: boolean, variant: HeaderVariant): NavLink[] {
 			icon: Plus,
 			label: NAV_TEXT.createAd,
 			isActive: on(PATHS.createAd),
+		},
+		{
+			to: PATHS.myAds,
+			icon: ListChecks,
+			label: NAV_TEXT.myAds,
+			isActive: on(PATHS.myAds),
 		},
 		// Development builds only; the debug page lives in the advertiser shell
 		...(ADS_DEBUG

@@ -47,7 +47,8 @@ function shouldRetry(failures: number, error: unknown): boolean {
 /**
  * The signed-in account's ads plus Pause / Resume / Delete. Every change waits for the server
  * (no optimistic guess); a second press on the same row while its request runs sends nothing.
- * The returned actions reject with the request error so the page can show its own text.
+ * The returned actions resolve `true` when done, `false` when the press was ignored, and reject
+ * with the request error so the page can show its own text.
  */
 export function useMyAds() {
 	const userId = useAuth((s) => s.userId);
@@ -115,17 +116,21 @@ export function useMyAds() {
 	// Pending state reaches the buttons only on the next render; this guards the same tick
 	const inFlight = useRef(new Set<string>());
 
-	/** One request per row and action at a time; Pause and Delete of one row do not block each other. */
+	/**
+	 * One request per row and action at a time; Pause and Delete of one row do not block each
+	 * other. Resolves `false` when the press was ignored, so the caller does not read it as done.
+	 */
 	async function once(
 		action: string,
 		id: string,
 		run: () => Promise<unknown>,
-	): Promise<void> {
+	): Promise<boolean> {
 		const slot = `${action}:${id}`;
-		if (inFlight.current.has(slot)) return;
+		if (inFlight.current.has(slot)) return false;
 		inFlight.current.add(slot);
 		try {
 			await run();
+			return true;
 		} finally {
 			inFlight.current.delete(slot);
 		}

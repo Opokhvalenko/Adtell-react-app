@@ -110,6 +110,11 @@ export function isBadShape(error: unknown): boolean {
 	return error instanceof MyAdsRequestError && error.status === BAD_SHAPE;
 }
 
+/** Rate limit: «wait», not «check your connection». */
+export function isRateLimited(error: unknown): boolean {
+	return statusOf(error) === HTTP_TOO_MANY;
+}
+
 export function isSessionExpired(error: unknown): boolean {
 	return statusOf(error) === HTTP_UNAUTHORIZED;
 }

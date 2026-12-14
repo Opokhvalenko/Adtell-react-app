@@ -13,6 +13,7 @@ export const LAZY_CHUNKS = [
 	"CreateAdShadow",
 	"Feed",
 	"LoginForm",
+	"MyAdsPage",
 	"RegisterForm",
 	"StatsPage",
 ] as const;

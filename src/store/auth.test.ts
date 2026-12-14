@@ -437,6 +437,15 @@ describe("auth store", () => {
 			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
 		});
 
+		it("an expired session seen by a page signs out, clears the hint and drops the cache", () => {
+			useAuth.setState({ isLoggedIn: true, userId: ME.id });
+			useAuth.getState().endExpiredSession();
+			expect(useAuth.getState().isLoggedIn).toBe(false);
+			expect(useAuth.getState().userId).toBeNull();
+			expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
+			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
+		});
+
 		it("signing out drops it", () => {
 			useAuth.setState({ isLoggedIn: true, userId: ME.id });
 			useAuth.getState().completeLogout();

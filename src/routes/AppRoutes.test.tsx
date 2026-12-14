@@ -399,7 +399,7 @@ describe("advertiser shell", () => {
 		useAuth.setState({ hydrate: realHydrate });
 	});
 
-	it.each(["/stats", "/ads/create"])(
+	it.each(["/stats", "/ads/create", "/ads/mine"])(
 		"%s has the advertiser menu and no ad slot",
 		async (path) => {
 			renderAt(path);
@@ -452,6 +452,34 @@ describe("advertiser shell", () => {
 		);
 		expect(lastRouter?.state.location.state).toMatchObject({
 			from: { pathname: "/stats" },
+		});
+	});
+
+	it("a guest on /ads/mine is sent to sign in and back there afterwards", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/ads/mine");
+		await waitFor(() =>
+			expect(lastRouter?.state.location.pathname).toBe("/login"),
+		);
+		expect(lastRouter?.state.location.state).toMatchObject({
+			from: { pathname: "/ads/mine" },
+		});
+	});
+
+	it("an expired session on /ads/mine: Sign in leads to the sign-in page, which brings the reader back", async () => {
+		useAuth.setState({ isLoggedIn: true, isLoading: false, userId: "u1" });
+		const expired = () => Promise.resolve(new Response("{}", { status: 401 }));
+		vi.stubGlobal("fetch", vi.fn(expired));
+		renderAt("/ads/mine");
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: NAV_TEXT.signIn }),
+		);
+		await waitFor(() =>
+			expect(lastRouter?.state.location.pathname).toBe("/login"),
+		);
+		expect(lastRouter?.state.location.state).toMatchObject({
+			from: { pathname: "/ads/mine" },
 		});
 	});
 

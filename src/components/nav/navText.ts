@@ -9,6 +9,7 @@ export const NAV_TEXT = {
 	stats: "Stats",
 	adDemo: "Ad Demo",
 	createAd: "Create ad",
+	myAds: "My ads",
 	debug: "Debug",
 	backToSite: "Back to site",
 	advertiserNav: "Advertiser",

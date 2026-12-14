@@ -3,4 +3,5 @@ export const PATHS = {
 	advertise: "/advertise",
 	adDemo: "/ads/demo",
 	createAd: "/ads/create",
+	myAds: "/ads/mine",
 } as const;
