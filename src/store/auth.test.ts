@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiLogin, LOGOUT_TIMEOUT_MS } from "../lib/auth";
+import { queryClient, userQueryKey } from "../lib/query";
 import { SESSION_HINT_KEY } from "../lib/sessionHint";
 import { reportError } from "../reporting/errors";
 import { useAuth } from "./auth";
@@ -22,7 +23,7 @@ function response(status: number, data: unknown = {}) {
 const ME = { id: "u1", email: "user@example.com" };
 
 beforeEach(() => {
-	useAuth.setState({ isLoggedIn: false, isLoading: true });
+	useAuth.setState({ isLoggedIn: false, isLoading: true, userId: null });
 	mockFetch.mockReset();
 	// Most cases are a browser that signed in before; the guest cases remove it
 	localStorage.setItem(SESSION_HINT_KEY, "1");
@@ -373,6 +374,87 @@ describe("auth store", () => {
 
 			expect(useAuth.getState().isLoggedIn).toBe(false);
 			expect(useAuth.getState().logoutFailed).toBe(false);
+		});
+	});
+
+	describe("account cache", () => {
+		const ADS_A = userQueryKey(ME.id, "myAds");
+		const OTHER = { id: "u2", email: "other@example.com" };
+
+		beforeEach(() => {
+			queryClient.clear();
+			queryClient.setQueryData(ADS_A, ["ad of u1"]);
+			queryClient.setQueryData(["feed"], ["public"]);
+		});
+
+		it("hydrate keeps the signed-in user's id", async () => {
+			mockFetch.mockReturnValueOnce(response(200, ME));
+			await useAuth.getState().hydrate();
+			expect(useAuth.getState().userId).toBe(ME.id);
+		});
+
+		it("the same account again keeps its cached data", async () => {
+			useAuth.setState({ isLoggedIn: true, userId: ME.id });
+			mockFetch.mockReturnValueOnce(response(200, ME));
+			await useAuth.getState().hydrate();
+			expect(queryClient.getQueryData(ADS_A)).toEqual(["ad of u1"]);
+		});
+
+		it("another account signing in drops the previous account's data, not public data", async () => {
+			useAuth.setState({ isLoggedIn: true, userId: ME.id });
+			mockFetch.mockReturnValueOnce(response(200, OTHER));
+			await useAuth.getState().hydrate();
+			expect(useAuth.getState().userId).toBe(OTHER.id);
+			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
+			expect(queryClient.getQueryData(["feed"])).toEqual(["public"]);
+		});
+
+		it("an expired session drops it", async () => {
+			useAuth.setState({ isLoggedIn: true, userId: ME.id });
+			mockFetch
+				.mockReturnValueOnce(response(401))
+				.mockReturnValueOnce(response(401));
+			await useAuth.getState().hydrate();
+			expect(useAuth.getState().userId).toBeNull();
+			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
+		});
+
+		it("no session hint (signed out elsewhere) drops it", async () => {
+			useAuth.setState({ isLoggedIn: true, userId: ME.id });
+			localStorage.removeItem(SESSION_HINT_KEY);
+			await useAuth.getState().hydrate();
+			expect(useAuth.getState().userId).toBeNull();
+			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
+			expect(mockFetch).not.toHaveBeenCalled();
+		});
+
+		it("a server that does not answer (503) shows signed out and drops it, as before", async () => {
+			useAuth.setState({ isLoggedIn: true, userId: ME.id });
+			mockFetch.mockReturnValueOnce(response(503));
+			await useAuth.getState().hydrate();
+			expect(useAuth.getState().isLoggedIn).toBe(false);
+			expect(useAuth.getState().userId).toBeNull();
+			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
+		});
+
+		it("signing out drops it", () => {
+			useAuth.setState({ isLoggedIn: true, userId: ME.id });
+			useAuth.getState().completeLogout();
+			expect(useAuth.getState().userId).toBeNull();
+			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
+		});
+
+		it("signing out in another tab drops it", () => {
+			useAuth.setState({ isLoggedIn: true, userId: ME.id });
+			window.dispatchEvent(
+				new StorageEvent("storage", {
+					key: SESSION_HINT_KEY,
+					newValue: null,
+					storageArea: localStorage,
+				}),
+			);
+			expect(useAuth.getState().userId).toBeNull();
+			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
 		});
 	});
 });

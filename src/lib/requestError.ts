@@ -12,8 +12,14 @@ export class RequestError extends Error {
 	}
 }
 
+/** The session is gone even after the one refresh `apiFetch` tries. */
+export const HTTP_UNAUTHORIZED = 401;
+export const HTTP_NOT_FOUND = 404;
 /** Rate limit: the visitor should wait, not retry at once. */
 export const HTTP_TOO_MANY = 429;
+
+/** Shown for a 429 on every page, so the visitor reads one message for one situation. */
+export const BUSY_TEXT = "Too many requests. Try again in a minute.";
 
 const MAX_RETRIES = 2;
 const HTTP_CLIENT_ERROR = 400;

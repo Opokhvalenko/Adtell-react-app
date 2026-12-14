@@ -1,6 +1,6 @@
 import { ANALYTICS_STATS } from "@/config/analytics";
 import { apiFetch } from "@/lib/http";
-import { HTTP_TOO_MANY, RequestError } from "@/lib/requestError";
+import { BUSY_TEXT, HTTP_TOO_MANY, RequestError } from "@/lib/requestError";
 import type { MetricKey, StatRow } from "./types";
 
 export interface StatsQuery {
@@ -46,7 +46,7 @@ const HTTP_BAD_REQUEST = 400;
 export const STATS_ERROR_TEXT = {
 	session: "Your session has expired. Please sign in again.",
 	range: "Choose a valid date range of up to 90 days.",
-	busy: "Too many requests. Try again in a minute.",
+	busy: BUSY_TEXT,
 	unavailable: "Statistics are temporarily unavailable.",
 } as const;
 
