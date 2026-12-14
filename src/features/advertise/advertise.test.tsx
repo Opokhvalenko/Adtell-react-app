@@ -43,6 +43,10 @@ const json = (body: unknown, status = 200) =>
 
 const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>();
 
+/** A new Response on every call: a body can be read only once, and the page may ask again. */
+const answerEveryCall = (body: unknown, status?: number) =>
+	fetchMock.mockImplementation(() => Promise.resolve(json(body, status)));
+
 /** Retries stay on (the page's own rule), but without the waits between them. */
 function renderPage(): QueryClient {
 	const client = new QueryClient({
@@ -118,7 +122,7 @@ describe("audienceErrorMessage", () => {
 
 describe("AdvertisePage", () => {
 	it("shows the audience totals with the window's dates", async () => {
-		fetchMock.mockResolvedValue(json(SUMMARY));
+		answerEveryCall(SUMMARY);
 		renderPage();
 
 		const list = await screen.findByRole("list", {
@@ -138,9 +142,7 @@ describe("AdvertisePage", () => {
 	});
 
 	it("shows large totals in short form", async () => {
-		fetchMock.mockResolvedValue(
-			json({ ...SUMMARY, pageViews: 2_147_483_647, wins: 1 }),
-		);
+		answerEveryCall({ ...SUMMARY, pageViews: 2_147_483_647, wins: 1 });
 		renderPage();
 
 		const list = await screen.findByRole("list", {
@@ -168,9 +170,13 @@ describe("AdvertisePage", () => {
 	});
 
 	it("says «New site» instead of zeros when nothing happened in the window", async () => {
-		fetchMock.mockResolvedValue(
-			json({ ...SUMMARY, pageViews: 0, auctions: 0, bids: 0, wins: 0 }),
-		);
+		answerEveryCall({
+			...SUMMARY,
+			pageViews: 0,
+			auctions: 0,
+			bids: 0,
+			wins: 0,
+		});
 		renderPage();
 
 		expect(
@@ -184,9 +190,13 @@ describe("AdvertisePage", () => {
 	});
 
 	it("shows the counts it has even without page views, not «New site»", async () => {
-		fetchMock.mockResolvedValue(
-			json({ ...SUMMARY, pageViews: 0, auctions: 5, bids: 20, wins: 2 }),
-		);
+		answerEveryCall({
+			...SUMMARY,
+			pageViews: 0,
+			auctions: 5,
+			bids: 20,
+			wins: 2,
+		});
 		renderPage();
 
 		const list = await screen.findByRole("list", {
@@ -201,7 +211,7 @@ describe("AdvertisePage", () => {
 	});
 
 	it("a retry that fails again brings the error and «Try again» back", async () => {
-		fetchMock.mockImplementation(() => Promise.resolve(json({}, 429)));
+		answerEveryCall({}, 429);
 		renderPage();
 
 		fireEvent.click(
@@ -292,9 +302,13 @@ describe("AdvertisePage", () => {
 	);
 
 	it("shows a zero for wins when there were views but no wins, not «New site»", async () => {
-		fetchMock.mockResolvedValue(
-			json({ ...SUMMARY, pageViews: 50, auctions: 40, bids: 120, wins: 0 }),
-		);
+		answerEveryCall({
+			...SUMMARY,
+			pageViews: 50,
+			auctions: 40,
+			bids: 120,
+			wins: 0,
+		});
 		renderPage();
 
 		const list = await screen.findByRole("list", {
@@ -309,7 +323,7 @@ describe("AdvertisePage", () => {
 	});
 
 	it("tells a rate-limited visitor to wait a minute", async () => {
-		fetchMock.mockResolvedValue(json({}, 429));
+		answerEveryCall({}, 429);
 		renderPage();
 
 		expect(await screen.findByRole("alert")).toHaveTextContent(
