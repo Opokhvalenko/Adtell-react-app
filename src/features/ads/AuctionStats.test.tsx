@@ -1,15 +1,18 @@
 import { act, render, screen, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { describe, expect, it } from "vitest";
+import { RIGHT_SLOT_ID } from "@/components/ads/placements";
 import AuctionStats, { AUCTION_TEXT } from "./AuctionStats";
+import { OWN_AD_SERVER_BIDDER } from "./auctionNames";
 
-function emit(type: string, adapter: string, cpm = 1) {
+function emit(type: string, adapter: string, cpm = 1, adUnitCode = "ad-top") {
 	act(() => {
 		window.dispatchEvent(
 			new CustomEvent("ads:prebid", {
 				detail: {
 					ts: 1,
 					type,
-					payload: { adUnitCode: "ad-top", bidder: adapter, cpm },
+					payload: { adUnitCode, bidder: adapter, cpm },
 				},
 			}),
 		);
@@ -18,7 +21,15 @@ function emit(type: string, adapter: string, cpm = 1) {
 
 const firstBidder = () => {
 	const [, firstRow] = within(screen.getByRole("table")).getAllByRole("row");
-	return within(firstRow).getAllByRole("cell")[0].textContent;
+	return within(firstRow).getByRole("rowheader").textContent;
+};
+
+/** The row of one bidder (its display name is the row header). */
+const bidderRow = (name: string) => {
+	const header = screen.getByRole("rowheader", { name });
+	const tr = header.closest("tr");
+	if (!tr) throw new Error(`no row for ${name}`);
+	return tr;
 };
 
 describe("AuctionStats", () => {
@@ -88,7 +99,8 @@ describe("AuctionStats", () => {
 			{
 				ts: 3,
 				type: "bidResponse",
-				payload: { adUnitCode: "ad-top", bidder: "late", cpm: 1 },
+				// Another slot: in the same slot a bid after a win opens the next round
+				payload: { adUnitCode: "ad-side", bidder: "late", cpm: 1 },
 			},
 			{
 				ts: 2,
@@ -158,6 +170,167 @@ describe("AuctionStats", () => {
 			expect(screen.getByText(AUCTION_TEXT.won)).toBeInTheDocument();
 		} finally {
 			Object.assign(window, { pbjs: undefined });
+		}
+	});
+	it("explains the rule before the first auction", () => {
+		render(<AuctionStats />);
+		expect(screen.getByText(AUCTION_TEXT.howItWorks)).toBeInTheDocument();
+		expect(screen.getByText(AUCTION_TEXT.noBids)).toBeInTheDocument();
+	});
+
+	it("says a bid lost to an AdTell ad once the ad has rendered", () => {
+		render(<AuctionStats />);
+		emit("bidResponse", "adtelligent", 5, RIGHT_SLOT_ID);
+		expect(
+			within(bidderRow("Adtelligent")).getByText(AUCTION_TEXT.notWon),
+		).toBeInTheDocument();
+
+		emit("bidWon", OWN_AD_SERVER_BIDDER, 1, RIGHT_SLOT_ID);
+		const lost = bidderRow("Adtelligent");
+		expect(within(lost).getByText(AUCTION_TEXT.lostToOwn)).toBeInTheDocument();
+		expect(within(lost).getByText("300×250 box")).toBeInTheDocument();
+		expect(
+			within(bidderRow("AdTell ad")).getByText(AUCTION_TEXT.won),
+		).toBeInTheDocument();
+	});
+
+	it("keeps one winner per slot when the next round has no AdTell ad", () => {
+		render(<AuctionStats />);
+		emit("bidResponse", "adtelligent", 5, RIGHT_SLOT_ID);
+		emit("bidWon", OWN_AD_SERVER_BIDDER, 1, RIGHT_SLOT_ID);
+		emit("bidResponse", "adtelligent", 5, RIGHT_SLOT_ID);
+		emit("bidWon", "adtelligent", 5, RIGHT_SLOT_ID);
+
+		expect(screen.getAllByText(AUCTION_TEXT.won)).toHaveLength(1);
+		expect(
+			within(bidderRow("Adtelligent")).getByText(AUCTION_TEXT.won),
+		).toBeInTheDocument();
+		// Last round's AdTell row is not explained by this round's winner
+		expect(
+			within(bidderRow("AdTell ad")).getByText(AUCTION_TEXT.notWon),
+		).toBeInTheDocument();
+	});
+
+	it("shows the Status header and the currency on the average tile", () => {
+		render(<AuctionStats />);
+		emit("bidWon", "solo", 1.5);
+		const status = screen.getByRole("columnheader", {
+			name: AUCTION_TEXT.colStatus,
+		});
+		expect(status.querySelector(".sr-only")).toBeNull();
+		expect(status).not.toHaveClass("sr-only");
+
+		const avgCpm = screen.getByText(AUCTION_TEXT.avgCpm).parentElement;
+		if (!avgCpm) throw new Error("no average tile");
+		expect(within(avgCpm).getByText("1.50")).toBeInTheDocument();
+		expect(within(avgCpm).getByText("USD")).toBeInTheDocument();
+	});
+
+	it("has no average across currencies", () => {
+		render(<AuctionStats />);
+		emit("bidWon", "a", 1, "ad-top");
+		act(() => {
+			window.dispatchEvent(
+				new CustomEvent("ads:prebid", {
+					detail: {
+						ts: 1,
+						type: "bidWon",
+						payload: {
+							adUnitCode: "ad-side",
+							bidder: "b",
+							cpm: 2,
+							currency: "EUR",
+						},
+					},
+				}),
+			);
+		});
+		const avgCpm = screen.getByText(AUCTION_TEXT.avgCpm).parentElement;
+		if (!avgCpm) throw new Error("no average tile");
+		expect(within(avgCpm).getByText("—")).toBeInTheDocument();
+		expect(
+			within(avgCpm).getByText(AUCTION_TEXT.mixedCurrencies),
+		).toBeInTheDocument();
+	});
+	it("treats an empty currency as USD", () => {
+		render(<AuctionStats />);
+		act(() => {
+			window.dispatchEvent(
+				new CustomEvent("ads:prebid", {
+					detail: {
+						ts: 1,
+						type: "bidWon",
+						payload: {
+							adUnitCode: "ad-top",
+							bidder: "a",
+							cpm: 2,
+							currency: "",
+						},
+					},
+				}),
+			);
+		});
+		const avgCpm = screen.getByText(AUCTION_TEXT.avgCpm).parentElement;
+		if (!avgCpm) throw new Error("no average tile");
+		expect(within(avgCpm).getByText("USD")).toBeInTheDocument();
+		expect(screen.queryByText(AUCTION_TEXT.mixedCurrencies)).toBeNull();
+	});
+
+	it("keeps one winner when Prebid's win list has two wins in one slot", () => {
+		Object.assign(window, {
+			pbjs: {
+				getAllWinningBids: () => [
+					{ adUnitCode: "ad-top", bidder: "first", cpm: 1 },
+					{ adUnitCode: "ad-top", bidder: "second", cpm: 2 },
+				],
+			},
+		});
+		try {
+			render(<AuctionStats />);
+			expect(screen.getAllByText(AUCTION_TEXT.won)).toHaveLength(1);
+			expect(
+				within(bidderRow("second")).getByText(AUCTION_TEXT.won),
+			).toBeInTheDocument();
+			// The first win is an older round: the second winner does not explain it
+			expect(
+				within(bidderRow("first")).getByText(AUCTION_TEXT.notWon),
+			).toBeInTheDocument();
+		} finally {
+			Object.assign(window, { pbjs: undefined });
+		}
+	});
+
+	it("replays a two-round log once per slot under StrictMode", () => {
+		// Newest first, as the module keeps it: round 2 Adtelligent won, round 1 the AdTell ad
+		const at = (type: string, bidder: string, cpm: number) => ({
+			ts: 1,
+			type,
+			payload: { adUnitCode: RIGHT_SLOT_ID, bidder, cpm },
+		});
+		const log = [
+			at("hb:bidWon", "adtelligent", 5),
+			at("hb:bidResponse", "adtelligent", 5),
+			at("hb:bidWon", OWN_AD_SERVER_BIDDER, 1),
+			at("hb:bidResponse", "adtelligent", 5),
+		];
+		Object.assign(window, { __adslog: log });
+		try {
+			render(
+				<StrictMode>
+					<AuctionStats />
+				</StrictMode>,
+			);
+			expect(screen.getAllByText(AUCTION_TEXT.won)).toHaveLength(1);
+			expect(
+				within(bidderRow("Adtelligent")).getByText(AUCTION_TEXT.won),
+			).toBeInTheDocument();
+			expect(
+				within(bidderRow("AdTell ad")).getByText(AUCTION_TEXT.notWon),
+			).toBeInTheDocument();
+			const wins = screen.getByText(AUCTION_TEXT.wins).parentElement;
+			expect(wins && within(wins).getByText("1")).toBeInTheDocument();
+		} finally {
+			Object.assign(window, { __adslog: undefined });
 		}
 	});
 });

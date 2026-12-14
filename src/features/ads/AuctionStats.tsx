@@ -1,6 +1,14 @@
-import { Trophy } from "lucide-react";
+import { Info, Trophy } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { type BidInfo, summarizeBids } from "./auctionSummary";
+import { bidderName, slotName } from "./auctionNames";
+import {
+	type BidInfo,
+	type LossReason,
+	lossReason,
+	recordBid,
+	recordWin,
+	summarizeBids,
+} from "./auctionSummary";
 
 interface AuctionEvent {
 	ts: number;
@@ -19,6 +27,12 @@ export const AUCTION_TEXT = {
 	avgCpm: "Avg winning CPM",
 	won: "Won",
 	notWon: "Bid",
+	// Keep in step with `pickWinner` in modules/prebid.auction.js (a test pins the rule)
+	howItWorks:
+		"An AdTell ad (yours from My ads or the site's own demo ad) always wins its slot, even when another bid pays more.",
+	lostToOwn: "Lost to an AdTell ad",
+	lostTo: (winner: string) => `Lost to ${winner}`,
+	mixedCurrencies: "Mixed currencies",
 	colBidder: "Bidder",
 	colSlot: "Slot",
 	colCpm: "CPM",
@@ -45,6 +59,21 @@ function toNum(x: unknown, fallback = 0) {
 	return Number.isFinite(n) ? n : fallback;
 }
 
+/** Prebid's default currency; an event without one (or with "") is in it. */
+const DEFAULT_CURRENCY = "USD";
+
+function currencyOf(x: unknown): string {
+	const code = typeof x === "string" ? x.trim() : "";
+	return code || DEFAULT_CURRENCY;
+}
+
+function statusText(reason: LossReason | null): string {
+	if (!reason) return AUCTION_TEXT.notWon;
+	return reason.kind === "own"
+		? AUCTION_TEXT.lostToOwn
+		: AUCTION_TEXT.lostTo(bidderName(reason.winner));
+}
+
 export default function AuctionStats() {
 	const [events, setEvents] = useState<LoggedEvent[]>([]);
 	const nextEventId = useRef(0);
@@ -61,29 +90,11 @@ export default function AuctionStats() {
 			const adUnit = toStr(pl?.adUnitCode);
 			const adapter = toStr(pl?.adapter ?? pl?.bidder);
 			const cpm = toNum(pl?.cpm);
-			const currency = typeof pl?.currency === "string" ? pl.currency : "USD";
+			const currency = currencyOf(pl?.currency);
 
-			setBids((prev) => {
-				const next = [...prev];
-				const i = next.findIndex(
-					(b) => b.adUnitCode === adUnit && b.adapter === adapter,
-				);
-				if (i === -1) {
-					next.push({
-						adapter,
-						cpm,
-						currency,
-						adUnitCode: adUnit,
-						winner: false,
-					});
-				} else {
-					// A new bid starts a new round: last round's win does not carry over.
-					// Move it to the end: the table shows the most recent activity first
-					const [updated] = next.splice(i, 1);
-					next.push({ ...updated, cpm, currency, winner: false });
-				}
-				return next;
-			});
+			setBids((prev) =>
+				recordBid(prev, { adapter, cpm, currency, adUnitCode: adUnit }),
+			);
 		}
 
 		if (detail.type === "bidWon" || detail.type === "hb:bidWon") {
@@ -93,32 +104,11 @@ export default function AuctionStats() {
 			if (!adapter) return;
 
 			const cpm = toNum(pl?.cpm);
-			const currency = typeof pl?.currency === "string" ? pl.currency : "USD";
+			const currency = currencyOf(pl?.currency);
 
-			setBids((prev) => {
-				const next = [...prev];
-				const i = next.findIndex(
-					(b) => b.adUnitCode === adUnit && b.adapter === adapter,
-				);
-				if (i === -1) {
-					next.push({
-						adapter,
-						cpm,
-						currency,
-						adUnitCode: adUnit,
-						winner: true,
-					});
-				} else {
-					const [updated] = next.splice(i, 1);
-					next.push({
-						...updated,
-						cpm: cpm || updated.cpm,
-						currency,
-						winner: true,
-					});
-				}
-				return next;
-			});
+			setBids((prev) =>
+				recordWin(prev, { adapter, cpm, currency, adUnitCode: adUnit }),
+			);
 		}
 	}, []);
 
@@ -195,8 +185,7 @@ export default function AuctionStats() {
 
 					const cpm = toNum(w.cpm, 0);
 					const currency =
-						(typeof w.currency === "string" && w.currency) ||
-						(typeof w.cur === "string" ? w.cur : "USD");
+						(typeof w.currency === "string" && w.currency) || currencyOf(w.cur);
 
 					applyEvent({
 						ts: Date.now(),
@@ -229,13 +218,29 @@ export default function AuctionStats() {
 	// Bids came in, but none won yet: say so instead of a bare 0 and dash
 	const winsHint =
 		summary.bids > 0 && summary.wins === 0 ? AUCTION_TEXT.noWins : null;
-	const tiles = [
-		{ label: AUCTION_TEXT.bids, value: String(summary.bids), hint: null },
-		{ label: AUCTION_TEXT.wins, value: String(summary.wins), hint: winsHint },
+	const tiles: {
+		label: string;
+		value: string;
+		unit: string | null;
+		hint: string | null;
+	}[] = [
+		{
+			label: AUCTION_TEXT.bids,
+			value: String(summary.bids),
+			unit: null,
+			hint: null,
+		},
+		{
+			label: AUCTION_TEXT.wins,
+			value: String(summary.wins),
+			unit: null,
+			hint: winsHint,
+		},
 		{
 			label: AUCTION_TEXT.avgCpm,
 			value: summary.avgWinCpm === null ? "—" : summary.avgWinCpm.toFixed(2),
-			hint: winsHint,
+			unit: summary.avgWinCpm === null ? null : summary.winCurrency,
+			hint: summary.mixedCurrencies ? AUCTION_TEXT.mixedCurrencies : winsHint,
 		},
 	];
 
@@ -283,6 +288,14 @@ export default function AuctionStats() {
 						</dt>
 						<dd className="mt-1 truncate text-lg font-semibold tabular-nums text-fg sm:text-2xl">
 							{tile.value}
+							{tile.unit && (
+								<>
+									{" "}
+									<span className="text-xs font-normal text-muted">
+										{tile.unit}
+									</span>
+								</>
+							)}
 						</dd>
 						{tile.hint && (
 							<dd className="mt-1 line-clamp-2 text-xs text-muted">
@@ -292,6 +305,11 @@ export default function AuctionStats() {
 					</div>
 				))}
 			</dl>
+
+			<p className="flex items-start gap-2 text-sm text-muted">
+				<Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+				{AUCTION_TEXT.howItWorks}
+			</p>
 
 			<div className="overflow-hidden rounded-card border border-border bg-surface">
 				{bids.length === 0 ? (
@@ -318,18 +336,21 @@ export default function AuctionStats() {
 										{AUCTION_TEXT.colCpm}
 									</th>
 									<th scope="col" className="px-3 py-2 font-medium">
-										<span className="sr-only">{AUCTION_TEXT.colStatus}</span>
+										{AUCTION_TEXT.colStatus}
 									</th>
 								</tr>
 							</thead>
 							<tbody className="divide-y divide-border border-t border-border">
 								{latestBids.map((bid) => (
 									<tr key={`${bid.adUnitCode}-${bid.adapter}`}>
-										<td className="whitespace-nowrap px-3 py-2.5 font-medium text-fg">
-											{bid.adapter}
-										</td>
-										<td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-muted">
-											{bid.adUnitCode}
+										<th
+											scope="row"
+											className="whitespace-nowrap px-3 py-2.5 text-left font-medium text-fg"
+										>
+											{bidderName(bid.adapter)}
+										</th>
+										<td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">
+											{slotName(bid.adUnitCode)}
 										</td>
 										<td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-fg">
 											{bid.cpm.toFixed(2)}{" "}
@@ -343,7 +364,7 @@ export default function AuctionStats() {
 												</span>
 											) : (
 												<span className="text-xs text-muted">
-													{AUCTION_TEXT.notWon}
+													{statusText(lossReason(bid, bids))}
 												</span>
 											)}
 										</td>

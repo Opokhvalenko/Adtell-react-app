@@ -12,6 +12,8 @@ import { OWN_AD } from "./mockData";
 const BOX_SIZE = `${OWN_AD.w}x${OWN_AD.h}`;
 /** Longer than the auction (500 ms bidder timeout) plus the slot's 3 s empty-bar fallback. */
 const AUCTION_DONE_MS = 10_000;
+/** The narrowest phone the site supports. */
+const PHONE_VIEWPORT = { width: 375, height: 812 };
 /** An analytics event as the backend receives it: at least a string name. */
 function isNamedEvent(value: unknown): value is { event: string } {
 	return (
@@ -88,6 +90,26 @@ test.describe("ads", () => {
 		).toBeVisible({ timeout: AUCTION_DONE_MS });
 
 		await expect(statTile(page, "Wins")).toHaveText("1");
+		// The table says who won and where, in words, with a visible Status column
+		const table = page.getByRole("main").getByRole("table");
+		await expect(
+			table.getByRole("columnheader", { name: "Status", exact: true }),
+		).toBeVisible();
+		const ownRow = table
+			.getByRole("row")
+			.filter({ has: page.getByRole("rowheader", { name: "AdTell ad" }) });
+		await expect(
+			ownRow.getByText("300×250 box", { exact: true }),
+		).toBeVisible();
+		await expect(ownRow.getByText("Won", { exact: true })).toBeVisible();
+
+		// The average and its currency fit the narrowest tile, not "1.00 U…"
+		await page.setViewportSize(PHONE_VIEWPORT);
+		const avgCpm = statTile(page, "Avg winning CPM");
+		await expect(avgCpm).toContainText("USD");
+		expect(await avgCpm.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+			false,
+		);
 		const sizes = api.calls
 			.filter((c) => c.startsWith("GET /api/bid?"))
 			.map((c) =>
