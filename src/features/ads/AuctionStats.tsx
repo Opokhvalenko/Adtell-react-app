@@ -29,7 +29,7 @@ export const AUCTION_TEXT = {
 	notWon: "Bid",
 	// Keep in step with `pickWinner` in modules/prebid.auction.js (a test pins the rule)
 	howItWorks:
-		"An ad from My ads always wins its slot, even when another bid pays more. Without one, the slot shows the best bid we received.",
+		"An AdTell ad (yours from My ads or the site's own demo ad) always wins its slot, even when another bid pays more.",
 	lostToOwn: "Lost to an AdTell ad",
 	lostTo: (winner: string) => `Lost to ${winner}`,
 	mixedCurrencies: "Mixed currencies",
