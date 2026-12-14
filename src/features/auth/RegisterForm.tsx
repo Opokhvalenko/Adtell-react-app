@@ -1,13 +1,19 @@
 import { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { NAV_TEXT } from "@/components/nav/navText";
 import { AUTH_ERROR_TEXT, apiRegister, authErrorMessage } from "@/lib/auth";
+import { authLinkTo } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
 import AuthForm, { AUTH_FIELD_TEXT, REGISTER_TEXT } from "./AuthForm";
 import { RegisterSchema, type RegisterValues } from "./schemas";
 
 export default function RegisterForm() {
+	const location = useLocation();
 	const { hydrate } = useAuth();
 	const [pending, setPending] = useState(false);
 	const [err, setErr] = useState<string | null>(null);
+	// Signing in instead keeps the page the visitor was going to
+	const signInLink = authLinkTo("/login", location);
 
 	return (
 		<AuthForm<RegisterValues>
@@ -16,7 +22,19 @@ export default function RegisterForm() {
 			schema={RegisterSchema}
 			submitLabel={REGISTER_TEXT.submit}
 			submitting={pending}
-			error={err}
+			error={
+				err === AUTH_ERROR_TEXT.taken ? (
+					// The account exists: offer signing in, to the same page the visitor was going to
+					<>
+						{err}{" "}
+						<Link {...signInLink} className="link">
+							{NAV_TEXT.signIn}
+						</Link>
+					</>
+				) : (
+					err
+				)
+			}
 			fields={[
 				{
 					name: "email",
@@ -37,6 +55,14 @@ export default function RegisterForm() {
 					autoComplete: "new-password",
 				},
 			]}
+			footer={
+				<p className="text-sm text-muted text-center">
+					{REGISTER_TEXT.haveAccount}{" "}
+					<Link {...signInLink} className="link">
+						{NAV_TEXT.signIn}
+					</Link>
+				</p>
+			}
 			onSubmit={async (values) => {
 				setErr(null);
 				setPending(true);

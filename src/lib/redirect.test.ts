@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	authLinkTo,
 	hasPendingRedirect,
+	isAuthPath,
+	isOnPath,
 	nextPathFrom,
 	nextTargetFrom,
 	safeNextPath,
@@ -147,5 +150,87 @@ describe("nextTargetFrom", () => {
 			state: undefined,
 			fullReload: true,
 		});
+	});
+});
+
+describe("authLinkTo", () => {
+	const saved = { from: { pathname: "/stats" } };
+
+	it("keeps ?next= and the saved page between the sign-in and sign-up pages", () => {
+		expect(
+			authLinkTo("/login", {
+				pathname: "/register",
+				search: "?next=%2Fstats",
+				state: saved,
+			}),
+		).toEqual({
+			to: { pathname: "/login", search: "?next=%2Fstats" },
+			state: saved,
+		});
+	});
+
+	it("links to itself with the same query on its own page", () => {
+		expect(
+			authLinkTo("/register", {
+				pathname: "/register/",
+				search: "?next=%2Fstats",
+				state: null,
+			}).to,
+		).toEqual({ pathname: "/register", search: "?next=%2Fstats" });
+	});
+
+	it("carries nothing from any other page", () => {
+		expect(
+			authLinkTo("/login", {
+				pathname: "/news/42",
+				search: "?x=1",
+				state: saved,
+			}),
+		).toEqual({ to: { pathname: "/login", search: "" }, state: undefined });
+	});
+
+	it("puts the saved page into ?next=, so the link also works in a new tab", () => {
+		expect(
+			authLinkTo("/register", {
+				pathname: "/login",
+				search: "",
+				state: { from: { pathname: "/stats", search: "?day=1" } },
+			}).to.search,
+		).toBe("?next=%2Fstats%3Fday%3D1");
+	});
+
+	it("drops an unsafe next and every other parameter", () => {
+		const link = (search: string) =>
+			authLinkTo("/login", { pathname: "/register", search, state: null }).to
+				.search;
+		expect(link("?next=%2F%2Fevil.example&x=1")).toBe("");
+		expect(link("?next=%2Fstats&utm=a")).toBe("?next=%2Fstats");
+		expect(link("?utm=a")).toBe("");
+	});
+
+	it("works with no query and no state", () => {
+		expect(
+			authLinkTo("/register", { pathname: "/login", search: "", state: null }),
+		).toEqual({ to: { pathname: "/register", search: "" }, state: null });
+	});
+});
+
+describe("isAuthPath", () => {
+	it.each([
+		["/login", true],
+		["/register", true],
+		["/login/", true],
+		["/", false],
+		["/stats", false],
+		["/loginx", false],
+	])("%s → %s", (path, expected) => {
+		expect(isAuthPath(path)).toBe(expected);
+	});
+});
+
+describe("isOnPath", () => {
+	it("matches the way the router does", () => {
+		expect(isOnPath("/Login/", "/login")).toBe(true);
+		expect(isOnPath("/register", "/login")).toBe(false);
 	});
 });

@@ -26,7 +26,9 @@ vi.mock("virtual:ads-config", async () => ({
 	ENABLE_REPORTING: true,
 }));
 
-function renderHeaderAt(path: string) {
+type Entry = string | { pathname: string; search?: string; state?: unknown };
+
+function renderHeaderAt(path: Entry) {
 	const router = createMemoryRouter(
 		[
 			{
@@ -110,20 +112,79 @@ describe("Header navigation", () => {
 		).toBeVisible();
 	});
 
-	it.each(["/login?next=%2Fstats", "/register?next=%2Fstats"])(
-		"hides its own Sign in / Sign up on %s, where the form is the action",
-		(path) => {
+	it.each([
+		["/login", NAV_TEXT.signIn, "/register", NAV_TEXT.signUp],
+		["/register", NAV_TEXT.signUp, "/login", NAV_TEXT.signIn],
+	])(
+		"keeps Sign in / Sign up on %s with ?next= and marks the open page",
+		(pathname, current, otherPath, other) => {
 			useAuth.setState({ isLoggedIn: false, isLoading: false });
-			renderHeaderAt(path);
+			renderHeaderAt(`${pathname}?next=%2Fstats&utm=x`);
 			const banner = screen.getByRole("banner");
-			expect(
-				within(banner).queryByRole("link", { name: /sign in/i }),
-			).toBeNull();
-			expect(
-				within(banner).queryByRole("link", { name: /sign up/i }),
-			).toBeNull();
+			const here = within(banner).getByRole("link", {
+				name: current,
+			});
+			const there = within(banner).getByRole("link", {
+				name: other,
+			});
+			expect(here).toHaveAttribute("aria-current", "page");
+			expect(here).toHaveAttribute("href", `${pathname}?next=%2Fstats`);
+			expect(there).not.toHaveAttribute("aria-current");
+			expect(there).toHaveAttribute("href", `${otherPath}?next=%2Fstats`);
 		},
 	);
+
+	it("does not pass an unsafe next on from the auth pages", () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderHeaderAt("/register?next=%2F%2Fevil.example&x=1");
+		const banner = screen.getByRole("banner");
+		expect(
+			within(banner).getByRole("link", { name: NAV_TEXT.signIn }),
+		).toHaveAttribute("href", "/login");
+	});
+
+	it("passes the saved page on when switching from Sign in to Sign up", () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		const saved = { from: { pathname: "/stats" } };
+		const router = renderHeaderAt({ pathname: "/login", state: saved });
+		const banner = screen.getByRole("banner");
+		fireEvent.click(
+			within(banner).getByRole("link", { name: NAV_TEXT.signUp }),
+		);
+		expect(router.state.location.pathname).toBe("/register");
+		expect(router.state.location.state).toEqual(saved);
+	});
+
+	it("shows the same links in the phone menu on the auth pages", () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderHeaderAt("/register?next=%2Fstats");
+		openMenu();
+		const menu = screen.getByRole("navigation", { name: NAV_TEXT.mobileNav });
+		expect(
+			within(menu).getByRole("link", { name: NAV_TEXT.signIn }),
+		).toHaveAttribute("href", "/login?next=%2Fstats");
+		expect(
+			within(menu).getByRole("link", { name: NAV_TEXT.signUp }),
+		).toHaveAttribute("aria-current", "page");
+	});
+
+	it("does not carry another page's query or state into Sign in / Sign up", () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		const router = renderHeaderAt({
+			pathname: "/news/42",
+			search: "?next=%2Fstats",
+			state: { from: { pathname: "/stats" } },
+		});
+		const banner = screen.getByRole("banner");
+		const signIn = within(banner).getByRole("link", {
+			name: NAV_TEXT.signIn,
+		});
+		expect(signIn).toHaveAttribute("href", "/login");
+		expect(signIn).not.toHaveAttribute("aria-current");
+		fireEvent.click(signIn);
+		// The router stores "no state" as null
+		expect(router.state.location.state).toBeNull();
+	});
 
 	it("gives signed-in readers a way back to the news", () => {
 		renderHeaderAt("/news/42");

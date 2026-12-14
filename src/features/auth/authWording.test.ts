@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PASSWORD_TOGGLE_TEXT } from "@/components/form/PasswordToggle";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { LOGIN_TEXT, REGISTER_TEXT } from "./AuthForm";
 
@@ -17,6 +18,7 @@ describe("auth wording", () => {
 			...Object.values(LOGIN_TEXT),
 			...Object.values(REGISTER_TEXT),
 			...Object.values(NAV_TEXT),
+			...Object.values(PASSWORD_TOGGLE_TEXT),
 		];
 		for (const text of texts) expect(text).not.toMatch(/\blog ?(in|out)\b/i);
 	});

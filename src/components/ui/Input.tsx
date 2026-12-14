@@ -6,10 +6,22 @@ type Props = React.InputHTMLAttributes<HTMLInputElement> & {
 	label?: string;
 	error?: string;
 	hint?: string;
+	/** A control drawn inside the field at its end, e.g. the «Show password» button. */
+	endSlot?: React.ReactNode;
 };
 
 export default forwardRef<HTMLInputElement, Props>(function Input(
-	{ id, label, error, hint, className, required, type = "text", ...props },
+	{
+		id,
+		label,
+		error,
+		hint,
+		endSlot,
+		className,
+		required,
+		type = "text",
+		...props
+	},
 	ref,
 ) {
 	const uid = useId();
@@ -39,19 +51,31 @@ export default forwardRef<HTMLInputElement, Props>(function Input(
 				</label>
 			)}
 
-			<input
-				ref={ref}
-				id={inputId}
-				type={type}
-				required={required}
-				aria-invalid={invalid || undefined}
-				aria-describedby={
-					[errId, hintId].filter(Boolean).join(" ") || undefined
-				}
-				aria-errormessage={invalid ? errId : undefined}
-				className={cn(base, invalidClasses, className)}
-				{...props}
-			/>
+			<div className="relative">
+				<input
+					ref={ref}
+					id={inputId}
+					type={type}
+					required={required}
+					aria-invalid={invalid || undefined}
+					aria-describedby={
+						[errId, hintId].filter(Boolean).join(" ") || undefined
+					}
+					aria-errormessage={invalid ? errId : undefined}
+					className={cn(
+						base,
+						invalidClasses,
+						endSlot ? "pr-11" : null,
+						className,
+					)}
+					{...props}
+				/>
+				{endSlot ? (
+					<div className="absolute inset-y-0 right-0 flex items-center">
+						{endSlot}
+					</div>
+				) : null}
+			</div>
 
 			{invalid ? (
 				<div className="flex items-start gap-2" role="alert" aria-live="polite">

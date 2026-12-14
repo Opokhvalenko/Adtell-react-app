@@ -4,10 +4,13 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NAV_TEXT } from "@/components/nav/navText";
 import { AUTH_ERROR_TEXT, AuthRequestError } from "@/lib/auth";
+import { REGISTER_TEXT } from "./AuthForm";
 import RegisterForm from "./RegisterForm";
 
 const mockRegister = vi.fn();
@@ -21,9 +24,9 @@ vi.mock("@/store/auth", () => ({
 	useAuth: () => ({ hydrate: mockHydrate }),
 }));
 
-function renderRegister() {
+function renderRegister(entry = "/register") {
 	return render(
-		<MemoryRouter>
+		<MemoryRouter initialEntries={[entry]}>
 			<RegisterForm />
 		</MemoryRouter>,
 	);
@@ -34,9 +37,15 @@ function fillForm(email = "john@example.com", password = "secret123") {
 		target: { value: email },
 	});
 
-	const passwordFields = screen.getAllByLabelText(/password/i);
-	fireEvent.change(passwordFields[0], { target: { value: password } });
-	fireEvent.change(passwordFields[1], { target: { value: password } });
+	fireEvent.change(passwordInput("Password"), { target: { value: password } });
+	fireEvent.change(passwordInput("Confirm Password"), {
+		target: { value: password },
+	});
+}
+
+/** The field itself: its «Show password» button also has «password» in its name. */
+function passwordInput(label: string): HTMLInputElement {
+	return screen.getByLabelText(label, { selector: "input" });
 }
 
 beforeEach(() => {
@@ -55,7 +64,8 @@ describe("RegisterForm integration", () => {
 		).toBeInTheDocument();
 		expect(screen.queryByLabelText(/^name$/i)).not.toBeInTheDocument();
 		expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
-		expect(screen.getAllByLabelText(/password/i)).toHaveLength(2);
+		expect(passwordInput("Password")).toBeInTheDocument();
+		expect(passwordInput("Confirm Password")).toBeInTheDocument();
 		expect(
 			screen.getByRole("button", { name: /create account/i }),
 		).toBeInTheDocument();
@@ -98,11 +108,47 @@ describe("RegisterForm integration", () => {
 		fillForm();
 		fireEvent.click(screen.getByRole("button", { name: /create account/i }));
 
-		await waitFor(() => {
-			expect(screen.getByText(AUTH_ERROR_TEXT.taken)).toBeInTheDocument();
-		});
-
+		const alert = await screen.findByRole("alert");
+		expect(alert).toHaveTextContent(AUTH_ERROR_TEXT.taken);
 		expect(mockHydrate).not.toHaveBeenCalled();
+	});
+
+	it("offers Sign in in the «already registered» error, keeping ?next=", async () => {
+		mockRegister.mockRejectedValue(new AuthRequestError(409));
+		renderRegister("/register?next=%2Fstats");
+		fillForm();
+		fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+		const alert = await screen.findByRole("alert");
+		expect(
+			within(alert).getByRole("link", { name: NAV_TEXT.signIn }),
+		).toHaveAttribute("href", "/login?next=%2Fstats");
+	});
+
+	it.each([
+		[429, AUTH_ERROR_TEXT.busy],
+		[500, AUTH_ERROR_TEXT.failed],
+	])("has no Sign in link in the %i error", async (status, text) => {
+		mockRegister.mockRejectedValue(new AuthRequestError(status));
+		renderRegister();
+		fillForm();
+		fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+		const alert = await screen.findByRole("alert");
+		expect(alert).toHaveTextContent(text);
+		expect(within(alert).queryByRole("link")).toBeNull();
+	});
+
+	it("links to Sign in under the form, keeping ?next=", () => {
+		renderRegister("/register?next=%2Fstats");
+		const form = screen
+			.getByRole("button", { name: /create account/i })
+			.closest("form");
+		if (!form) throw new Error("no form");
+		expect(within(form).getByText(REGISTER_TEXT.haveAccount)).toBeVisible();
+		expect(
+			within(form).getByRole("link", { name: NAV_TEXT.signIn }),
+		).toHaveAttribute("href", "/login?next=%2Fstats");
 	});
 
 	it("trims email before sending", async () => {

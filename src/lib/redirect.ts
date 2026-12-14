@@ -129,3 +129,39 @@ export function nextTargetFrom(state: unknown, search: string): NextTarget {
 export function hasPendingRedirect(state: unknown, search: string): boolean {
 	return nextPathFrom(state, search) !== HOME;
 }
+
+export type AuthPath = "/login" | "/register";
+
+/** Where the visitor is now: the parts of a router location a sign-in link needs. */
+type CurrentLocation = { pathname: string; search: string; state: unknown };
+
+export type AuthLink = {
+	to: { pathname: AuthPath; search: string };
+	state: unknown;
+};
+
+/** True when `pathname` is `target` the way the router matches it (case, trailing slash). */
+export function isOnPath(pathname: string, target: string): boolean {
+	return routeKey(pathname) === routeKey(target);
+}
+
+/** True on the sign-in and sign-up pages. */
+export function isAuthPath(pathname: string): boolean {
+	return AUTH_PATHS.includes(routeKey(pathname));
+}
+
+/**
+ * A link to the sign-in or sign-up page. Between those two pages it keeps the page the visitor
+ * was going to: `?next=` is rebuilt from the validated target (the saved `state.from`, else
+ * `?next=`; other parameters and an unsafe target are dropped) and `state` is passed on too. From any
+ * other page it carries nothing: that page's query is not a redirect target.
+ */
+export function authLinkTo(target: AuthPath, from: CurrentLocation): AuthLink {
+	if (!isAuthPath(from.pathname)) {
+		return { to: { pathname: target, search: "" }, state: undefined };
+	}
+	// The saved page wins, as when signing in: then the link also works in a new tab
+	const next = nextPathFrom(from.state, from.search);
+	const search = next === HOME ? "" : `?next=${encodeURIComponent(next)}`;
+	return { to: { pathname: target, search }, state: from.state };
+}

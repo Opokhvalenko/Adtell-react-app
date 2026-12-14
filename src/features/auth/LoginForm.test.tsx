@@ -58,7 +58,9 @@ describe("LoginForm Component", () => {
 			screen.getByRole("heading", { name: LOGIN_TEXT.title }),
 		).toBeInTheDocument();
 		expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
-		expect(screen.getByLabelText(/password/i)).toBeInTheDocument();
+		expect(
+			screen.getByLabelText("Password", { selector: "input" }),
+		).toBeInTheDocument();
 		expect(
 			screen.getByRole("button", { name: LOGIN_TEXT.submit }),
 		).toBeInTheDocument();
@@ -133,13 +135,64 @@ describe("LoginForm Component", () => {
 		fireEvent.change(screen.getByRole("textbox", { name: /email/i }), {
 			target: { value: "user@example.com" },
 		});
-		fireEvent.change(screen.getByLabelText(/password/i), {
+		fireEvent.change(screen.getByLabelText("Password", { selector: "input" }), {
 			target: { value: "password-123" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
 
 		expect(await screen.findByText(text)).toBeInTheDocument();
 		expect(screen.queryByText("server text")).toBeNull();
+	});
+
+	it("keeps the password hidden and the toggle disabled while signing in", async () => {
+		mockFetch.mockReturnValue(new Promise(() => {}));
+		renderLogin();
+		const password = screen.getByLabelText("Password", { selector: "input" });
+		const toggle = screen.getByRole("button", { name: "Show password" });
+		fireEvent.change(screen.getByLabelText(/email/i), {
+			target: { value: "user@example.com" },
+		});
+		fireEvent.change(password, { target: { value: "secret-123" } });
+
+		fireEvent.click(toggle);
+		expect(password).toHaveAttribute("type", "text");
+		expect(password).toHaveAttribute("autocomplete", "current-password");
+
+		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
+		await waitFor(() => expect(toggle).toBeDisabled());
+		expect(password).toHaveAttribute("type", "password");
+	});
+
+	it("hides the password during the demo sign-in too", async () => {
+		mockFetch.mockReturnValue(new Promise(() => {}));
+		renderLogin();
+		const password = screen.getByLabelText("Password", { selector: "input" });
+		fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+		expect(password).toHaveAttribute("type", "text");
+
+		fireEvent.click(screen.getByRole("button", { name: /try the demo/i }));
+		await waitFor(() => expect(password).toHaveAttribute("type", "password"));
+	});
+
+	it("keeps the password hidden after a demo sign-in fails", async () => {
+		mockFetch.mockReturnValueOnce(reply(404, {}));
+		renderLogin();
+		const password = screen.getByLabelText("Password", { selector: "input" });
+		const toggle = screen.getByRole("button", { name: "Show password" });
+		fireEvent.click(toggle);
+		expect(password).toHaveAttribute("type", "text");
+
+		fireEvent.click(screen.getByRole("button", { name: /try the demo/i }));
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			AUTH_ERROR_TEXT.demoUnavailable,
+		);
+		await waitFor(() => expect(toggle).toBeEnabled());
+		expect(password).toHaveAttribute("type", "password");
+		expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+		// Shown again by a new press
+		fireEvent.click(toggle);
+		expect(password).toHaveAttribute("type", "text");
 	});
 
 	it("explains the detour only when a page is waiting", () => {
