@@ -6,6 +6,7 @@ import {
 	formatArticleDate,
 	formatCount,
 	formatDayRange,
+	formatFullCount,
 	parseDate,
 	sourceName,
 } from "./format";
@@ -194,6 +195,17 @@ describe("formatCount", () => {
 		[2_147_483_647, "2.1B"],
 	])("%i reads as %s", (value, text) => {
 		expect(formatCount(value)).toBe(text);
+	});
+});
+
+describe("formatFullCount", () => {
+	it.each([
+		[0, "0"],
+		[1234, "1,234"],
+		[1_500_000, "1,500,000"],
+		[2_147_483_647, "2,147,483,647"],
+	])("%i reads as %s on every device", (value, text) => {
+		expect(formatFullCount(value)).toBe(text);
 	});
 });
 

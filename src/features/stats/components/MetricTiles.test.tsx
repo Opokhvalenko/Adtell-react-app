@@ -18,7 +18,7 @@ describe("MetricTiles", () => {
 		const events = screen.getByRole("button", { name: /Events/ });
 		const wins = screen.getByRole("button", { name: /Wins/ });
 		expect(events).toHaveAttribute("aria-pressed", "true");
-		expect(events).toHaveTextContent((1234).toLocaleString());
+		expect(events).toHaveTextContent("1,234");
 		expect(events).toHaveTextContent(TILE_TEXT.shown);
 		expect(wins).toHaveAttribute("aria-pressed", "false");
 		expect(wins).toHaveTextContent("56");

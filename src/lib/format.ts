@@ -126,10 +126,15 @@ const COMPACT_COUNT = new Intl.NumberFormat("en-US", {
 	maximumFractionDigits: 1,
 });
 
+/** "2,147,483,647": every digit, grouped the same way on every device (the UI is English). */
+export function formatFullCount(value: number): string {
+	return FULL_COUNT.format(value);
+}
+
 /** "1,240" for a count under a million, "2.1B" above it. */
 export function formatCount(value: number): string {
 	return value < COMPACT_FROM
-		? FULL_COUNT.format(value)
+		? formatFullCount(value)
 		: COMPACT_COUNT.format(value);
 }
 
