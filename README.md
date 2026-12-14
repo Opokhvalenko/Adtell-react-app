@@ -11,18 +11,12 @@ To look around without registering, open **Login** and press **Try the demo acco
 > **Note:** Disable your ad blocker to see the ad auction system in action.
 > Backend is hosted on Render free tier — first request may take up to 5 minutes to wake up.
 
-### Test Credentials
-
-| Email               | Password |
-| ------------------- | -------- |
-| john.doe@adtell.com | pass6834 |
-
 ## Screenshots
 
 ![News Feed — light theme](screenshots/feed-light.png)
 
 <details>
-<summary>More screenshots (9 total)</summary>
+<summary>More screenshots (13 total)</summary>
 
 ### News Feed & Ad Auction
 
@@ -35,11 +29,11 @@ To look around without registering, open **Login** and press **Try the demo acco
 
 ### Analytics & Debug
 
-| Page                   | Screenshot                                  |
-| ---------------------- | ------------------------------------------- |
-| Stats Dashboard (dark) | ![Stats](screenshots/stats-dark.png)        |
-| Auction Debug (light)  | ![Debug light](screenshots/debug-light.png) |
-| Auction Debug (dark)   | ![Debug dark](screenshots/debug-dark.png)   |
+| Page                             | Screenshot                                  |
+| -------------------------------- | ------------------------------------------- |
+| Stats Dashboard (dark)           | ![Stats](screenshots/stats-dark.png)        |
+| Auction Debug, dev build (light) | ![Debug light](screenshots/debug-light.png) |
+| Auction Debug, dev build (dark)  | ![Debug dark](screenshots/debug-dark.png)   |
 
 ### Auth & Validation
 
@@ -65,8 +59,8 @@ To look around without registering, open **Login** and press **Try the demo acco
 **State:** Zustand, TanStack Query
 **Forms:** React Hook Form + Zod
 **Ads:** Prebid.js (own bundle with a custom bidder adapter, built in a fork), virtual modules
-**Monitoring:** Sentry (errors, performance, session replay)
-**Testing:** Vitest, React Testing Library
+**Monitoring:** Sentry (error monitoring only: no session replay, no tracing)
+**Testing:** Vitest, React Testing Library, Playwright (e2e)
 **Code Quality:** Biome, Husky
 **Deploy:** Vercel (FE), Render (BE)
 
@@ -74,44 +68,58 @@ To look around without registering, open **Login** and press **Try the demo acco
 
 - **Header Bidding** — Prebid.js auction with multiple demand partners (Adtelligent, Bidmatic, custom adapters)
 - **Virtual Modules** — Vite virtual modules for dynamic ad system loading (`virtual:ads-config`, `virtual:ads-module`, `virtual:ads-analytics`, `virtual:ads-bridge`)
-- **Ad Slot Management** — responsive ad slots (top banner, sidebars, mobile) with auto-refresh
-- **Auction Debug Page** — real-time auction logs, bid responses, CPM tracking
-- **Analytics Dashboard** — stats with Recharts (pageLoad, auctionInit, bidWon events)
-- **Authentication** — login/register with JWT, protected routes, auth state hydration
+- **Ad Slot Management** — responsive ad slots (top banner, sidebars, mobile); manual refresh on Ad Demo (`/ads/demo`), no timer
+- **Ad Demo** — run an auction on demand and see bids, wins and average CPM
+- **Auction Debug Page** (development builds only) — real-time auction logs, bid responses, CPM tracking
+- **Stats Dashboard** — table, metric tiles, chart (Recharts), CSV export and saved views
+- **Create ad** and **My ads** — create a line item, then list, pause, resume or delete your own ads
+- **Advertise page** — public page with the ad formats and audience totals
+- **Authentication** — login/register, session in httpOnly cookies refreshed once on 401, protected routes, auth state hydration
+- **Who can open what** — public: feed, Advertise, login, register; sign-in needed: article pages (`/news/:id`), Create ad, My ads, Ad Demo, Stats
 - **News Feed** — article list and full article pages
 - **Dark/Light Theme** — toggle with Tailwind CSS class-based dark mode
-- **Error Monitoring** — Sentry with custom error boundaries and session replay
+- **Error Monitoring** — Sentry with error boundaries and PII scrubbing; off when `VITE_SENTRY_DSN` is empty
+- **Security Headers** — strict CSP on the site pages (no `unsafe-inline`); creatives run in a sandboxed frame page with its own policy
 - **Code Splitting** — lazy-loaded routes, vendor chunk splitting, Brotli compression
 
 ## Architecture
 
 ```
 src/
-├── components/        # Shared UI (Header, Footer, Layout, ads/, form/, ui/)
+├── components/        # Shared UI (Header, Footer, ReaderLayout, AdvertiserLayout, ads/, form/, nav/, ui/)
+├── config/            # App constants (timing, analytics)
+├── edge/              # Edge secret helper for the Vercel middleware
 ├── features/          # Feature modules
 │   ├── auth/          # Login, Register, validation schemas
 │   ├── news/          # Feed, ArticlePage
-│   ├── ads/           # AdDemo, AdsDebugPage, AuctionStats, CreateAd
+│   ├── ads/           # AdDemo, AdsDebugPage, AuctionStats, CreateAdShadow, DemoSlots
+│   ├── advertise/     # Public Advertise page
+│   ├── myAds/         # My ads page
 │   └── stats/         # Stats dashboard (hooks, components, utils)
 ├── lib/               # Core utilities
-│   ├── ads/           # Ad UID, prebid analytics, window bridge
-│   ├── analytics/     # Event reporter, queue, events
-│   ├── api.ts         # API client with auth interceptor
+│   ├── ads/           # Ad boot flag, ad UID, window bridge
+│   ├── api.ts         # API client
+│   ├── http.ts        # fetch with cookies, one session refresh on 401
+│   ├── apiBase.ts     # Same-origin /api base
 │   └── sentry.ts      # Sentry initialization
 ├── store/             # Zustand stores (auth, theme)
 ├── routes/            # AppRoutes with auth guards
-├── reporting/         # ErrorBoundary, error/analytics reporting
+├── reporting/         # ErrorBoundary, error reporting
 └── types/             # TypeScript definitions, virtual module types
 
-modules/               # Ad modules, bundled by Vite through the virtual:ads-* modules
-├── prebid.auction.js  # Prebid.js auction orchestration (sandboxed ad rendering)
-├── ownAdServer.js     # Direct-sold line items from the own ad server (/api/bid)
-├── google.only.js     # Google GAM integration
-├── analytics.module.js
-├── ads.css            # Slot layout shared by the ad modules
-└── prebid.ads.css     # Prebid-only slot and frame rules
+modules/                # Ad modules, bundled by Vite through the virtual:ads-* modules
+├── prebid.auction.js   # Prebid.js auction orchestration (sandboxed ad rendering)
+├── ownAdServer.js      # Direct-sold line items from the own ad server (/api/bid)
+├── google.only.js      # Google GAM integration
+├── analytics.module.js # Ad event queue, sent in batches to the backend
+├── ads.css             # Slot layout shared by the ad modules
+└── prebid.ads.css      # Prebid-only slot and frame rules
 
-public/prebid/prebid.js  # Prebid.js 10.11 bundle built from the fork, committed (see docs/ads/PREBID_BUNDLE.md)
+config/                  # Build helpers (vendor chunks, type checker, vercel.json headers in preview)
+middleware.ts            # Vercel middleware: adds the edge secret and the visitor IP to backend requests
+scripts/                 # Build checks and manual live checks
+e2e/                     # Playwright tests (mocked API)
+public/prebid/prebid.js  # Prebid.js 10.11.0-pre bundle built from the fork, committed (see docs/ads/PREBID_BUNDLE.md)
 public/ad-frame.html     # Sandboxed page the creatives run in, with its own CSP (see docs/ads/README.md)
 ```
 
@@ -119,40 +127,53 @@ Ads deep dives: [Prebid bundle: source, hash, rebuild](docs/ads/PREBID_BUNDLE.md
 
 ## Getting Started
 
+Needs Node 22.12 or newer. Start the [backend](https://github.com/Opokhvalenko/addtell-parser) first (by default on `http://localhost:3000`), or the `/api` calls fail.
+
 ```bash
 git clone https://github.com/Opokhvalenko/Adtell-react-app.git
 cd Adtell-react-app
 npm install
+cp .env.example .env
+npm run tw:build   # builds src/tailwind.css (git-ignored); or `npm run tw:dev` in a second terminal
 npm run dev
 ```
 
 ## Environment Variables
 
-Copy `.env.example` and configure:
+Copy `.env.example` to `.env`. The main ones:
 
 ```env
-VITE_API_URL=http://localhost:3000
-VITE_ENABLE_ADS=true
-VITE_ADS_MODULE=prebid
-VITE_ENABLE_PREBID=true
-VITE_ADS_DEBUG=true
-VITE_SENTRY_DSN=               # optional
+VITE_API_TARGET=http://localhost:3000  # backend the dev server and `vite preview` proxy /api to
+VITE_ENABLE_ADS=true                   # start ads on page load; unset = true, other values = off
+VITE_ADS_MODULE=prebid                 # prebid | google; empty = ads off
+VITE_ENABLE_REPORTING=true             # send ad events, show the Stats link; unset = off
+VITE_ADS_DEBUG=true                    # debug page, development builds only
+VITE_SENTRY_DSN=                       # optional; empty = Sentry off; read at build time
 ```
 
-See `.env.example` for all available options (ad adapters, analytics, Sentry).
+In production the app calls `/api` on its own domain, and Vercel rewrites it to the backend. `VITE_DEV_API_ORIGIN` makes a development build call another backend directly instead of the proxy (that backend then needs CORS and cookies for your origin).
+
+See `.env.example` for all options (ad adapters, analytics, Sentry source maps).
 
 ## Scripts
 
+Main scripts; all of them are in `package.json`.
+
 ```bash
-npm run dev            # Start dev server (port 5173)
-npm run build          # Production build
-npm run preview        # Preview production build
-npm test               # Run tests
-npm run test:coverage  # Tests with coverage
-npm run lint           # Biome lint
-npm run format         # Biome format
-npm run type-check     # TypeScript check
-npm run build:analyze  # Bundle analysis (stats.html)
+npm run dev                 # Start dev server (port 5173)
+npm run build               # Production build (runs tw:build first)
+npm run preview             # Serve the production build, with the vercel.json headers
+npm test                    # Unit tests in watch mode
+npm run test:run            # Unit tests, one run
+npm run test:coverage       # Unit tests with coverage
+npm run test:e2e:build      # Production build for e2e
+npm run test:e2e            # Playwright e2e (after test:e2e:build)
+npm run check               # Type check + Biome
+npm run check:build         # Checks the built dist/ (CSP hashes and more)
+npm run lint                # Biome lint
+npm run format              # Biome format
+npm run type-check          # TypeScript check
+ANALYZE=true npm run build  # Bundle analysis: writes stats.html, opens a browser unless CI=1
 ```
 
 ## License
