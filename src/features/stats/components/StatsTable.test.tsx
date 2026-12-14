@@ -112,6 +112,28 @@ describe("StatsTable", () => {
 		]);
 	});
 
+	it("groups counts with a comma whatever the system language", () => {
+		render(
+			<Table
+				data={[
+					{
+						day: "2026-12-09",
+						event: "bidWon",
+						adapter: "big",
+						count: 1234,
+						wins: 1_500_000,
+					},
+				]}
+			/>,
+		);
+		const [row] = bodyRows();
+		const counts = within(row)
+			.getAllByRole("cell")
+			.slice(ADAPTER_COLUMN + 1)
+			.map((c) => c.textContent);
+		expect(counts).toEqual(["1,234", "1,500,000"]);
+	});
+
 	it("renders unicode values as text", () => {
 		const name = "Ünïcødé 广告 🚀 <b>x</b>";
 		render(<Table data={[{ day: "2026-12-09", event: name, count: 1 }]} />);
