@@ -82,7 +82,7 @@ function AudienceError({
 	);
 }
 
-/** Site-wide totals for the last 30 days, in four states: loading, error, empty, numbers. */
+/** Site-wide totals for the last `SUMMARY_WINDOW_DAYS` days, in four states: loading, error, empty, numbers. */
 export function AudienceBlock() {
 	const headingId = useId();
 	const headingRef = useRef<HTMLHeadingElement>(null);

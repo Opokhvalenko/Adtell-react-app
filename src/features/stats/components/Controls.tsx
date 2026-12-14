@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { utcToday } from "../utils/dates";
+import { EVENT_RETENTION_DAYS } from "@/config/analytics";
+import { addDays, utcToday } from "../utils/dates";
 
 /** One look for every filter field on the page: date button, text input, select. */
 const FIELD =
@@ -32,6 +33,21 @@ export type ControlsProps = {
 	onSaveView: () => void;
 	onLoadView: (name: string) => void;
 };
+
+/** The line under the filters about how long the backend keeps the events Stats reads. */
+export const RETENTION_TEXT = {
+	kept: `Events are kept for ${EVENT_RETENTION_DAYS} days.`,
+	partial: (firstFullDay: string) =>
+		`Data before ${firstFullDay} may be missing or incomplete: events are kept for ${EVENT_RETENTION_DAYS} days.`,
+};
+
+/**
+ * The first UTC day with all its events: the backend deletes each event `EVENT_RETENTION_DAYS`
+ * after its own time, so the day before this one is already partly gone.
+ */
+function firstFullDataDay(now = new Date()): string {
+	return addDays(utcToday(now), -(EVENT_RETENTION_DAYS - 1));
+}
 
 type ExportActionsProps = {
 	/** Nothing to export yet (loading, error or no rows). */
@@ -65,10 +81,13 @@ function DateRangePickerLite({
 	from,
 	to,
 	onChange,
+	describedBy,
 }: {
 	from: string;
 	to: string;
 	onChange: (f: string, t: string) => void;
+	/** Id of the line that explains the chosen range. */
+	describedBy: string;
 }) {
 	const rootRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
@@ -252,6 +271,7 @@ function DateRangePickerLite({
 				aria-haspopup="dialog"
 				aria-expanded={open}
 				aria-labelledby={`${labelId} ${valueId}`}
+				aria-describedby={describedBy}
 				ref={triggerRef}
 				onClick={() => (open ? discard() : setOpen(true))}
 				className={`${FIELD} flex items-center gap-2 text-left tabular-nums`}
@@ -388,62 +408,79 @@ export function Controls(props: ControlsProps) {
 		onSaveView,
 		onLoadView,
 	} = props;
+	const retentionId = useId();
+	// Read on each render: a page left open past UTC midnight catches up on the next change
+	const firstFullDay = firstFullDataDay();
+	// `YYYY-MM-DD` strings compare as dates
+	const partial = from < firstFullDay;
 
 	return (
-		<div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-				<DateRangePickerLite
-					from={from}
-					to={to}
-					onChange={(f, t) => {
-						setFrom(f);
-						setTo(t);
-					}}
-				/>
-
-				<label className="block w-full sm:w-64">
-					<span className={FIELD_LABEL}>Group by</span>
-					<input
-						value={groupBy}
-						onChange={(e) => setGroupBy(e.target.value)}
-						placeholder="day,event,adapter"
-						className={`${FIELD} font-mono`}
+		<div className="space-y-2">
+			<div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+					<DateRangePickerLite
+						from={from}
+						to={to}
+						onChange={(f, t) => {
+							setFrom(f);
+							setTo(t);
+						}}
+						describedBy={retentionId}
 					/>
-				</label>
-			</div>
 
-			<div className="flex items-end gap-2 lg:ml-auto">
-				<div className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
-					<label className="block min-w-0 flex-1 sm:w-36 sm:flex-none">
-						<span className={FIELD_LABEL}>Saved views</span>
-						<select
-							className={`${FIELD} pr-8`}
-							onChange={(e) => onLoadView(e.target.value)}
-							value=""
-						>
-							<option value="" disabled>
-								{names.length ? "Load a view" : "No views yet"}
-							</option>
-							{names.map((n) => (
-								<option key={n} value={n}>
-									{n}
-								</option>
-							))}
-						</select>
+					<label className="block w-full sm:w-64">
+						<span className={FIELD_LABEL}>Group by</span>
+						<input
+							value={groupBy}
+							onChange={(e) => setGroupBy(e.target.value)}
+							placeholder="day,event,adapter"
+							className={`${FIELD} font-mono`}
+						/>
 					</label>
-					<input
-						aria-label="New view name"
-						placeholder="View name"
-						className={`${FIELD} min-w-0 flex-1 sm:w-32 sm:flex-none`}
-						value={viewName}
-						onChange={(e) => setViewName(e.target.value)}
-					/>
-					<Button size="sm" className="shrink-0" onClick={onSaveView}>
-						<Save aria-hidden="true" className="size-4" />
-						Save
-					</Button>
+				</div>
+
+				<div className="flex items-end gap-2 lg:ml-auto">
+					<div className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
+						<label className="block min-w-0 flex-1 sm:w-36 sm:flex-none">
+							<span className={FIELD_LABEL}>Saved views</span>
+							<select
+								className={`${FIELD} pr-8`}
+								onChange={(e) => onLoadView(e.target.value)}
+								value=""
+							>
+								<option value="" disabled>
+									{names.length ? "Load a view" : "No views yet"}
+								</option>
+								{names.map((n) => (
+									<option key={n} value={n}>
+										{n}
+									</option>
+								))}
+							</select>
+						</label>
+						<input
+							aria-label="New view name"
+							placeholder="View name"
+							className={`${FIELD} min-w-0 flex-1 sm:w-32 sm:flex-none`}
+							value={viewName}
+							onChange={(e) => setViewName(e.target.value)}
+						/>
+						<Button size="sm" className="shrink-0" onClick={onSaveView}>
+							<Save aria-hidden="true" className="size-4" />
+							Save
+						</Button>
+					</div>
 				</div>
 			</div>
+			<p
+				id={retentionId}
+				role="status"
+				className={`text-xs ${partial ? "text-fg" : "text-muted"}`}
+			>
+				{partial
+					? RETENTION_TEXT.partial(fmtDisplay(parseYMD(firstFullDay)))
+					: RETENTION_TEXT.kept}
+			</p>
 		</div>
 	);
 }

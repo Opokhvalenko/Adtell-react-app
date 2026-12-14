@@ -1,6 +1,6 @@
 import { ANALYTICS_EVENTS as ENDPOINT } from "@/config/analytics";
 
-/** Queue timing and size. The backend takes ≤ 50 events (keep BATCH_MAX ≤ 50) and ≤ 256 KB per request. */
+/** Queue timing and size. The backend takes ≤ 50 events (keep BATCH_MAX ≤ 50) and ≤ 64 KB per request. */
 const FLUSH_MS = 1500;
 const BATCH_MAX = 50;
 /**
@@ -39,7 +39,10 @@ const MAX_CPM = 1000;
 const MAX_ADOMAINS = 10;
 const MAX_DOMAIN_CHARS = 253;
 
-/** The Prebid events relayed to the backend. */
+/**
+ * The Prebid events relayed to the backend. With `pageLoad`, the only names it stores: any other
+ * name still gets 204 but is dropped.
+ */
 const PREBID_EVENTS = [
 	"auctionInit",
 	"auctionEnd",
@@ -384,6 +387,7 @@ export function initAnalytics(options = {}) {
 	subscribeToPrebid();
 }
 
+/** Queues a custom event. The backend stores only `pageLoad` and `PREBID_EVENTS`; other names are dropped. */
 export function track(name, payload = {}) {
 	emit({ ...payload, event: String(name) });
 }

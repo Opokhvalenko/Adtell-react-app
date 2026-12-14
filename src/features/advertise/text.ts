@@ -1,3 +1,5 @@
+import { SUMMARY_WINDOW_DAYS } from "@/config/analytics";
+
 /** Every visible text of the Advertise page. */
 export const ADVERTISE_TEXT = {
 	eyebrow: "For advertisers",
@@ -8,8 +10,8 @@ export const ADVERTISE_TEXT = {
 
 	audienceTitle: "Audience",
 	// Not audited reach: the event route is public and counts the author's own visits too
-	audienceSub: "Demo traffic, last 30 days",
-	audienceList: "Audience totals, last 30 days",
+	audienceSub: `Demo traffic, last ${SUMMARY_WINDOW_DAYS} days`,
+	audienceList: `Audience totals, last ${SUMMARY_WINDOW_DAYS} days`,
 	pageViews: "Page views",
 	auctions: "Auctions",
 	bids: "Bids",

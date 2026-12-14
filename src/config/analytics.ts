@@ -8,3 +8,10 @@ export const ANALYTICS_EVENTS = `${API_BASE}/analytics/events`;
 export const ANALYTICS_STATS = `${API_BASE}/analytics/stats`;
 /** Public site-wide totals for the Advertise page; no session needed. */
 export const ANALYTICS_SUMMARY = `${API_BASE}/analytics/summary`;
+/** Days the summary counts, today included (backend `SUMMARY_WINDOW_DAYS`, `analytics/schemas.ts`). */
+export const SUMMARY_WINDOW_DAYS = 7;
+/**
+ * Days the backend keeps raw events, which Stats reads (backend `ANALYTICS_RETENTION_DAYS`
+ * default, Mongo store; ClickHouse, local only, keeps them for good). Update together.
+ */
+export const EVENT_RETENTION_DAYS = 8;
