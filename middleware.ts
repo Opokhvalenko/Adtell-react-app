@@ -13,8 +13,16 @@ export const config = {
 	// project region (`vercel.json` `regions`: fra1, next to the API)
 	runtime: "nodejs",
 	// The same paths as the API rewrites in `vercel.json`: a rewrite missing here would reach the
-	// API without the secret and the visitor (one shared bucket again)
-	matcher: ["/api/:path*", "/create-lineitem", "/public/:path*"],
+	// API without the secret and the visitor (one shared bucket again). `:path*` does not match
+	// the bare trailing slash on Vercel (`/api/` got the app shell on the PR #123 preview), so
+	// `/api/` and `/public/` are listed on their own
+	matcher: [
+		"/api/:path*",
+		"/api/",
+		"/create-lineitem",
+		"/public/:path*",
+		"/public/",
+	],
 };
 
 /** The visitor's address as Vercel reports it (`x-real-ip`), only when it is one address. */

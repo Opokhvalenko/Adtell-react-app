@@ -80,9 +80,11 @@ const SPA_PATHS = [
 /** Proxied to the backend, which sends its own CSP (see the line-item rule for the exception). */
 const BACKEND_PATHS = [
 	"/api",
+	"/api/",
 	"/api/health",
 	"/api/news/x",
 	"/public",
+	"/public/",
 	"/public/x.css",
 ];
 const AD_FRAME = "/ad-frame.html";
@@ -268,8 +270,12 @@ describe("rewrites to the backend (vercel.json)", () => {
 		// (Vercel uses the first match) or an extra external target fails here
 		expect(external.map((r) => [r.source, r.destination])).toEqual([
 			["/api/:path*", `${BACKEND}/api/:path*`],
+			// `:path*` misses the bare trailing slash on Vercel (PR #123 preview: `/api/` got the
+			// app shell without the app CSP), so it is rewritten on its own
+			["/api/", `${BACKEND}/api/`],
 			["/create-lineitem", `${BACKEND}/create-lineitem`],
 			["/public/:path*", `${BACKEND}/public/:path*`],
+			["/public/", `${BACKEND}/public/`],
 		]);
 	});
 
@@ -359,6 +365,23 @@ describe("app fallback rewrite (vercel.json)", () => {
 	])("file or asset path %s is not swallowed by the app", (path) => {
 		expect(toApp(path)).toBe(false);
 	});
+
+	// Backend prefixes never get the app shell: it would arrive without the app CSP, because the
+	// header rules leave these paths to the backend. If a rewrite above misses one, Vercel
+	// answers 404 instead. The api/public part matches the header rule (`api(?:/|$)`, bare form too)
+	it.each(["/api", "/api/", "/api/x", "/public", "/public/", "/public/x"])(
+		"backend path %s is not swallowed by the app",
+		(path) => {
+			expect(toApp(path)).toBe(false);
+		},
+	);
+
+	it.each(["/apis", "/publication", "/api-docs"])(
+		"%s only shares a prefix with a backend path and loads the app",
+		(path) => {
+			expect(toApp(path)).toBe(true);
+		},
+	);
 });
 
 describe("long cache for hashed build files (vercel.json)", () => {

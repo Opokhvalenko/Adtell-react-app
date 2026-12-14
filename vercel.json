@@ -9,6 +9,10 @@
 			"destination": "https://adtell-api.onrender.com/api/:path*"
 		},
 		{
+			"source": "/api/",
+			"destination": "https://adtell-api.onrender.com/api/"
+		},
+		{
 			"source": "/create-lineitem",
 			"destination": "https://adtell-api.onrender.com/create-lineitem"
 		},
@@ -17,7 +21,11 @@
 			"destination": "https://adtell-api.onrender.com/public/:path*"
 		},
 		{
-			"source": "/((?!assets/|images/|fonts/|prebid/|.*\\.[^/]+$).*)",
+			"source": "/public/",
+			"destination": "https://adtell-api.onrender.com/public/"
+		},
+		{
+			"source": "/((?!api(?:/|$)|public(?:/|$)|assets/|images/|fonts/|prebid/|.*\\.[^/]+$).*)",
 			"destination": "/"
 		}
 	],

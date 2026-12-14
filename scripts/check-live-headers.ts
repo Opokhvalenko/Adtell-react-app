@@ -141,6 +141,7 @@ async function run(): Promise<void> {
 		"/api",
 		"/api/",
 		"/public",
+		"/public/",
 		`${LINE_ITEM}/`,
 		// proxied to the backend as well: its own CSP must arrive (a 404 there is fine)
 		"/public/missing.css",
