@@ -10,6 +10,31 @@ describe("Button", () => {
 		expect(button).toHaveAttribute("type", "button");
 	});
 
+	it("has a toggle look whose pressed and locked states come from ARIA", () => {
+		render(
+			<Button variant="toggle" aria-pressed>
+				Day
+			</Button>,
+		);
+		const button = screen.getByRole("button", { name: "Day" });
+		expect(button).toHaveAttribute("aria-pressed", "true");
+		expect(button).toHaveClass(
+			"border",
+			"aria-pressed:border-accent",
+			"aria-disabled:cursor-not-allowed",
+		);
+	});
+
+	it("looks disabled when aria-disabled, so a focusable blocked button does not look active", () => {
+		render(<Button aria-disabled>Chart</Button>);
+		const button = screen.getByRole("button", { name: "Chart" });
+		expect(button).not.toBeDisabled();
+		expect(button).toHaveClass(
+			"aria-disabled:opacity-50",
+			"aria-disabled:hover:bg-surface",
+		);
+	});
+
 	it("has a small size for toolbars", () => {
 		render(<Button size="sm">Chart</Button>);
 		const button = screen.getByRole("button", { name: "Chart" });

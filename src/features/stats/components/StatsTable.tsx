@@ -15,19 +15,30 @@ import {
 	ChevronRight,
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { statsErrorMessage } from "../api";
 import type { MetricKey, StatCell, StatRow } from "../types";
 import { pageRangeLabel } from "../utils/summary";
 
 const PAGE_SIZES = [25, 50, 100, 200, 500] as const;
-const DEFAULT_PAGE_SIZE = 25;
+export const DEFAULT_PAGE_SIZE = 25;
 /** Group columns get room for their longest usual value; metrics share one width. */
 const COLUMN_WIDTHS: Record<string, string> = {
 	day: "9rem",
-	event: "12rem",
+	event: "10rem",
 	adapter: "10rem",
 };
 const METRIC_COLUMN_WIDTH = "8.5rem";
+
+export const TABLE_TEXT = {
+	loading: "Loading…",
+	empty: "No data",
+	retry: "Try again",
+	rows: "Rows",
+	filter: "Filter…",
+	filterLabel: (column: string) => `Filter ${column}`,
+	frame: "Statistics table",
+} as const;
 
 type Props = {
 	data: StatRow[];
@@ -35,6 +46,11 @@ type Props = {
 	selectedMetrics: MetricKey[];
 	isLoading?: boolean;
 	error?: unknown;
+	/** Asks for the rows again after an error. */
+	onRetry?: () => void;
+	/** Rows per page; kept by the page, so a new grouping (which remounts the table) keeps it. */
+	pageSize: number;
+	setPageSize: (size: number) => void;
 };
 
 type MaybeId = { id?: unknown };
@@ -57,10 +73,12 @@ export function StatsTable({
 	selectedMetrics,
 	isLoading,
 	error,
+	onRetry,
+	pageSize,
+	setPageSize,
 }: Props) {
 	const pageSizeId = useId();
 	const [pageIndex, setPageIndex] = useState(0);
-	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
 	const table = useReactTable({
 		data,
@@ -87,7 +105,12 @@ export function StatsTable({
 
 	return (
 		<div className="overflow-hidden rounded-card border border-border bg-surface">
-			<div className="overflow-x-auto">
+			<section
+				aria-label={TABLE_TEXT.frame}
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable table must be reachable by keyboard (WCAG 2.1.1)
+				tabIndex={0}
+				className="scroll-fade-x overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+			>
 				<table className="min-w-full table-auto border-separate border-spacing-0 text-sm">
 					<colgroup>
 						{columns.map((c, i) => {
@@ -104,6 +127,7 @@ export function StatsTable({
 									const canSort = h.column.getCanSort();
 									const sortHandler = h.column.getToggleSortingHandler();
 									const sort = h.column.getIsSorted();
+									const isMetric = metricIds.has(h.column.id);
 
 									return (
 										<th
@@ -115,9 +139,17 @@ export function StatsTable({
 														? "descending"
 														: "none"
 											}
-											className="bg-surface-2/60 text-left align-bottom"
+											className={[
+												"bg-surface-2/60 align-top",
+												isMetric ? "text-right" : "text-left",
+											].join(" ")}
 										>
-											<div className="flex items-center justify-between px-3 pt-2">
+											<div
+												className={[
+													"flex items-center px-3 pt-2",
+													isMetric ? "justify-end" : "justify-between",
+												].join(" ")}
+											>
 												<button
 													type="button"
 													className="flex select-none items-center gap-1 rounded-control text-xs font-medium uppercase tracking-wider text-muted enabled:cursor-pointer enabled:hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -150,10 +182,12 @@ export function StatsTable({
 												<div className="px-3 pb-2">
 													<input
 														className="h-8 w-full rounded-control border border-border bg-surface px-2 text-xs font-normal text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-														placeholder="Filter…"
-														aria-label={`Filter ${String(
-															h.column.columnDef.header ?? h.column.id,
-														)}`}
+														placeholder={TABLE_TEXT.filter}
+														aria-label={TABLE_TEXT.filterLabel(
+															typeof h.column.columnDef.header === "string"
+																? h.column.columnDef.header
+																: h.column.id,
+														)}
 														value={(h.column.getFilterValue() as string) ?? ""}
 														onChange={(e) =>
 															h.column.setFilterValue(e.target.value)
@@ -175,7 +209,7 @@ export function StatsTable({
 									className="border-t border-border p-4 text-muted"
 									colSpan={columns.length}
 								>
-									Loading…
+									{TABLE_TEXT.loading}
 								</td>
 							</tr>
 						) : error ? (
@@ -185,7 +219,14 @@ export function StatsTable({
 									className="border-t border-border p-4 text-danger"
 									colSpan={columns.length}
 								>
-									{statsErrorMessage(error)}
+									<div className="flex flex-wrap items-center gap-3">
+										<span>{statsErrorMessage(error)}</span>
+										{onRetry && (
+											<Button variant="secondary" size="sm" onClick={onRetry}>
+												{TABLE_TEXT.retry}
+											</Button>
+										)}
+									</div>
 								</td>
 							</tr>
 						) : table.getRowModel().rows.length === 0 ? (
@@ -194,7 +235,7 @@ export function StatsTable({
 									className="border-t border-border p-4 text-muted"
 									colSpan={columns.length}
 								>
-									No data
+									{TABLE_TEXT.empty}
 								</td>
 							</tr>
 						) : (
@@ -225,12 +266,12 @@ export function StatsTable({
 						)}
 					</tbody>
 				</table>
-			</div>
+			</section>
 
 			<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2.5 text-sm">
 				<div className="flex items-center gap-2">
 					<label htmlFor={pageSizeId} className="text-muted">
-						Rows
+						{TABLE_TEXT.rows}
 					</label>
 					<select
 						id={pageSizeId}

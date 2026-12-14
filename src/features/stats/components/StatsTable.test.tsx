@@ -1,8 +1,14 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { useColumns } from "../hooks/useColumns";
-import type { MetricKey, StatRow } from "../types";
-import { StatsTable } from "./StatsTable";
+import {
+	GROUP_KEYS,
+	type GroupKey,
+	type MetricKey,
+	type StatRow,
+} from "../types";
+import { DEFAULT_PAGE_SIZE, StatsTable } from "./StatsTable";
 
 const METRICS_SHOWN: MetricKey[] = ["count", "wins"];
 /** Column order of `useColumns`: day, event, adapter, then the selected metrics. */
@@ -11,13 +17,40 @@ const ADAPTER_COLUMN = 2;
 function Table({
 	data,
 	metrics = METRICS_SHOWN,
+	groupKeys = GROUP_KEYS,
+	error,
+	onRetry,
 }: {
 	data: StatRow[];
 	metrics?: MetricKey[];
+	groupKeys?: readonly GroupKey[];
+	error?: unknown;
+	onRetry?: () => void;
 }) {
-	const { columns } = useColumns(metrics);
-	return <StatsTable data={data} columns={columns} selectedMetrics={metrics} />;
+	const { columns } = useColumns(groupKeys, metrics);
+	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+	return (
+		<StatsTable
+			data={data}
+			columns={columns}
+			selectedMetrics={metrics}
+			error={error}
+			onRetry={onRetry}
+			pageSize={pageSize}
+			setPageSize={setPageSize}
+		/>
+	);
 }
+
+/** One column's cell text in every body row, top to bottom. */
+function columnText(index: number): string[] {
+	return bodyRows().map(
+		(r) => within(r).getAllByRole("cell")[index].textContent ?? "",
+	);
+}
+
+const EVENT_COLUMN = 1;
+const DAY_COLUMN = 0;
 
 function bodyRows(): HTMLElement[] {
 	const [, body] = within(screen.getByRole("table")).getAllByRole("rowgroup");
@@ -32,7 +65,10 @@ function adapterOrder(): string[] {
 }
 
 function header(name: string): HTMLElement {
-	return screen.getByRole("columnheader", { name: new RegExp(`^${name}`) });
+	// "Event" must not match "Events"
+	return screen.getByRole("columnheader", {
+		name: new RegExp(`^${name}(?![a-z])`, "i"),
+	});
 }
 
 // Two ties on purpose: the order inside a tie must be the input order in both directions
@@ -149,5 +185,194 @@ describe("StatsTable", () => {
 			screen.getByRole("button", { name: "Previous page" }),
 		).toBeDisabled();
 		expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+	});
+
+	it("shows a message and a Try again button on an error", () => {
+		const onRetry = vi.fn();
+		render(<Table data={[]} error={new Error("x")} onRetry={onRetry} />);
+		const alert = screen.getByRole("alert");
+		fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+		expect(onRetry).toHaveBeenCalledTimes(1);
+	});
+});
+
+// Sample rows from the plan (§3): known, unknown, prototype and empty names, a day that does not exist
+const NAMED_ROWS: StatRow[] = [
+	{ day: "2026-12-13", event: "auctionInit", adapter: "prebid", count: 120 },
+	{ day: "2026-12-13", event: "bidWon", adapter: "adtell", count: 12 },
+	{ day: "2026-12-13", event: "pageLoad", adapter: "", count: 300 },
+	{ day: "2026-12-14", event: "futureEvent", adapter: "prebid", count: 3 },
+	{ day: "2026-12-14", event: "__proto__", adapter: "prebid", count: 1 },
+	{ day: "2026-02-30", event: "noBid", adapter: "prebid", count: 2 },
+];
+
+describe("StatsTable names and dates", () => {
+	it("shows event and adapter names in words, the raw name in the tooltip", () => {
+		render(<Table data={NAMED_ROWS} />);
+		expect(columnText(EVENT_COLUMN)).toEqual([
+			"Auction started",
+			"Bid won",
+			"Page view",
+			"futureEvent",
+			"__proto__",
+			"No bid",
+		]);
+		expect(columnText(ADAPTER_COLUMN)).toEqual([
+			"Prebid",
+			"AdTell ad",
+			"—",
+			"Prebid",
+			"Prebid",
+			"Prebid",
+		]);
+		expect(screen.getByText("Bid won")).toHaveAttribute("title", "bidWon");
+		// The same text needs no tooltip; neither does a dash
+		expect(screen.getByText("futureEvent")).not.toHaveAttribute("title");
+		expect(screen.getByText("—")).not.toHaveAttribute("title");
+	});
+
+	it("shows days as 13 Dec 2026, a day that does not exist as it is, an empty day as a dash", () => {
+		render(
+			<Table
+				data={[...NAMED_ROWS, { event: "bidWon", count: 1 }]}
+				groupKeys={["day", "event"]}
+			/>,
+		);
+		expect(columnText(DAY_COLUMN)).toEqual([
+			"13 Dec 2026",
+			"13 Dec 2026",
+			"13 Dec 2026",
+			"14 Dec 2026",
+			"14 Dec 2026",
+			"2026-02-30",
+			"—",
+		]);
+	});
+
+	it("shows only the grouped columns", () => {
+		render(
+			<Table
+				data={[{ event: "bidderDone", count: 9 }]}
+				groupKeys={["event"]}
+			/>,
+		);
+		const names = screen.getAllByRole("columnheader").map((h) => h.textContent);
+		expect(names).toEqual(["Event", "Events", "Wins"]);
+		expect(columnText(0)).toEqual(["Bidder finished"]);
+	});
+
+	it("sorts events by their label, empty first ascending", () => {
+		render(
+			<Table
+				data={[
+					{ event: "setTargeting", count: 1 },
+					{ event: "", count: 1 },
+					{ event: "adRenderSucceeded", count: 1 },
+					{ event: "auctionEnd", count: 1 },
+					// By raw name bidRequested comes first; by label "Bid received" does
+					{ event: "bidRequested", count: 1 },
+					{ event: "bidResponse", count: 1 },
+				]}
+				groupKeys={["event"]}
+			/>,
+		);
+		fireEvent.click(within(header("Event")).getByRole("button"));
+		expect(header("Event")).toHaveAttribute("aria-sort", "ascending");
+		expect(columnText(0)).toEqual([
+			"—",
+			"Ad shown",
+			"Auction ended",
+			"Bid received",
+			"Bid requested",
+			"Targeting set",
+		]);
+		fireEvent.click(within(header("Event")).getByRole("button"));
+		expect(columnText(0)).toEqual([
+			"Targeting set",
+			"Bid requested",
+			"Bid received",
+			"Auction ended",
+			"Ad shown",
+			"—",
+		]);
+	});
+
+	it("sorts adapters by their label; ties keep the input order", () => {
+		render(
+			<Table
+				data={[
+					{ adapter: "prebid", count: 1 },
+					{ adapter: "adtell", count: 2 },
+					{ adapter: "", count: 3 },
+					{ adapter: "prebid", count: 4 },
+				]}
+				groupKeys={["adapter"]}
+			/>,
+		);
+		fireEvent.click(within(header("Adapter")).getByRole("button"));
+		expect(columnText(0)).toEqual(["—", "AdTell ad", "Prebid", "Prebid"]);
+		expect(columnText(1)).toEqual(["3", "2", "1", "4"]);
+	});
+
+	it("sorts days by date, not by their label", () => {
+		render(
+			<Table
+				data={[
+					{ day: "2026-12-09", count: 1 },
+					{ day: "2027-01-01", count: 2 },
+					{ day: "2026-12-10", count: 3 },
+				]}
+				groupKeys={["day"]}
+			/>,
+		);
+		fireEvent.click(within(header("Day")).getByRole("button"));
+		expect(header("Day")).toHaveAttribute("aria-sort", "ascending");
+		expect(columnText(0)).toEqual(["9 Dec 2026", "10 Dec 2026", "1 Jan 2027"]);
+	});
+
+	it.each([
+		["Event", "bid won", ["Bid won"]],
+		["Event", "bidWon", ["Bid won"]],
+		["Event", "proto", ["__proto__"]],
+		["Adapter", "AdTell", ["Bid won"]],
+		["Adapter", "—", ["Page view"]],
+		["Day", "13 Dec", ["Auction started", "Bid won", "Page view"]],
+		["Day", "2026-02", ["No bid"]],
+		[
+			"Event",
+			"  ",
+			[
+				"Auction started",
+				"Bid won",
+				"Page view",
+				"futureEvent",
+				"__proto__",
+				"No bid",
+			],
+		],
+	])("filters %s by %j, the label or the raw value", (column, text, events) => {
+		render(<Table data={NAMED_ROWS} />);
+		fireEvent.change(
+			screen.getByRole("textbox", { name: new RegExp(`^Filter ${column}`) }),
+			{
+				target: { value: text },
+			},
+		);
+		expect(columnText(EVENT_COLUMN)).toEqual(events);
+	});
+
+	it("aligns headers to the top and metric headers to the right", () => {
+		render(<Table data={NAMED_ROWS} />);
+		expect(header("Event")).toHaveClass("align-top", "text-left");
+		expect(header("Events")).toHaveClass("align-top", "text-right");
+		expect(header("Events").firstElementChild).toHaveClass("justify-end");
+	});
+
+	it("scrolls sideways in a named frame a keyboard can reach, with an edge shadow", () => {
+		render(<Table data={NAMED_ROWS} />);
+		const scroller = screen.getByRole("region", { name: "Statistics table" });
+		expect(scroller).toHaveAttribute("tabindex", "0");
+		expect(scroller).toHaveClass("scroll-fade-x", "overflow-x-auto");
+		expect(scroller).toContainElement(screen.getByRole("table"));
 	});
 });

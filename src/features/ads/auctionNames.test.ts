@@ -5,7 +5,13 @@ import {
 	RIGHT_SLOT_ID,
 	TOP_SLOT_ID,
 } from "@/components/ads/placements";
-import { OWN_AD_SERVER, pickWinner } from "../../../modules/prebid.auction.js";
+import { OWN_AD_SERVER_ADAPTER, PREBID_ADAPTER } from "@/config/analytics";
+import { PREBID_ADAPTER as RELAYED_ADAPTER } from "../../../modules/analytics.module.js";
+import {
+	OWN_AD_SERVER,
+	pickWinner,
+	winPayload,
+} from "../../../modules/prebid.auction.js";
 import { bidderName, OWN_AD_SERVER_BIDDER, slotName } from "./auctionNames";
 
 describe("auction names", () => {
@@ -31,6 +37,15 @@ describe("auction names", () => {
 
 	it("uses the auction's own ad server code", () => {
 		expect(OWN_AD_SERVER_BIDDER).toBe(OWN_AD_SERVER);
+	});
+
+	// Stats names adapters by these values: the auction must send exactly them
+	it("sends the adapter values Stats knows", () => {
+		expect(winPayload({ bidderCode: OWN_AD_SERVER }).adapter).toBe(
+			OWN_AD_SERVER_ADAPTER,
+		);
+		expect(winPayload({ bidder: "adtelligent" }).adapter).toBe(PREBID_ADAPTER);
+		expect(RELAYED_ADAPTER).toBe(PREBID_ADAPTER);
 	});
 
 	// AUCTION_TEXT.howItWorks says this: if the rule changes, change the text too

@@ -4,25 +4,26 @@ import { downloadBlob } from "@/lib/download";
 import { ChartModal } from "./components/ChartModal";
 import { Controls, ExportActions } from "./components/Controls";
 import { MetricTiles } from "./components/MetricTiles";
-import { StatsTable } from "./components/StatsTable";
+import { DEFAULT_PAGE_SIZE, StatsTable } from "./components/StatsTable";
 import { METRICS } from "./constants/metrics";
 import { useColumns } from "./hooks/useColumns";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useStatsQuery } from "./hooks/useStatsQuery";
-import { METRIC_KEYS, type MetricKey, type StatRow } from "./types";
+import { GROUP_KEYS, METRIC_KEYS, type MetricKey, type StatRow } from "./types";
 import { useSavedViews } from "./useSavedViews";
 import { rowsToCsv } from "./utils/csv";
 import { addDays, utcToday } from "./utils/dates";
+import { groupByParam, parseGroupBy } from "./utils/groupBy";
 import { summarizeStats, toggleMetricKey, visibleRows } from "./utils/summary";
 
 /** Today and the two days before it, in UTC days like the backend. */
 const DEFAULT_RANGE_DAYS = 2;
-/** "Group by" is free text: request once typing pauses, not on every key (rate limit). */
+/** Quick Group by clicks make one request, not one per click (rate limit). */
 const GROUP_BY_DEBOUNCE_MS = 400;
 
 const PAGE_TEXT = {
 	title: "Statistics",
-	description: "Prebid auction events from this site, grouped by UTC day.",
+	description: "Prebid auction events from this site; days are UTC days.",
 	defaultViewName: "Default",
 } as const;
 
@@ -42,7 +43,9 @@ export default function StatsPage() {
 		addDays(utcToday(), -DEFAULT_RANGE_DAYS),
 	);
 	const [copyNotice, setCopyNotice] = useState("");
-	const [groupBy, setGroupBy] = useState("day,event,adapter");
+	// Always canonical (`groupByParam`), so equal choices are equal strings for the query key
+	const [groupBy, setGroupBy] = useState(() => groupByParam(GROUP_KEYS));
+	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 	const [selectedMetrics, setSelectedMetrics] = useState<MetricKey[]>([
 		"count",
 		"wins",
@@ -59,6 +62,7 @@ export default function StatsPage() {
 		data = NO_ROWS,
 		isLoading,
 		error,
+		refetch,
 	} = useStatsQuery({
 		from,
 		to,
@@ -66,7 +70,12 @@ export default function StatsPage() {
 		metrics: ALL_METRICS,
 	});
 
-	const { columns } = useColumns(selectedMetrics);
+	// Columns follow the grouping the rows have, not one still waiting for the debounce
+	const rowGroupKeys = useMemo(
+		() => parseGroupBy(debouncedGroupBy),
+		[debouncedGroupBy],
+	);
+	const { columns } = useColumns(rowGroupKeys, selectedMetrics);
 	const summary = useMemo(() => summarizeStats(data), [data]);
 	// While "Group by" waits for the debounce, the rows still have the old grouping
 	const nothingToExport =
@@ -90,7 +99,7 @@ export default function StatsPage() {
 		const v = getView(name);
 		if (!v) return;
 		setSelectedMetrics(v.metrics);
-		setGroupBy(v.groupBy);
+		setGroupBy(groupByParam(parseGroupBy(v.groupBy)));
 		setViewName(v.name);
 	}
 
@@ -120,6 +129,7 @@ export default function StatsPage() {
 				actions={
 					<ExportActions
 						disabled={nothingToExport}
+						noDays={!rowGroupKeys.includes("day")}
 						onOpenChart={() => setChartOpen(true)}
 						onExportCSV={exportCSV}
 						onCopyCSV={copyCSV}
@@ -155,12 +165,17 @@ export default function StatsPage() {
 					{copyNotice}
 				</output>
 
+				{/* A new grouping remounts the table: old filters, sorting and page would not fit it */}
 				<StatsTable
+					key={debouncedGroupBy}
 					data={data}
 					columns={columns}
 					selectedMetrics={selectedMetrics}
 					isLoading={isLoading}
 					error={error}
+					onRetry={() => void refetch()}
+					pageSize={pageSize}
+					setPageSize={setPageSize}
 				/>
 			</section>
 

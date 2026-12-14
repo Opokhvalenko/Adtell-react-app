@@ -6,8 +6,11 @@ import {
 	formatAbsoluteDate,
 	formatArticleDate,
 	formatCount,
+	formatDayMonth,
 	formatDayRange,
 	formatFullCount,
+	formatFullDate,
+	formatMonthYear,
 	parseDate,
 	sourceName,
 } from "./format";
@@ -291,7 +294,47 @@ describe("formatDayRange", () => {
 		["", "2026-12-09"],
 		["2026-12-09", "9 Dec"],
 		["2026-13-40", "2026-12-09"],
+		["2026-02-30", "2026-03-04"],
 	])("is null for %j – %j", (from, to) => {
 		expect(formatDayRange(from, to)).toBeNull();
 	});
+
+	it("names one day once", () => {
+		expect(formatDayRange("2026-12-14", "2026-12-14")).toBe("14 Dec 2026");
+	});
+});
+
+describe("day formatters for YYYY-MM-DD", () => {
+	it("formats the chart axis day", () => {
+		expect(formatDayMonth("2026-12-13")).toBe("13 Dec");
+	});
+
+	it("formats the calendar title", () => {
+		expect(formatMonthYear("2026-12-01")).toBe("December 2026");
+	});
+
+	// ICU versions differ on the comma after the weekday
+	it("formats the calendar day name", () => {
+		expect(formatFullDate("2026-12-01")).toMatch(/^Tuesday,? 1 December 2026$/);
+	});
+
+	it.each(["2026-02-30", "2026-12-1", "13 Dec", ""])(
+		"is null for %j",
+		(value) => {
+			expect(formatDayMonth(value)).toBeNull();
+			expect(formatMonthYear(value)).toBeNull();
+			expect(formatFullDate(value)).toBeNull();
+		},
+	);
+
+	// A day is the same in every zone: no shift near midnight
+	it.each(["Pacific/Kiritimati", "Pacific/Pago_Pago"])(
+		"keeps the day under %s",
+		async (zone) => {
+			await withTimeZone(zone, () => {
+				expect(formatDayMonth("2026-12-31")).toBe("31 Dec");
+				expect(formatMonthYear("2026-12-01")).toBe("December 2026");
+			});
+		},
+	);
 });

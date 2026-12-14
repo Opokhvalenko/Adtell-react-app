@@ -15,3 +15,10 @@ export const SUMMARY_WINDOW_DAYS = 7;
  * default, Mongo store; ClickHouse, local only, keeps them for good). Update together.
  */
 export const EVENT_RETENTION_DAYS = 8;
+/**
+ * The `adapter` of a win served by our own ad server (My ads); the same value as `OWN_AD_SERVER`
+ * in `modules/ownAdServer.js` and what `winPayload` sends (a test keeps them equal).
+ */
+export const OWN_AD_SERVER_ADAPTER = "adtell";
+/** The `adapter` every Prebid event carries (`PREBID_ADAPTER` in `modules/prebid.auction.js`). */
+export const PREBID_ADAPTER = "prebid";
