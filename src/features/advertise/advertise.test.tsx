@@ -10,6 +10,7 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WAKE_UP_TEXT } from "@/components/WakeUpNotice";
+import { SUMMARY_WINDOW_DAYS } from "@/config/analytics";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import { PATHS } from "@/routes/paths";
 import AdvertisePage from "./AdvertisePage";
@@ -27,7 +28,7 @@ import {
 } from "./text";
 
 const SUMMARY = {
-	from: "2026-11-09",
+	from: "2026-12-03",
 	to: "2026-12-09",
 	pageViews: 1240,
 	auctions: 980,
@@ -135,10 +136,21 @@ describe("AdvertisePage", () => {
 			`${ADVERTISE_TEXT.bids}3,189`,
 			`${ADVERTISE_TEXT.wins}412`,
 		]);
-		expect(screen.getByText("9 Nov – 9 Dec 2026")).toBeInTheDocument();
+		expect(screen.getByText("3 Dec – 9 Dec 2026")).toBeInTheDocument();
 		expect(
 			screen.getByText(ADVERTISE_TEXT.audienceSub, { exact: false }),
 		).toBeInTheDocument();
+	});
+
+	it("names the backend's summary window in the subtitle and the list label", () => {
+		expect(ADVERTISE_TEXT.audienceSub).toContain(
+			`last ${SUMMARY_WINDOW_DAYS} days`,
+		);
+		expect(ADVERTISE_TEXT.audienceList).toContain(
+			`last ${SUMMARY_WINDOW_DAYS} days`,
+		);
+		// A tripwire: the backend owns this number, so changing it here must be a deliberate edit
+		expect(SUMMARY_WINDOW_DAYS).toBe(7);
 	});
 
 	it("shows large totals in short form", async () => {
@@ -186,7 +198,7 @@ describe("AdvertisePage", () => {
 			screen.queryByRole("list", { name: ADVERTISE_TEXT.audienceList }),
 		).not.toBeInTheDocument();
 		// The window is still named, so «New site» reads as «nothing yet», not as broken
-		expect(screen.getByText("9 Nov – 9 Dec 2026")).toBeInTheDocument();
+		expect(screen.getByText("3 Dec – 9 Dec 2026")).toBeInTheDocument();
 	});
 
 	it("shows the counts it has even without page views, not «New site»", async () => {

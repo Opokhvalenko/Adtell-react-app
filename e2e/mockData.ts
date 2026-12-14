@@ -44,7 +44,7 @@ export const OWN_AD = {
 } as const;
 
 export const AUDIENCE_SUMMARY = {
-	from: "2026-11-09",
+	from: "2026-12-03",
 	to: "2026-12-09",
 	pageViews: 1200,
 	auctions: 800,

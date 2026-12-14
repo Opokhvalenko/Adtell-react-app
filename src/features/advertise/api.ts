@@ -3,7 +3,7 @@ import { apiFetch } from "@/lib/http";
 import { HTTP_TOO_MANY, RequestError } from "@/lib/requestError";
 import { AUDIENCE_ERROR_TEXT } from "./text";
 
-/** Site-wide totals for the last 30 days (`GET /api/analytics/summary`, public). */
+/** Site-wide totals for the last `SUMMARY_WINDOW_DAYS` days (`GET /api/analytics/summary`, public). */
 export type AudienceSummary = {
 	/** First day of the window, `YYYY-MM-DD` (UTC) */
 	from: string;
