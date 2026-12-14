@@ -32,6 +32,7 @@ const CreateAdShadow = lazy(() => import("@/features/ads/CreateAdShadow"));
 const AdDemo = lazy(() => import("@/features/ads/AdDemo"));
 const AdvertisePage = lazy(() => import("@/features/advertise/AdvertisePage"));
 // Lazy like the rest: the charts and table library stay out of the first download
+const MyAdsPage = lazy(() => import("@/features/myAds/MyAdsPage"));
 const StatsPage = lazy(() => import("@/features/stats/StatsPage"));
 
 const SESSION_CHECK_LABEL = "Checking your session...";
@@ -166,6 +167,7 @@ const readerPages: RouteObject[] = [
 const advertiserPages: RouteObject[] = [
 	{ path: "stats", element: <StatsPage /> },
 	{ path: "ads/create", element: <CreateAdShadow /> },
+	{ path: "ads/mine", element: <MyAdsPage /> },
 	{ path: "ads/demo", element: <AdDemo /> },
 	...(ADS_DEBUG ? [{ path: "ads/debug", element: <AdsDebugPage /> }] : []),
 ];

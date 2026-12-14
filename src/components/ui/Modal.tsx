@@ -8,6 +8,8 @@ import {
 } from "@headlessui/react";
 import { Fragment, type PropsWithChildren, useRef } from "react";
 
+export const MODAL_TEXT = { close: "Close" } as const;
+
 type Size = "sm" | "md" | "lg" | "xl" | "2xl" | "5xl";
 const sizeMap: Record<Size, string> = {
 	sm: "max-w-sm",
@@ -27,6 +29,12 @@ export type ModalProps = PropsWithChildren<{
 	size?: Size;
 	panelClassName?: string;
 	showHeader?: boolean;
+	/** Visible text of the header's close button; it is also its accessible name. */
+	closeLabel?: string;
+	/** `false` when the dialog has its own way out (e.g. «Cancel»): one label, one action. */
+	showCloseButton?: boolean;
+	/** Runs once the closing animation has ended and the dialog is gone from the page. */
+	afterLeave?: () => void;
 }>;
 
 export default function Modal({
@@ -38,18 +46,23 @@ export default function Modal({
 	size = "2xl",
 	panelClassName = "",
 	showHeader = true,
+	closeLabel = MODAL_TEXT.close,
+	showCloseButton = true,
+	afterLeave,
 	children,
 }: ModalProps) {
 	const closeBtnRef = useRef<HTMLButtonElement>(null);
 
 	return (
-		<Transition appear show={open} as={Fragment}>
+		<Transition appear show={open} as={Fragment} afterLeave={afterLeave}>
 			<Dialog
 				as="div"
 				// Above the sticky header (z-50), whatever the DOM order
 				className="relative z-60"
 				onClose={onClose}
-				initialFocus={initialFocusRef ?? closeBtnRef}
+				initialFocus={
+					initialFocusRef ?? (showCloseButton ? closeBtnRef : undefined)
+				}
 			>
 				<TransitionChild
 					as={Fragment}
@@ -87,15 +100,16 @@ export default function Modal({
 										<DialogTitle className="text-lg font-semibold text-fg">
 											{title}
 										</DialogTitle>
-										<button
-											type="button"
-											ref={closeBtnRef}
-											onClick={onClose}
-											className="btn-ghost h-9 px-3"
-											aria-label="Close dialog"
-										>
-											Close
-										</button>
+										{showCloseButton && (
+											<button
+												type="button"
+												ref={closeBtnRef}
+												onClick={onClose}
+												className="btn-ghost h-9 px-3"
+											>
+												{closeLabel}
+											</button>
+										)}
 									</div>
 								)}
 

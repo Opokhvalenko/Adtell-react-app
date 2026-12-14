@@ -1,5 +1,6 @@
 import { apiLogout, fetchMe } from "../lib/auth";
 import { forgetServerPageTrip } from "../lib/leavePage";
+import { forgetUserQueries } from "../lib/query";
 import { safeLocalStorage } from "../lib/safe-storage";
 import {
 	clearSessionHint,
@@ -15,6 +16,8 @@ safeLocalStorage.removeItem(LEGACY_PERSIST_KEY);
 
 type AuthState = {
 	isLoggedIn: boolean;
+	/** Id of the signed-in account; `null` for a guest or while it is not known yet. */
+	userId: string | null;
 	isLoading: boolean;
 	/** Asks the backend who is signed in; resolves to the new `isLoggedIn`. */
 	hydrate: () => Promise<boolean>;
@@ -31,7 +34,24 @@ type AuthState = {
 	/** Shows the reader as signed out; call after `logout()` resolved to true. */
 	completeLogout: () => void;
 	clearLogoutError: () => void;
+	/**
+	 * A request answered 401 even after the refresh: the server session is gone. Shows the reader
+	 * as signed out, so RequireAuth sends them to sign in and back to the page they were on.
+	 */
+	endExpiredSession: () => void;
 };
+
+/**
+ * Signed out: cached data of the old account must not reach whoever signs in next on this tab.
+ * Returned as a partial state for `set`.
+ */
+function signedOut(): Pick<
+	AuthState,
+	"isLoggedIn" | "userId" | "logoutFailed"
+> {
+	forgetUserQueries();
+	return { isLoggedIn: false, userId: null, logoutFailed: false };
+}
 
 /** One sign-out request at a time: the desktop bar and the mobile panel share it. */
 let logoutInFlight: Promise<boolean> | null = null;
@@ -41,29 +61,37 @@ let logoutInFlight: Promise<boolean> | null = null;
  * token is ever readable by JavaScript. A guest (no session hint) is known to be signed out at
  * once, without asking the backend.
  */
-export const useAuth = createStore<AuthState>("auth", (set) => ({
+export const useAuth = createStore<AuthState>("auth", (set, get) => ({
 	isLoggedIn: false,
+	userId: null,
 	isLoading: hasSessionHint(),
 	logoutPending: false,
 	logoutFailed: false,
 
 	hydrate: async () => {
 		if (!hasSessionHint()) {
-			set({ isLoggedIn: false, isLoading: false });
+			set({ ...signedOut(), isLoading: false });
 			return false;
 		}
-		let isLoggedIn = false;
+		let userId: string | null = null;
 		try {
 			const user = await fetchMe();
 			// The cookies expired or were revoked: next visit starts as a guest
 			if (user === null) clearSessionHint();
-			isLoggedIn = user !== null;
+			userId = user?.id ?? null;
 		} catch {
 			// Server unavailable (asleep, 5xx, offline): keep the hint, the next load asks again
 		} finally {
-			set({ isLoggedIn, isLoading: false, logoutFailed: false });
+			// Another account (or none) now: the previous one's cached data goes
+			if (userId !== get().userId) forgetUserQueries();
+			set({
+				isLoggedIn: userId !== null,
+				userId,
+				isLoading: false,
+				logoutFailed: false,
+			});
 		}
-		return isLoggedIn;
+		return userId !== null;
 	},
 
 	logout: () => {
@@ -86,10 +114,16 @@ export const useAuth = createStore<AuthState>("auth", (set) => ({
 
 	completeLogout: () => {
 		forgetServerPageTrip();
-		set({ isLoggedIn: false, logoutFailed: false });
+		set(signedOut());
 	},
 
 	clearLogoutError: () => set({ logoutFailed: false }),
+
+	endExpiredSession: () => {
+		clearSessionHint();
+		forgetServerPageTrip();
+		set(signedOut());
+	},
 }));
 
 /** Signing out in another tab removes the hint there; this tab follows instead of looking signed in. */
@@ -103,6 +137,6 @@ if (typeof window !== "undefined") {
 		if (!hintRemoved) return;
 		// sessionStorage is per tab: forget this tab's backend-page trip as logout() would
 		forgetServerPageTrip();
-		useAuth.setState({ isLoggedIn: false, logoutFailed: false });
+		useAuth.setState(signedOut());
 	});
 }
