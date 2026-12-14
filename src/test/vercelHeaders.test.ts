@@ -86,6 +86,11 @@ const BACKEND_PATHS = [
 	"/public/x.css",
 ];
 const AD_FRAME = "/ad-frame.html";
+/**
+ * The production origin, written in two vercel.json rules (it cannot read env vars). It must
+ * change with the primary domain; the tests below keep both rules on the same value.
+ */
+const SITE_ORIGIN = "https://adtell-react-app.vercel.app";
 const LINE_ITEM = "/create-lineitem";
 const ALL_PATHS = [...SPA_PATHS, ...BACKEND_PATHS, AD_FRAME, LINE_ITEM];
 
@@ -125,11 +130,28 @@ describe("which CSP each path gets (vercel.json)", () => {
 			"strict-origin-when-cross-origin",
 		);
 		expect(header(path, "Permissions-Policy")).toContain("camera=()");
-		// two years; no includeSubDomains/preload: they mean nothing on a vercel.app subdomain
-		expect(header(path, "Strict-Transport-Security")).toBe("max-age=63072000");
-		// same-origin app; on proxied paths it would overwrite the backend's CORS
-		expect(headerValues(path, "Access-Control-Allow-Origin")).toEqual([]);
+		// Vercel's own default, stated here so the repo never sends a weaker one
+		expect(header(path, "Strict-Transport-Security")).toBe(
+			"max-age=63072000; includeSubDomains; preload",
+		);
 	});
+
+	// Vercel sends `Access-Control-Allow-Origin: *` on static files unless a rule sets one (preview
+	// of PR #123, 14.12). The site's own files get its origin; proxied paths get none from the
+	// site, because there it would overwrite the backend's CORS answer.
+	it.each([...SPA_PATHS, AD_FRAME])(
+		"%s allows only the site's own origin",
+		(path) => {
+			expect(header(path, "Access-Control-Allow-Origin")).toBe(SITE_ORIGIN);
+		},
+	);
+
+	it.each([...BACKEND_PATHS, LINE_ITEM])(
+		"%s gets no Access-Control-Allow-Origin from the site (the backend decides)",
+		(path) => {
+			expect(headerValues(path, "Access-Control-Allow-Origin")).toEqual([]);
+		},
+	);
 
 	it("each rule sends a header at most once", () => {
 		for (const rule of config.headers ?? []) {

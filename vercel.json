@@ -48,7 +48,7 @@
 				},
 				{
 					"key": "Strict-Transport-Security",
-					"value": "max-age=63072000"
+					"value": "max-age=63072000; includeSubDomains; preload"
 				}
 			]
 		},
@@ -66,6 +66,10 @@
 				{
 					"key": "Cross-Origin-Opener-Policy",
 					"value": "same-origin-allow-popups"
+				},
+				{
+					"key": "Access-Control-Allow-Origin",
+					"value": "https://adtell-react-app.vercel.app"
 				}
 			]
 		},
@@ -75,6 +79,10 @@
 				{
 					"key": "Content-Security-Policy",
 					"value": "default-src 'none'; script-src https: 'unsafe-inline'; style-src https: 'unsafe-inline'; img-src https: data:; font-src https: data:; media-src https:; connect-src https:; frame-src https:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'self'; upgrade-insecure-requests; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox"
+				},
+				{
+					"key": "Access-Control-Allow-Origin",
+					"value": "https://adtell-react-app.vercel.app"
 				}
 			]
 		},

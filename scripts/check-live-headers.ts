@@ -1,6 +1,6 @@
 /**
  * Checks the security headers of a deployed site against vercel.json: which CSP each kind of
- * path gets (exactly one), HSTS everywhere, no Access-Control-Allow-Origin from the site, and
+ * path gets (exactly one), HSTS everywhere, Access-Control-Allow-Origin as vercel.json sets it, and
  * the backend's own CSP still arriving on proxied API paths.
  * Manual check after a deploy (preview or production), not part of CI (Node 22.12+):
  *   BASE_URL=https://<frontend> npm run check:headers
@@ -65,7 +65,8 @@ async function realAsset(): Promise<string | null> {
 async function checkPath(pathname: string): Promise<string | undefined> {
 	const res = await head(`${SITE}${pathname}`);
 	const got = policies(res.headers.get(CSP));
-	const want = headersForPath(RULES, pathname).get("Content-Security-Policy");
+	const wanted = headersForPath(RULES, pathname);
+	const want = wanted.get("Content-Security-Policy");
 	const label = `${pathname} (${res.status})`;
 
 	if (want !== undefined) {
@@ -86,8 +87,19 @@ async function checkPath(pathname: string): Promise<string | undefined> {
 	if (res.headers.get("strict-transport-security")) ok(`${label}: HSTS`);
 	else fail(`${label}: no Strict-Transport-Security`);
 
+	// The site's own files: exactly what vercel.json sets (Vercel's default would be `*`).
+	// Proxied paths: nothing from the site; this request sends no Origin, so the backend sends none.
 	const acao = res.headers.get("access-control-allow-origin");
-	if (acao) fail(`${label}: Access-Control-Allow-Origin ${acao}`);
+	const wantAcao = wanted.get("Access-Control-Allow-Origin") ?? null;
+	if (acao === wantAcao) {
+		ok(`${label}: Access-Control-Allow-Origin ${acao ?? "absent"}`);
+	} else if (wantAcao === null) {
+		fail(
+			`${label}: Access-Control-Allow-Origin ${acao} on a proxied path: vercel.json sets none, so the backend sent it (or a site rule leaked)`,
+		);
+	} else {
+		fail(`${label}: Access-Control-Allow-Origin ${acao}, expected ${wantAcao}`);
+	}
 	return got[0];
 }
 
@@ -125,6 +137,11 @@ async function run(): Promise<void> {
 		"/ad-frame.html/",
 		LINE_ITEM,
 		"/api/health",
+		// proxied bare and trailing-slash forms: a leaked site rule would show here
+		"/api",
+		"/api/",
+		"/public",
+		`${LINE_ITEM}/`,
 		// proxied to the backend as well: its own CSP must arrive (a 404 there is fine)
 		"/public/missing.css",
 		// not proxied on Vercel: the app policy
