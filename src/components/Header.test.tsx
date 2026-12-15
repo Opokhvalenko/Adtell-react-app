@@ -13,6 +13,7 @@ import {
 	RouterProvider,
 } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AUTH_ERROR_TEXT, AuthRequestError, apiDemoLogin } from "@/lib/auth";
 import { reportError } from "@/reporting/errors";
 import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
@@ -21,6 +22,11 @@ import { BRAND_NAME } from "./Logo";
 import { NAV_TEXT } from "./nav/navText";
 
 vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
+
+vi.mock("@/lib/auth", async () => ({
+	...(await vi.importActual<object>("@/lib/auth")),
+	apiDemoLogin: vi.fn(),
+}));
 
 vi.mock("virtual:ads-config", async () => ({
 	...(await vi.importActual<object>("@/test/mocks/virtual-ads-config")),
@@ -66,6 +72,7 @@ beforeEach(() => {
 		logout: realAuth.logout,
 		completeLogout: realAuth.completeLogout,
 		clearLogoutError: realAuth.clearLogoutError,
+		hydrate: realAuth.hydrate,
 	});
 });
 
@@ -543,5 +550,171 @@ describe("sign-out that does not reach the server", () => {
 		await act(() => router.navigate("/ads/demo"));
 
 		expect(screen.queryByRole("alert")).toBeNull();
+	});
+});
+
+describe("«Try the demo account» in the header", () => {
+	const hydrate = vi.fn<() => Promise<boolean>>();
+	const demoButtons = () =>
+		screen.getAllByRole("button", { name: NAV_TEXT.tryDemo });
+
+	beforeEach(() => {
+		vi.mocked(apiDemoLogin)
+			.mockReset()
+			.mockResolvedValue({ id: "1", email: "demo@example.com" });
+		hydrate.mockReset().mockResolvedValue(true);
+		useAuth.setState({ isLoggedIn: false, isLoading: false, hydrate });
+	});
+
+	it("is the guest's one filled action, after Sign up and Sign in", () => {
+		renderHeaderAt("/");
+		const banner = screen.getByRole("banner");
+		const labels: string[] = [
+			NAV_TEXT.signUp,
+			NAV_TEXT.signIn,
+			NAV_TEXT.tryDemo,
+		];
+		const [signUp, signIn, demo] = [
+			...banner.querySelectorAll<HTMLElement>("a, button"),
+		].filter((el) => labels.includes(el.textContent ?? ""));
+
+		expect(signUp).toHaveTextContent(NAV_TEXT.signUp);
+		expect(signIn).toHaveTextContent(NAV_TEXT.signIn);
+		expect(demo).toHaveTextContent(NAV_TEXT.tryDemo);
+		expect(demo).toHaveClass("bg-accent-solid");
+		expect(signIn).not.toHaveClass("bg-accent-solid");
+		expect(signIn).toHaveClass("border");
+	});
+
+	it("is not shown to a signed-in reader", () => {
+		useAuth.setState({ isLoggedIn: true });
+		renderHeaderAt("/");
+		expect(screen.queryByRole("button", { name: NAV_TEXT.tryDemo })).toBeNull();
+	});
+
+	it("signs in once and refreshes the session, on the same page", async () => {
+		const router = renderHeaderAt("/news/a1");
+		const [button] = demoButtons();
+		fireEvent.click(button as HTMLElement);
+		fireEvent.click(button as HTMLElement);
+
+		await waitFor(() => expect(hydrate).toHaveBeenCalledTimes(1));
+		expect(apiDemoLogin).toHaveBeenCalledTimes(1);
+		expect(router.state.location.pathname).toBe("/news/a1");
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it("while it runs, the bar and the menu button both wait", async () => {
+		vi.mocked(apiDemoLogin).mockReturnValue(new Promise(() => {}));
+		renderHeaderAt("/");
+		fireEvent.click(demoButtons()[0] as HTMLElement);
+		openMenu();
+
+		const waiting = await screen.findAllByRole("button", {
+			name: NAV_TEXT.pending,
+		});
+		expect(waiting).toHaveLength(2);
+		for (const button of waiting) {
+			expect(button).toHaveAttribute("aria-disabled", "true");
+			fireEvent.click(button);
+		}
+		expect(apiDemoLogin).toHaveBeenCalledTimes(1);
+	});
+
+	it("waits without becoming disabled, so keyboard focus stays on it through an error", async () => {
+		let fail: (reason: unknown) => void = () => {};
+		vi.mocked(apiDemoLogin).mockReturnValue(
+			new Promise((_, reject) => {
+				fail = reject;
+			}),
+		);
+		renderHeaderAt("/");
+		const status = screen.getByRole("status");
+		expect(status).toBeEmptyDOMElement();
+		const [button] = demoButtons();
+		(button as HTMLElement).focus();
+		fireEvent.click(button as HTMLElement);
+
+		// While it runs: marked as waiting, still focusable, and the wait is announced
+		await waitFor(() =>
+			expect(button).toHaveAttribute("aria-disabled", "true"),
+		);
+		expect(button).not.toBeDisabled();
+		expect(button).toHaveFocus();
+		// jsdom has no hover: this only guards that the hover colour is locked while waiting
+		expect(button).toHaveClass("aria-disabled:hover:bg-accent-solid");
+		expect(status).toHaveTextContent(NAV_TEXT.pending);
+
+		await act(async () => fail(new AuthRequestError(429)));
+		await screen.findByRole("alert");
+		expect(status).toBeEmptyDOMElement();
+		expect(button).toHaveFocus();
+		expect(button).not.toHaveAttribute("aria-disabled");
+	});
+
+	it.each([
+		[404, AUTH_ERROR_TEXT.demoUnavailable],
+		[429, AUTH_ERROR_TEXT.busy],
+		[500, AUTH_ERROR_TEXT.failed],
+	])("a %i shows one message under the bar", async (status, text) => {
+		vi.mocked(apiDemoLogin).mockRejectedValue(new AuthRequestError(status));
+		renderHeaderAt("/");
+		fireEvent.click(demoButtons()[0] as HTMLElement);
+
+		const alert = await screen.findByRole("alert");
+		expect(alert).toHaveTextContent(text);
+		expect(screen.getAllByRole("alert")).toHaveLength(1);
+		expect(demoButtons()[0]).toBeEnabled();
+	});
+
+	it("an unconfirmed session says so", async () => {
+		hydrate.mockResolvedValue(false);
+		renderHeaderAt("/");
+		fireEvent.click(demoButtons()[0] as HTMLElement);
+
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			AUTH_ERROR_TEXT.sessionUnconfirmed,
+		);
+	});
+
+	it("«Try again» in the message tries the demo again", async () => {
+		vi.mocked(apiDemoLogin).mockRejectedValueOnce(new AuthRequestError(500));
+		renderHeaderAt("/");
+		fireEvent.click(demoButtons()[0] as HTMLElement);
+		const alert = await screen.findByRole("alert");
+
+		fireEvent.click(
+			within(alert).getByRole("button", { name: NAV_TEXT.tryAgain }),
+		);
+
+		await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+		expect(apiDemoLogin).toHaveBeenCalledTimes(2);
+	});
+
+	it("going to another page hides the message", async () => {
+		vi.mocked(apiDemoLogin).mockRejectedValue(new AuthRequestError(429));
+		const router = renderHeaderAt("/");
+		fireEvent.click(demoButtons()[0] as HTMLElement);
+		await screen.findByRole("alert");
+
+		await act(() => router.navigate("/advertise"));
+
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it("from the phone menu: closes it and keeps focus on the menu button", async () => {
+		renderHeaderAt("/");
+		const menuButton = openMenu();
+		const menu = screen.getByRole("navigation", { name: NAV_TEXT.mobileNav });
+
+		fireEvent.click(
+			within(menu).getByRole("button", { name: NAV_TEXT.tryDemo }),
+		);
+
+		expect(
+			screen.queryByRole("navigation", { name: NAV_TEXT.mobileNav }),
+		).toBeNull();
+		expect(menuButton).toHaveFocus();
+		await waitFor(() => expect(apiDemoLogin).toHaveBeenCalledTimes(1));
 	});
 });

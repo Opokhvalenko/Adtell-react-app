@@ -11,15 +11,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { AUTH_ERROR_TEXT, AuthRequestError } from "@/lib/auth";
 import { focusTick } from "@/test/focusTick";
-import { REGISTER_TEXT } from "./AuthForm";
+import { AUTH_FIELD_TEXT, LOGIN_TEXT, REGISTER_TEXT } from "./AuthForm";
 import LoginForm from "./LoginForm";
 import RegisterForm from "./RegisterForm";
 
 const mockRegister = vi.fn();
+const mockDemo = vi.fn();
 const mockHydrate = vi.fn();
 vi.mock("@/lib/auth", async () => ({
 	...(await vi.importActual<typeof import("@/lib/auth")>("@/lib/auth")),
 	apiRegister: (...args: unknown[]) => mockRegister(...args),
+	apiDemoLogin: () => mockDemo(),
 }));
 
 vi.mock("@/store/auth", () => ({
@@ -58,6 +60,7 @@ function passwordInput(label: string): HTMLInputElement {
 
 beforeEach(() => {
 	mockRegister.mockReset();
+	mockDemo.mockReset();
 	mockHydrate.mockReset();
 });
 
@@ -288,5 +291,65 @@ describe("RegisterForm integration", () => {
 
 			expect(screen.getByLabelText(/email/i)).toHaveValue("");
 		});
+	});
+});
+
+describe("RegisterForm demo account", () => {
+	const demoButton = () =>
+		screen.getByRole("button", { name: LOGIN_TEXT.demo });
+
+	it("offers the demo like Sign in does: no password, session refreshed", async () => {
+		mockDemo.mockResolvedValue({ id: "1", email: "demo@example.com" });
+		mockHydrate.mockResolvedValue(true);
+		renderRegister();
+
+		fireEvent.click(demoButton());
+
+		await waitFor(() => expect(mockHydrate).toHaveBeenCalledTimes(1));
+		expect(mockDemo).toHaveBeenCalledTimes(1);
+		expect(mockRegister).not.toHaveBeenCalled();
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it.each([
+		[404, AUTH_ERROR_TEXT.demoUnavailable],
+		[429, AUTH_ERROR_TEXT.busy],
+	])("a %i shows its message in the form", async (status, text) => {
+		mockDemo.mockRejectedValue(new AuthRequestError(status));
+		renderRegister();
+
+		fireEvent.click(demoButton());
+
+		expect(await screen.findByText(text)).toBeInTheDocument();
+		expect(demoButton()).toBeEnabled();
+	});
+
+	it("while the demo runs, neither button can be pressed", async () => {
+		mockDemo.mockReturnValue(new Promise(() => {}));
+		renderRegister();
+
+		fireEvent.click(demoButton());
+
+		await waitFor(() => expect(demoButton()).toBeDisabled());
+		expect(
+			screen.getByRole("button", { name: AUTH_FIELD_TEXT.pending }),
+		).toBeDisabled();
+	});
+
+	it("a new submit clears the demo's message", async () => {
+		mockDemo.mockRejectedValue(new AuthRequestError(404));
+		mockRegister.mockReturnValue(new Promise(() => {}));
+		renderRegister();
+		fireEvent.click(demoButton());
+		await screen.findByText(AUTH_ERROR_TEXT.demoUnavailable);
+
+		fillForm();
+		fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+		await waitFor(() =>
+			expect(
+				screen.queryByText(AUTH_ERROR_TEXT.demoUnavailable),
+			).not.toBeInTheDocument(),
+		);
 	});
 });

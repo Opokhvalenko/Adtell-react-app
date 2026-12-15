@@ -144,6 +144,27 @@ describe("LoginForm Component", () => {
 		expect(mockHydrate).not.toHaveBeenCalled();
 	});
 
+	it("a sign-in after a failed demo hides the demo's message at once", async () => {
+		mockFetch.mockReturnValueOnce(reply(404, { error: "Not Found" }));
+		renderLogin();
+		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.demo }));
+		await screen.findByText(AUTH_ERROR_TEXT.demoUnavailable);
+
+		// The sign-in is still running: the old message must not stay up meanwhile
+		mockFetch.mockReturnValueOnce(new Promise(() => {}));
+		fireEvent.change(screen.getByRole("textbox", { name: /email/i }), {
+			target: { value: "user@example.com" },
+		});
+		fireEvent.change(screen.getByLabelText("Password", { selector: "input" }), {
+			target: { value: "password-123" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
+
+		await waitFor(() =>
+			expect(screen.queryByText(AUTH_ERROR_TEXT.demoUnavailable)).toBeNull(),
+		);
+	});
+
 	it.each([
 		[401, AUTH_ERROR_TEXT.credentials],
 		[429, AUTH_ERROR_TEXT.busy],

@@ -92,39 +92,17 @@ describe("hasPendingRedirect", () => {
 });
 
 describe("nextTargetFrom", () => {
-	it("keeps only the url and title strings of the feed card state", () => {
+	it("carries no page state through sign-in", () => {
 		const target = nextTargetFrom(
 			{
 				from: {
-					pathname: "/news/a1",
-					state: { url: "https://x/1", title: "T", html: "<b>", n: 1 },
+					pathname: "/stats",
+					state: { url: "https://x/1", title: "T" },
 				},
 			},
 			"",
 		);
-		expect(target).toEqual({
-			path: "/news/a1",
-			state: { url: "https://x/1", title: "T" },
-			fullReload: false,
-		});
-	});
-
-	it("drops state that is not an object of strings", () => {
-		const target = nextTargetFrom(
-			{ from: { pathname: "/news/a1", state: { url: 5 } } },
-			"",
-		);
-		expect(target.state).toBeUndefined();
-	});
-
-	it("keeps a string url without a non-string title", () => {
-		const target = nextTargetFrom(
-			{
-				from: { pathname: "/news/a1", state: { url: "https://x/1", title: 7 } },
-			},
-			"",
-		);
-		expect(target.state).toStrictEqual({ url: "https://x/1" });
+		expect(target).toStrictEqual({ path: "/stats", fullReload: false });
 	});
 
 	it.each(["/create-lineitem/", "/Create-LineItem", "/Create-Lineitem/"])(
@@ -139,7 +117,6 @@ describe("nextTargetFrom", () => {
 	it("sends a guest from the Advertise CTA back to the SPA form, without a full load", () => {
 		expect(nextTargetFrom({ from: { pathname: "/ads/create" } }, "")).toEqual({
 			path: "/ads/create",
-			state: undefined,
 			fullReload: false,
 		});
 	});
@@ -147,7 +124,6 @@ describe("nextTargetFrom", () => {
 	it("asks for a full page load for a backend page, query included", () => {
 		expect(nextTargetFrom(null, "?next=%2Fcreate-lineitem%3Fa%3D1")).toEqual({
 			path: "/create-lineitem?a=1",
-			state: undefined,
 			fullReload: true,
 		});
 	});

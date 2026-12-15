@@ -16,6 +16,7 @@ import {
 import { type ReactNode, useEffect, useId } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
+import { useDemoSignIn } from "@/features/auth/useDemoSignIn";
 import { cn } from "@/lib/cn";
 import { type AuthPath, authLinkTo, isOnPath } from "@/lib/redirect";
 import { reportError } from "@/reporting/errors";
@@ -38,8 +39,9 @@ type NavLink = {
 
 const SMALL_ACTION =
 	"inline-flex items-center gap-2 whitespace-nowrap h-8 px-3 rounded-card text-sm font-medium transition-colors duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
-const SIGN_IN_CLASSES = `${SMALL_ACTION} bg-accent-solid font-semibold text-on-accent hover:bg-accent-solid-hover`;
-const SIGN_UP_CLASSES = `${SMALL_ACTION} border border-border text-fg hover:bg-surface-2`;
+/** The one filled action a guest sees: the demo account. */
+const PRIMARY_ACTION_CLASSES = `${SMALL_ACTION} bg-accent-solid font-semibold text-on-accent hover:bg-accent-solid-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-accent-solid`;
+const SECONDARY_ACTION_CLASSES = `${SMALL_ACTION} border border-border text-fg hover:bg-surface-2`;
 
 const SIGN_OUT_CLASSES =
 	"inline-flex items-center gap-2 whitespace-nowrap h-8 px-3 rounded-card text-sm font-medium border border-border text-fg transition-colors duration-150 cursor-pointer select-none hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
@@ -141,11 +143,15 @@ function HeaderActions({
 	isChecking,
 	isSigningOut,
 	onSignOut,
+	isStartingDemo,
+	onDemo,
 	onSelect,
 	stacked = false,
 }: {
 	isLoggedIn: boolean;
 	isSigningOut: boolean;
+	isStartingDemo: boolean;
+	onDemo: () => void;
 	/** The session check is still running: only this area waits, the rest of the header does not */
 	isChecking: boolean;
 	onSignOut: () => void;
@@ -178,17 +184,31 @@ function HeaderActions({
 					<span>{isSigningOut ? NAV_TEXT.signingOut : NAV_TEXT.signOut}</span>
 				</button>
 			) : (
-				<span className="flex items-center gap-2">
+				<span className="flex flex-wrap items-center justify-end gap-2">
 					<AuthLink
 						to="/register"
 						onSelect={onSelect}
-						className={SIGN_UP_CLASSES}
+						className={SECONDARY_ACTION_CLASSES}
 					>
 						{NAV_TEXT.signUp}
 					</AuthLink>
-					<AuthLink to="/login" onSelect={onSelect} className={SIGN_IN_CLASSES}>
+					<AuthLink
+						to="/login"
+						onSelect={onSelect}
+						className={SECONDARY_ACTION_CLASSES}
+					>
 						{NAV_TEXT.signIn}
 					</AuthLink>
+					<button
+						type="button"
+						// Not `disabled`: a disabled button drops keyboard focus to <body>, and after an
+						// error the visitor should still be on it
+						onClick={isStartingDemo ? undefined : onDemo}
+						aria-disabled={isStartingDemo || undefined}
+						className={PRIMARY_ACTION_CLASSES}
+					>
+						{isStartingDemo ? NAV_TEXT.pending : NAV_TEXT.tryDemo}
+					</button>
 				</span>
 			)}
 		</div>
@@ -224,6 +244,35 @@ function AuthLink({
 	);
 }
 
+/** A failed header action (sign-out, demo sign-in) with a way to retry it, under the bar. */
+function HeaderAlert({
+	message,
+	onRetry,
+	retrying,
+}: {
+	message: string;
+	onRetry: () => void;
+	retrying: boolean;
+}) {
+	return (
+		<div role="alert" className="border-t border-border bg-surface">
+			{/* Same width and padding as the bar above, so the text lines up with the logo */}
+			<div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+				<p className="text-sm text-danger">{message}</p>
+				<Button
+					type="button"
+					variant="secondary"
+					size="sm"
+					onClick={onRetry}
+					disabled={retrying}
+				>
+					{NAV_TEXT.tryAgain}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
 function MenuIcon({ isOpen }: { isOpen: boolean }) {
 	const Icon = isOpen ? X : Menu;
 	return <Icon aria-hidden="true" className="size-5" />;
@@ -248,12 +297,24 @@ export default function Header({
 	const { pathname } = useLocation();
 	const menu = useMobileMenu();
 	const panelId = useId();
+	// One hook for the bar and the phone menu: both buttons wait together
+	const demo = useDemoSignIn();
+	const { clearError: clearDemoError } = demo;
 
-	// A failed sign-out message belongs to the page it happened on
+	// A failed sign-out or demo message belongs to the page it happened on
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on every route change by design
 	useEffect(() => {
 		clearLogoutError();
-	}, [pathname, clearLogoutError]);
+		clearDemoError();
+	}, [pathname, clearLogoutError, clearDemoError]);
+
+	function handleDemo() {
+		// From the phone menu: close it, focus on the menu button. From the bar: focus stays put
+		if (menu.isOpen) menu.closeAndFocus();
+		// Only the latest action's message is shown
+		clearLogoutError();
+		void demo.start();
+	}
 
 	async function handleSignOut() {
 		// Keyboard users keep their place: focus goes to the menu button, not to <body>
@@ -306,6 +367,8 @@ export default function Header({
 						isChecking={isLoading}
 						isSigningOut={logoutPending}
 						onSignOut={handleSignOut}
+						isStartingDemo={demo.pending}
+						onDemo={handleDemo}
 					/>
 				</div>
 
@@ -344,28 +407,33 @@ export default function Header({
 						isChecking={isLoading}
 						isSigningOut={logoutPending}
 						onSignOut={handleSignOut}
+						isStartingDemo={demo.pending}
+						onDemo={handleDemo}
 						onSelect={menu.closeAndFocus}
 						stacked
 					/>
 				</nav>
 			)}
 
-			{logoutFailed && (
-				<div role="alert" className="border-t border-border bg-surface">
-					{/* Same width and padding as the bar above, so the text lines up with the logo */}
-					<div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
-						<p className="text-sm text-danger">{NAV_TEXT.signOutFailed}</p>
-						<Button
-							type="button"
-							variant="secondary"
-							size="sm"
-							onClick={handleSignOut}
-							disabled={logoutPending}
-						>
-							{NAV_TEXT.tryAgain}
-						</Button>
-					</div>
-				</div>
+			{/* The button's new label is not always read out on a focused button: say it once here */}
+			<output className="sr-only">
+				{demo.pending ? NAV_TEXT.pending : ""}
+			</output>
+
+			{logoutFailed ? (
+				<HeaderAlert
+					message={NAV_TEXT.signOutFailed}
+					onRetry={handleSignOut}
+					retrying={logoutPending}
+				/>
+			) : (
+				demo.error && (
+					<HeaderAlert
+						message={demo.error}
+						onRetry={handleDemo}
+						retrying={demo.pending}
+					/>
+				)
 			)}
 		</header>
 	);

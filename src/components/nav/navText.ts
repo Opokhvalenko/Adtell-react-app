@@ -16,6 +16,9 @@ export const NAV_TEXT = {
 	advertiserBadge: "Advertiser",
 	signIn: "Sign in",
 	signUp: "Sign up",
+	/** The same label in the header and on the sign-in and sign-up forms. */
+	tryDemo: "Try the demo account",
+	pending: "Please wait…",
 	signOut: "Sign out",
 	signingOut: "Signing out…",
 	signOutFailed: "Couldn't sign you out. Try again.",

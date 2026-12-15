@@ -241,21 +241,28 @@ describe("after signing in", () => {
 		useAuth.setState({ isLoggedIn: false, isLoading: false });
 	});
 
+	/** The form's button: the header has the same one. */
 	async function signInWithDemo() {
 		fireEvent.click(
-			await screen.findByRole("button", { name: /try the demo/i }),
+			await within(await screen.findByRole("main")).findByRole("button", {
+				name: LOGIN_TEXT.demo,
+			}),
 		);
 	}
 
-	it("a guest who opened an article lands on that article", async () => {
+	it("a guest opens an article without signing in", async () => {
 		renderAt("/news/a1");
 
-		expect(await screen.findByText(LOGIN_TEXT.continueNotice)).toBeVisible();
-		await signInWithDemo();
-
+		// The article page asks for the story; the sign-in page never shows
 		await waitFor(() =>
-			expect(lastRouter?.state.location.pathname).toBe("/news/a1"),
+			expect(
+				awakeBackend.mock.calls.some(([input]) =>
+					String(input).endsWith("/article/a1"),
+				),
+			).toBe(true),
 		);
+		expect(lastRouter?.state.location.pathname).toBe("/news/a1");
+		expect(screen.queryByText(LOGIN_TEXT.continueNotice)).toBeNull();
 	});
 
 	it("a guest who clicks «Create your first ad» on /advertise lands on the form", async () => {
@@ -270,32 +277,6 @@ describe("after signing in", () => {
 		await waitFor(() =>
 			expect(lastRouter?.state.location.pathname).toBe("/ads/create"),
 		);
-	});
-
-	it("keeps the article link the feed card passed", async () => {
-		const router = createMemoryRouter(routes, {
-			initialEntries: [
-				{
-					pathname: "/news/a1",
-					state: { url: "https://example.com/1", title: "First", extra: 1 },
-				},
-			],
-		});
-		lastRouter = router;
-		render(
-			<QueryClientProvider client={new QueryClient()}>
-				<RouterProvider router={router} />
-			</QueryClientProvider>,
-		);
-		await signInWithDemo();
-
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/news/a1"),
-		);
-		expect(router.state.location.state).toEqual({
-			url: "https://example.com/1",
-			title: "First",
-		});
 	});
 
 	it("Sign up keeps ?next=, and a new account lands on that page", async () => {

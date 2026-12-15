@@ -88,7 +88,7 @@ function PublicOnly({ children }: { children: ReactElement }) {
 		// A new path remounts it, so the bounce check runs for that path too
 		return <LeaveForServerPage key={target.path} path={target.path} />;
 	}
-	return <Navigate to={target.path} state={target.state} replace />;
+	return <Navigate to={target.path} replace />;
 }
 
 /**
@@ -152,12 +152,9 @@ const readerPages: RouteObject[] = [
 		),
 	},
 	{
+		// Guests read stories too; sign-in is only for the advertiser tools
 		path: "news/:id",
-		element: (
-			<RequireAuth>
-				<ArticlePage />
-			</RequireAuth>
-		),
+		element: <ArticlePage />,
 	},
 	// Inside the frame: the header stays, so the visitor still has every way out
 	{ path: "*", element: <NotFound /> },

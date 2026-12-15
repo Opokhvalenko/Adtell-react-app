@@ -147,11 +147,11 @@ test.describe("auth flow", () => {
 		expect(api.count("POST /api/auth/demo")).toBe(1);
 	});
 
-	test("a guest opening an article is asked to sign in, then lands on it", async ({
+	test("a guest reads a story from the feed without signing in", async ({
 		page,
 		api,
 	}) => {
-		api.set("GET /api/article", {
+		api.set("GET /api/article/e2e-1", {
 			status: 200,
 			body: { url: "https://news.example/1", html: "<p>Article body</p>" },
 		});
@@ -164,22 +164,81 @@ test.describe("auth flow", () => {
 			})
 			.click();
 
-		await expect(page).toHaveURL("/login");
+		await expect(page).toHaveURL("/news/e2e-1");
+		const main = page.getByRole("main");
+		await expect(main.getByText("Article body", { exact: true })).toBeVisible();
+		await expect(
+			main.getByRole("link", { name: "Open original" }),
+		).toHaveAttribute("href", "https://news.example/1");
+		// Read by its feed id: no link from the page goes to the server
+		expect(api.calls.filter((c) => c.includes("/api/article"))).toEqual([
+			"GET /api/article/e2e-1",
+		]);
+		expect(api.count("GET /api/auth/me")).toBe(0);
+	});
+
+	test("a story that left the feed says so and leads back to the feed", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/article/gone-1", {
+			status: 404,
+			body: { error: "Not a feed article", statusCode: 404 },
+		});
+		await page.goto("/news/gone-1");
+
 		const main = page.getByRole("main");
 		await expect(
-			main.getByText("Sign in to continue to the page you opened.", {
-				exact: true,
-			}),
+			main.getByText("This story is no longer in the feed.", { exact: true }),
 		).toBeVisible();
+		await expect(main.getByRole("link", { name: "Open original" })).toHaveCount(
+			0,
+		);
+		await main.getByRole("link", { name: "Back to feed" }).click();
+		await expect(page).toHaveURL("/");
+	});
 
+	test("a guest tries the demo from the header and stays on the same page", async ({
+		page,
+		api,
+	}) => {
+		await page.goto("/advertise");
 		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
-		await main.getByLabel("Email", { exact: true }).fill(USER.email);
-		await main.getByLabel("Password", { exact: true }).fill("correct-password");
-		await main.getByRole("button", { name: "Sign in", exact: true }).click();
-		await expect(page).toHaveURL("/news/e2e-1");
+		const banner = page.getByRole("banner");
+		await banner
+			.getByRole("button", { name: "Try the demo account", exact: true })
+			.click();
+
 		await expect(
-			page.getByRole("main").getByText("Article body", { exact: true }),
+			banner.getByRole("button", { name: "Sign out", exact: true }),
 		).toBeVisible();
+		await expect(page).toHaveURL("/advertise");
+		await expect(
+			banner.getByRole("button", { name: "Try the demo account" }),
+		).toHaveCount(0);
+		expect(api.count("POST /api/auth/demo")).toBe(1);
+	});
+
+	test("a demo that is not available says so under the header", async ({
+		page,
+		api,
+	}) => {
+		api.set("POST /api/auth/demo", {
+			status: 404,
+			body: { error: "Not Found" },
+		});
+		await page.goto("/");
+		const banner = page.getByRole("banner");
+		await banner
+			.getByRole("button", { name: "Try the demo account", exact: true })
+			.click();
+
+		await expect(banner.getByRole("alert")).toHaveText(
+			/The demo account is not available right now\./,
+		);
+		await expect(
+			banner.getByRole("button", { name: "Try the demo account", exact: true }),
+		).toBeEnabled();
 	});
 
 	test("registering a taken email shows the error, not the server's text, and Sign in keeps the email", async ({

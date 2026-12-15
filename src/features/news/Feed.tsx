@@ -73,7 +73,6 @@ function newestDate(items: FeedItem[]): string | null {
 
 export default function Feed() {
 	const { items, title, isLoading, isError, refetch } = useFeed();
-	// One label for everyone: sign-in is asked for only when a guest opens an article
 	const actionLabel = FEED_TEXT.readMore;
 	const showInFeedAd = !useMediaQuery(SIDEBARS_QUERY);
 	// The in-feed slot mounts only after the stories arrive (after the shell's own auction), and

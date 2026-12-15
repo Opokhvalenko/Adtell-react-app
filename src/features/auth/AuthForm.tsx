@@ -8,6 +8,7 @@ import type {
 } from "react-hook-form";
 import Form from "@/components/form/Form";
 import FormField from "@/components/form/FormField";
+import { NAV_TEXT } from "@/components/nav/navText";
 import { Button } from "@/components/ui/Button";
 
 export type FieldConfig<T extends FieldValues> = {
@@ -41,7 +42,7 @@ export const LOGIN_TEXT = {
 	title: "Sign in",
 	subtitle: "Welcome back. Sign in to your account.",
 	submit: "Sign in",
-	demo: "Try the demo account",
+	demo: NAV_TEXT.tryDemo,
 	noAccount: "Don’t have an account?",
 	continueNotice: "Sign in to continue to the page you opened.",
 } as const;
@@ -50,7 +51,7 @@ export const AUTH_FIELD_TEXT = {
 	email: "Email",
 	password: "Password",
 	confirmPassword: "Confirm Password",
-	pending: "Please wait…",
+	pending: NAV_TEXT.pending,
 } as const;
 
 export const REGISTER_TEXT = {
