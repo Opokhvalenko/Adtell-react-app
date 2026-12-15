@@ -169,7 +169,18 @@ describe("article errors", () => {
 				screen.queryByRole("link", { name: ARTICLE_TEXT.original }),
 			).toBeNull();
 			expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-				ARTICLE_TEXT.defaultTitle,
+				ARTICLE_TEXT.unavailableTitle,
+			);
+		});
+
+		it("an error keeps the card's title when the reader came from the feed", async () => {
+			answer(404);
+			renderArticle({ url: SOURCE_URL, title: "From the card" });
+			expect(
+				await screen.findByText(ARTICLE_ERROR_TEXT.notInFeed),
+			).toBeTruthy();
+			expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+				"From the card",
 			);
 		});
 

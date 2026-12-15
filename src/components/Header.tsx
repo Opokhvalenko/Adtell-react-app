@@ -18,7 +18,12 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { useDemoSignIn } from "@/features/auth/useDemoSignIn";
 import { cn } from "@/lib/cn";
-import { type AuthPath, authLinkTo, isOnPath } from "@/lib/redirect";
+import {
+	type AuthPath,
+	authLinkTo,
+	isAuthPath,
+	isOnPath,
+} from "@/lib/redirect";
 import { reportError } from "@/reporting/errors";
 import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
@@ -145,6 +150,7 @@ function HeaderActions({
 	onSignOut,
 	isStartingDemo,
 	onDemo,
+	showDemo,
 	onSelect,
 	signOutRef,
 	stacked = false,
@@ -153,6 +159,8 @@ function HeaderActions({
 	isSigningOut: boolean;
 	isStartingDemo: boolean;
 	onDemo: () => void;
+	/** Off on sign-in and sign-up: the form there has the same button */
+	showDemo: boolean;
 	/** The session check is still running: only this area waits, the rest of the header does not */
 	isChecking: boolean;
 	onSignOut: () => void;
@@ -203,16 +211,18 @@ function HeaderActions({
 					>
 						{NAV_TEXT.signIn}
 					</AuthLink>
-					<button
-						type="button"
-						// Not `disabled`: a disabled button drops keyboard focus to <body>, and after an
-						// error the visitor should still be on it
-						onClick={isStartingDemo ? undefined : onDemo}
-						aria-disabled={isStartingDemo || undefined}
-						className={PRIMARY_ACTION_CLASSES}
-					>
-						{isStartingDemo ? NAV_TEXT.pending : NAV_TEXT.tryDemo}
-					</button>
+					{showDemo && (
+						<button
+							type="button"
+							// Not `disabled`: a disabled button drops keyboard focus to <body>, and after an
+							// error the visitor should still be on it
+							onClick={isStartingDemo ? undefined : onDemo}
+							aria-disabled={isStartingDemo || undefined}
+							className={PRIMARY_ACTION_CLASSES}
+						>
+							{isStartingDemo ? NAV_TEXT.pending : NAV_TEXT.tryDemo}
+						</button>
+					)}
 				</span>
 			)}
 		</div>
@@ -308,6 +318,7 @@ export default function Header({
 	// One hook for the bar and the phone menu: both buttons wait together
 	const demo = useDemoSignIn();
 	const { clearError: clearDemoError } = demo;
+	const showDemo = !isAuthPath(pathname);
 	const signOutRef = useRef<HTMLButtonElement>(null);
 	const demoRetryRef = useRef<HTMLButtonElement>(null);
 	// Set by a demo start made with focus on a control; read once that sign-in has finished
@@ -406,6 +417,7 @@ export default function Header({
 						onSignOut={handleSignOut}
 						isStartingDemo={demo.pending}
 						onDemo={handleDemo}
+						showDemo={showDemo}
 						signOutRef={signOutRef}
 					/>
 				</div>
@@ -447,6 +459,7 @@ export default function Header({
 						onSignOut={handleSignOut}
 						isStartingDemo={demo.pending}
 						onDemo={handleDemo}
+						showDemo={showDemo}
 						onSelect={menu.closeAndFocus}
 						stacked
 					/>

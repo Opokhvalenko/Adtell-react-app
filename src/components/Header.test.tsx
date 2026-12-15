@@ -586,6 +586,26 @@ describe("«Try the demo account» in the header", () => {
 		expect(signIn).toHaveClass("border");
 	});
 
+	it.each(["/login", "/register"])(
+		"is not in the header on %s, where the form has the same button",
+		(path) => {
+			renderHeaderAt(path);
+			const banner = screen.getByRole("banner");
+			expect(
+				within(banner).queryByRole("button", { name: NAV_TEXT.tryDemo }),
+			).toBeNull();
+			expect(
+				within(banner).getByRole("link", { name: NAV_TEXT.signIn }),
+			).toBeTruthy();
+			openMenu();
+			expect(
+				within(
+					screen.getByRole("navigation", { name: NAV_TEXT.mobileNav }),
+				).queryByRole("button", { name: NAV_TEXT.tryDemo }),
+			).toBeNull();
+		},
+	);
+
 	it("is not shown to a signed-in reader", () => {
 		useAuth.setState({ isLoggedIn: true });
 		renderHeaderAt("/");
