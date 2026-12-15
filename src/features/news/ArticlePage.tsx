@@ -8,7 +8,9 @@ import { renderSafeHtml } from "./renderSafeHtml";
 import { useFeed } from "./useFeed";
 
 export const ARTICLE_TEXT = {
-	defaultTitle: "Article",
+	defaultTitle: "Untitled story",
+	/** The heading when the story could not be loaded and no title is known */
+	unavailableTitle: "Story unavailable",
 	loading: "Loading…",
 	back: "Back to feed",
 	original: "Open original",
@@ -108,7 +110,7 @@ function ArticleView({
 			<div className="mx-auto max-w-2xl">
 				<BackLink />
 				<h1 className="mb-2 text-2xl font-semibold tracking-tight text-fg">
-					{heading}
+					{cardTitle || ARTICLE_TEXT.unavailableTitle}
 				</h1>
 				<p className="mb-5 text-sm text-danger">{error}</p>
 				{url && <OriginalLink url={url} />}
