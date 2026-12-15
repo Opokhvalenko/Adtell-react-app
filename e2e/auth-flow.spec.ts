@@ -205,13 +205,18 @@ test.describe("auth flow", () => {
 		await page.goto("/advertise");
 		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
 		const banner = page.getByRole("banner");
+		// With the keyboard: the button goes away once signed in, and focus must not fall to <body>
 		await banner
 			.getByRole("button", { name: "Try the demo account", exact: true })
-			.click();
+			.focus();
+		await page.keyboard.press("Enter");
 
-		await expect(
-			banner.getByRole("button", { name: "Sign out", exact: true }),
-		).toBeVisible();
+		const signOut = banner.getByRole("button", {
+			name: "Sign out",
+			exact: true,
+		});
+		await expect(signOut).toBeVisible();
+		await expect(signOut).toBeFocused();
 		await expect(page).toHaveURL("/advertise");
 		await expect(
 			banner.getByRole("button", { name: "Try the demo account" }),
@@ -239,6 +244,41 @@ test.describe("auth flow", () => {
 		await expect(
 			banner.getByRole("button", { name: "Try the demo account", exact: true }),
 		).toBeEnabled();
+	});
+
+	test("on a phone, «Try again» that signs in leaves focus on the menu button, not <body>", async ({
+		page,
+		api,
+	}) => {
+		// The bar with Sign out is hidden at this width
+		await page.setViewportSize({ width: 390, height: 844 });
+		api.set("POST /api/auth/demo", {
+			status: 404,
+			body: { error: "Not Found" },
+		});
+		await page.goto("/advertise");
+		const banner = page.getByRole("banner");
+		const menuButton = banner.getByRole("button", {
+			name: "Menu",
+			exact: true,
+		});
+		await menuButton.click();
+		await banner
+			.getByRole("button", { name: "Try the demo account", exact: true })
+			.click();
+		const retry = banner
+			.getByRole("alert")
+			.getByRole("button", { name: "Try again" });
+		await expect(retry).toBeVisible();
+
+		api.set("POST /api/auth/demo", { status: 200, body: { ...USER } });
+		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+		await retry.focus();
+		await page.keyboard.press("Enter");
+
+		await expect(banner.getByRole("alert")).toHaveCount(0);
+		await expect(menuButton).toBeFocused();
+		expect(api.count("POST /api/auth/demo")).toBe(2);
 	});
 
 	test("registering a taken email shows the error, not the server's text, and Sign in keeps the email", async ({

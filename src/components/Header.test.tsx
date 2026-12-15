@@ -12,7 +12,7 @@ import {
 	MemoryRouter,
 	RouterProvider,
 } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AUTH_ERROR_TEXT, AuthRequestError, apiDemoLogin } from "@/lib/auth";
 import { reportError } from "@/reporting/errors";
 import { PATHS } from "@/routes/paths";
@@ -716,5 +716,156 @@ describe("«Try the demo account» in the header", () => {
 		).toBeNull();
 		expect(menuButton).toHaveFocus();
 		await waitFor(() => expect(apiDemoLogin).toHaveBeenCalledTimes(1));
+	});
+
+	describe("focus after signing in", () => {
+		const signInForReal = () =>
+			hydrate.mockImplementation(async () => {
+				useAuth.setState({ isLoggedIn: true });
+				return true;
+			});
+		const signOutButton = () =>
+			screen.getByRole("button", { name: NAV_TEXT.signOut });
+
+		beforeEach(signInForReal);
+
+		it("from the bar: the button goes away and focus moves to Sign out, not <body>", async () => {
+			renderHeaderAt("/advertise");
+			const [button] = demoButtons();
+			(button as HTMLElement).focus();
+			fireEvent.click(button as HTMLElement);
+
+			await waitFor(() => expect(signOutButton()).toHaveFocus());
+		});
+
+		it("from «Try again» in the message: focus moves to Sign out too", async () => {
+			vi.mocked(apiDemoLogin).mockRejectedValueOnce(new AuthRequestError(500));
+			renderHeaderAt("/");
+			fireEvent.click(demoButtons()[0] as HTMLElement);
+			const retry = within(await screen.findByRole("alert")).getByRole(
+				"button",
+				{ name: NAV_TEXT.tryAgain },
+			);
+			retry.focus();
+			fireEvent.click(retry);
+
+			await waitFor(() => expect(signOutButton()).toHaveFocus());
+		});
+
+		it("from the phone menu: focus stays on the menu button after signing in", async () => {
+			renderHeaderAt("/");
+			const menuButton = openMenu();
+			fireEvent.click(
+				within(
+					screen.getByRole("navigation", { name: NAV_TEXT.mobileNav }),
+				).getByRole("button", { name: NAV_TEXT.tryDemo }),
+			);
+
+			await waitFor(() => expect(signOutButton()).toBeInTheDocument());
+			// The focus move runs when the wait ends: check after that, not before
+			await waitFor(() =>
+				expect(screen.getByRole("status")).toBeEmptyDOMElement(),
+			);
+			expect(menuButton).toHaveFocus();
+		});
+
+		it("does not take focus back from where the visitor moved meanwhile", async () => {
+			let finish: () => void = () => {};
+			vi.mocked(apiDemoLogin).mockReturnValue(
+				new Promise((resolve) => {
+					finish = () => resolve({ id: "1", email: "demo@example.com" });
+				}),
+			);
+			renderHeaderAt("/");
+			const [button] = demoButtons();
+			(button as HTMLElement).focus();
+			fireEvent.click(button as HTMLElement);
+			const home = screen.getAllByRole("link")[0] as HTMLElement;
+			home.focus();
+
+			await act(async () => finish());
+
+			await waitFor(() => expect(signOutButton()).toBeInTheDocument());
+			expect(home).toHaveFocus();
+		});
+
+		it("where the bar is hidden (phones), «Try again» hands focus to the menu button", async () => {
+			vi.mocked(apiDemoLogin).mockRejectedValueOnce(new AuthRequestError(500));
+			// jsdom has no CSS: make focus() on the bar's Sign out do nothing, as on a hidden element
+			const focus = HTMLElement.prototype.focus;
+			const spy = vi
+				.spyOn(HTMLElement.prototype, "focus")
+				.mockImplementation(function (
+					this: HTMLElement,
+					options?: FocusOptions,
+				) {
+					if (this.textContent === NAV_TEXT.signOut) return;
+					focus.call(this, options);
+				});
+			onTestFinished(() => spy.mockRestore());
+			renderHeaderAt("/");
+			fireEvent.click(demoButtons()[0] as HTMLElement);
+			const retry = within(await screen.findByRole("alert")).getByRole(
+				"button",
+				{ name: NAV_TEXT.tryAgain },
+			);
+			retry.focus();
+			fireEvent.click(retry);
+
+			await waitFor(() =>
+				expect(
+					screen.getByRole("button", { name: NAV_TEXT.menu }),
+				).toHaveFocus(),
+			);
+		});
+
+		it("a mouse click that focused nothing (Safari, Firefox) moves no focus", async () => {
+			renderHeaderAt("/");
+			fireEvent.click(demoButtons()[0] as HTMLElement);
+
+			await waitFor(() => expect(signOutButton()).toBeInTheDocument());
+			await waitFor(() =>
+				expect(screen.getByRole("status")).toBeEmptyDOMElement(),
+			);
+			expect(document.body).toHaveFocus();
+		});
+
+		it("«Try again» that fails again: focus goes to «Try again» in the new message", async () => {
+			vi.mocked(apiDemoLogin).mockRejectedValue(new AuthRequestError(429));
+			renderHeaderAt("/");
+			fireEvent.click(demoButtons()[0] as HTMLElement);
+			const retry = within(await screen.findByRole("alert")).getByRole(
+				"button",
+				{ name: NAV_TEXT.tryAgain },
+			);
+			retry.focus();
+			fireEvent.click(retry);
+
+			await waitFor(() => expect(apiDemoLogin).toHaveBeenCalledTimes(2));
+			await waitFor(() =>
+				expect(
+					within(screen.getByRole("alert")).getByRole("button", {
+						name: NAV_TEXT.tryAgain,
+					}),
+				).toHaveFocus(),
+			);
+		});
+
+		it("a failed sign-in keeps focus on the button and does not move it later", async () => {
+			vi.mocked(apiDemoLogin).mockRejectedValueOnce(new AuthRequestError(429));
+			renderHeaderAt("/");
+			const [button] = demoButtons();
+			(button as HTMLElement).focus();
+			fireEvent.click(button as HTMLElement);
+			await screen.findByRole("alert");
+			expect(button).toHaveFocus();
+
+			// Signing in some other way later must not pull focus to Sign out
+			(button as HTMLElement).blur();
+			await act(async () => {
+				useAuth.setState({ isLoggedIn: true });
+			});
+			expect(signOutButton()).not.toHaveFocus();
+		});
 	});
 });

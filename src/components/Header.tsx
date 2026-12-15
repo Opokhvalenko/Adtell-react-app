@@ -13,7 +13,7 @@ import {
 	Wrench,
 	X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { useDemoSignIn } from "@/features/auth/useDemoSignIn";
@@ -146,6 +146,7 @@ function HeaderActions({
 	isStartingDemo,
 	onDemo,
 	onSelect,
+	signOutRef,
 	stacked = false,
 }: {
 	isLoggedIn: boolean;
@@ -156,6 +157,8 @@ function HeaderActions({
 	isChecking: boolean;
 	onSignOut: () => void;
 	onSelect?: () => void;
+	/** The bar's Sign out: where focus goes after a demo sign-in from the bar */
+	signOutRef?: Ref<HTMLButtonElement>;
 	stacked?: boolean;
 }) {
 	return (
@@ -175,6 +178,7 @@ function HeaderActions({
 				/>
 			) : isLoggedIn ? (
 				<button
+					ref={signOutRef}
 					type="button"
 					onClick={onSignOut}
 					disabled={isSigningOut}
@@ -249,10 +253,13 @@ function HeaderAlert({
 	message,
 	onRetry,
 	retrying,
+	retryRef,
 }: {
 	message: string;
 	onRetry: () => void;
-	retrying: boolean;
+	/** Sign-out keeps its message up while retrying; a demo retry clears it (and this button) at once */
+	retrying?: boolean;
+	retryRef?: Ref<HTMLButtonElement>;
 }) {
 	return (
 		<div role="alert" className="border-t border-border bg-surface">
@@ -260,6 +267,7 @@ function HeaderAlert({
 			<div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
 				<p className="text-sm text-danger">{message}</p>
 				<Button
+					ref={retryRef}
 					type="button"
 					variant="secondary"
 					size="sm"
@@ -300,6 +308,10 @@ export default function Header({
 	// One hook for the bar and the phone menu: both buttons wait together
 	const demo = useDemoSignIn();
 	const { clearError: clearDemoError } = demo;
+	const signOutRef = useRef<HTMLButtonElement>(null);
+	const demoRetryRef = useRef<HTMLButtonElement>(null);
+	// Set by a demo start made with focus on a control; read once that sign-in has finished
+	const focusAfterDemo = useRef(false);
 
 	// A failed sign-out or demo message belongs to the page it happened on
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on every route change by design
@@ -308,9 +320,34 @@ export default function Header({
 		clearDemoError();
 	}, [pathname, clearLogoutError, clearDemoError]);
 
+	// The control a demo was started from can unmount (the bar's button once signed in, «Try again»
+	// as soon as it is pressed), and focus falls to <body>. Then: signed in → Sign out, which takes
+	// the button's place, or the menu button where the bar is hidden (phones); failed → «Try again»
+	// in the new message. While «Try again» runs, focus is on <body>; the status line says it is
+	// waiting. Focus that is still somewhere (the menu button after the phone menu,
+	// anything the visitor moved to meanwhile) is left alone
+	const { buttonRef: menuButtonRef } = menu;
+	useEffect(() => {
+		if (demo.pending || !focusAfterDemo.current) return;
+		focusAfterDemo.current = false;
+		const active = document.activeElement;
+		if (active !== null && active !== document.body) return;
+		const target = isLoggedIn ? signOutRef.current : demoRetryRef.current;
+		target?.focus();
+		// focus() on a hidden element does nothing
+		if (isLoggedIn && document.activeElement !== target) {
+			menuButtonRef.current?.focus();
+		}
+	}, [demo.pending, isLoggedIn, menuButtonRef]);
+
 	function handleDemo() {
-		// From the phone menu: close it, focus on the menu button. From the bar: focus stays put
+		// Both buttons already refuse while waiting; this keeps the focus flag in step with a real start
+		if (demo.pending) return;
+		// From the phone menu: close it, focus on the menu button. Otherwise: see the effect above
 		if (menu.isOpen) menu.closeAndFocus();
+		// A mouse click in Safari and Firefox focuses nothing: then focus is not moved afterwards either
+		const active = document.activeElement;
+		focusAfterDemo.current = active !== null && active !== document.body;
 		// Only the latest action's message is shown
 		clearLogoutError();
 		void demo.start();
@@ -369,6 +406,7 @@ export default function Header({
 						onSignOut={handleSignOut}
 						isStartingDemo={demo.pending}
 						onDemo={handleDemo}
+						signOutRef={signOutRef}
 					/>
 				</div>
 
@@ -431,7 +469,7 @@ export default function Header({
 					<HeaderAlert
 						message={demo.error}
 						onRetry={handleDemo}
-						retrying={demo.pending}
+						retryRef={demoRetryRef}
 					/>
 				)
 			)}
