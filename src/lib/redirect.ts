@@ -83,46 +83,19 @@ export function nextPathFrom(state: unknown, search: string): string {
 	return safeNextPath(new URLSearchParams(search).get("next"));
 }
 
-/** What a feed card hands to the article page; only these two strings are carried over. */
-export type ArticleLinkState = { url?: string; title?: string };
-
-function pickArticleState(raw: unknown): ArticleLinkState | undefined {
-	if (typeof raw !== "object" || raw === null) return undefined;
-	const { url, title } = raw as Record<string, unknown>;
-	const picked: ArticleLinkState = {};
-	if (typeof url === "string") picked.url = url;
-	if (typeof title === "string") picked.title = title;
-	return picked.url === undefined && picked.title === undefined
-		? undefined
-		: picked;
-}
-
 /**
  * Pages served by the backend through the static host's rewrite (`vercel.json`), not by the
  * router: they need a full page load.
  */
 export const SERVER_PAGES: readonly string[] = ["/create-lineitem"];
 
-export type NextTarget = {
-	path: string;
-	state?: ArticleLinkState;
-	fullReload: boolean;
-};
+export type NextTarget = { path: string; fullReload: boolean };
 
-/** Where to send a user who has just signed in, with the article link state kept. */
+/** Where to send a user who has just signed in. No page state is carried: none needs it. */
 export function nextTargetFrom(state: unknown, search: string): NextTarget {
 	const path = nextPathFrom(state, search);
-	const from = savedFrom(state);
-	const fromState =
-		typeof from === "object" && from !== null && "state" in from
-			? pickArticleState((from as { state: unknown }).state)
-			: undefined;
 	const pathname = routeKey(new URL(path, PROBE_ORIGIN).pathname);
-	return {
-		path,
-		state: fromState,
-		fullReload: SERVER_PAGES.includes(pathname),
-	};
+	return { path, fullReload: SERVER_PAGES.includes(pathname) };
 }
 
 /** True when the sign-in page was opened on the way to another page. */

@@ -1,31 +1,29 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { NAV_TEXT } from "@/components/nav/navText";
-import {
-	AUTH_ERROR_TEXT,
-	apiDemoLogin,
-	apiLogin,
-	authErrorMessage,
-} from "@/lib/auth";
+import { AUTH_ERROR_TEXT, apiLogin, authErrorMessage } from "@/lib/auth";
 import { authLinkTo, hasPendingRedirect } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
 import AuthForm, { AUTH_FIELD_TEXT, LOGIN_TEXT } from "./AuthForm";
 import { prefillEmailFrom } from "./prefillEmail";
 import { LoginSchema, type LoginValues } from "./schemas";
+import { useDemoSignIn } from "./useDemoSignIn";
 
 export default function LoginForm() {
 	const location = useLocation();
 	const { hydrate } = useAuth();
 	const [pending, setPending] = useState(false);
 	const [err, setErr] = useState<string | null>(null);
+	const demo = useDemoSignIn();
 	// Sent here from «already registered» on Sign up: the email is filled in, Password is next
 	const email = prefillEmailFrom(location.state);
 
-	async function signIn(request: () => Promise<unknown>) {
+	async function signIn(address: string, password: string) {
 		setErr(null);
+		demo.clearError();
 		setPending(true);
 		try {
-			await request();
+			await apiLogin(address, password);
 			// Signed in: PublicOnly (routes) now sends the user to the saved page. If /me does not
 			// confirm it, say so instead of silently re-enabling the form.
 			if (!(await hydrate())) setErr(AUTH_ERROR_TEXT.sessionUnconfirmed);
@@ -46,8 +44,9 @@ export default function LoginForm() {
 			subtitle={LOGIN_TEXT.subtitle}
 			schema={LoginSchema}
 			submitLabel={LOGIN_TEXT.submit}
-			submitting={pending}
-			error={err}
+			submitting={pending || demo.pending}
+			// One message under the form: the last of the two ways to sign in
+			error={err ?? demo.error}
 			notice={
 				hasPendingRedirect(location.state, location.search)
 					? LOGIN_TEXT.continueNotice
@@ -68,14 +67,17 @@ export default function LoginForm() {
 				},
 			]}
 			onSubmit={async (values) => {
-				await signIn(() => apiLogin(values.email.trim(), values.password));
+				await signIn(values.email.trim(), values.password);
 			}}
 			footer={
 				<>
 					<button
 						type="button"
-						onClick={() => signIn(apiDemoLogin)}
-						disabled={pending}
+						onClick={() => {
+							setErr(null);
+							void demo.start();
+						}}
+						disabled={pending || demo.pending}
 						className="btn-ghost w-full"
 					>
 						{LOGIN_TEXT.demo}

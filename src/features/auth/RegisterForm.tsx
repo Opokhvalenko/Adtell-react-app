@@ -4,9 +4,14 @@ import { NAV_TEXT } from "@/components/nav/navText";
 import { AUTH_ERROR_TEXT, apiRegister, authErrorMessage } from "@/lib/auth";
 import { authLinkTo } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
-import AuthForm, { AUTH_FIELD_TEXT, REGISTER_TEXT } from "./AuthForm";
+import AuthForm, {
+	AUTH_FIELD_TEXT,
+	LOGIN_TEXT,
+	REGISTER_TEXT,
+} from "./AuthForm";
 import { withPrefillEmail } from "./prefillEmail";
 import { RegisterSchema, type RegisterValues } from "./schemas";
+import { useDemoSignIn } from "./useDemoSignIn";
 
 export default function RegisterForm() {
 	const location = useLocation();
@@ -16,6 +21,7 @@ export default function RegisterForm() {
 	const [err, setErr] = useState<{ message: string; email?: string } | null>(
 		null,
 	);
+	const demo = useDemoSignIn();
 	// Signing in instead keeps the page the visitor was going to
 	const signInLink = authLinkTo("/login", location);
 
@@ -25,7 +31,8 @@ export default function RegisterForm() {
 			subtitle={REGISTER_TEXT.subtitle}
 			schema={RegisterSchema}
 			submitLabel={REGISTER_TEXT.submit}
-			submitting={pending}
+			submitting={pending || demo.pending}
+			// One message under the form: the last of the two ways in
 			error={
 				err?.message === AUTH_ERROR_TEXT.taken && err.email ? (
 					// The account exists: offer signing in, to the same page the visitor was going to,
@@ -41,7 +48,7 @@ export default function RegisterForm() {
 						</Link>
 					</>
 				) : (
-					err?.message
+					(err?.message ?? demo.error)
 				)
 			}
 			fields={[
@@ -65,15 +72,29 @@ export default function RegisterForm() {
 				},
 			]}
 			footer={
-				<p className="text-sm text-muted text-center">
-					{REGISTER_TEXT.haveAccount}{" "}
-					<Link {...signInLink} className="link">
-						{NAV_TEXT.signIn}
-					</Link>
-				</p>
+				<>
+					<button
+						type="button"
+						onClick={() => {
+							setErr(null);
+							void demo.start();
+						}}
+						disabled={pending || demo.pending}
+						className="btn-ghost w-full"
+					>
+						{LOGIN_TEXT.demo}
+					</button>
+					<p className="text-sm text-muted text-center">
+						{REGISTER_TEXT.haveAccount}{" "}
+						<Link {...signInLink} className="link">
+							{NAV_TEXT.signIn}
+						</Link>
+					</p>
+				</>
 			}
 			onSubmit={async (values) => {
 				setErr(null);
+				demo.clearError();
 				setPending(true);
 				const email = values.email.trim();
 				try {
