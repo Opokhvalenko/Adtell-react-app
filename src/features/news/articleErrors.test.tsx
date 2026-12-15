@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	onlineManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import {
 	act,
 	fireEvent,
@@ -8,18 +12,22 @@ import {
 } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WAKE_UP_TEXT } from "@/components/WakeUpNotice";
+import { COLD_START_HINT_MS } from "@/config/timing";
 import {
 	ApiRequestError,
 	ARTICLE_ERROR_TEXT,
+	type Article,
 	articleErrorMessage,
 	fetchArticleById,
 } from "@/lib/api";
+import { queryClient as appQueryClient } from "@/lib/query";
 import ArticlePage, { ARTICLE_TEXT } from "./ArticlePage";
 
 const SOURCE_URL = "https://news.example/story";
 const STORY_ID = "6b20416016db8ddaf771b94f";
 const OTHER_ID = "6b20416016db8ddaf771b950";
-const STALE_SETTLE_MS = 50;
+const SETTLE_MS = 50;
 const UPSTREAM_TEXT = "getaddrinfo ENOTFOUND news.example";
 
 const mockFetch = vi.fn();
@@ -114,13 +122,24 @@ describe("article errors", () => {
 
 	describe("loading by id", () => {
 		let client: QueryClient;
-		const renderArticle = (state: unknown, id = STORY_ID) => {
+		const renderArticle = (
+			state: unknown,
+			id = STORY_ID,
+			outside: React.ReactNode = null,
+		) => {
+			// The app's defaults (fresh time, no refetch on focus), with no automatic retry
 			client = new QueryClient({
-				defaultOptions: { queries: { retry: false } },
+				defaultOptions: {
+					queries: {
+						...appQueryClient.getDefaultOptions().queries,
+						retry: false,
+					},
+				},
 			});
 			return render(
 				<QueryClientProvider client={client}>
 					<MemoryRouter initialEntries={[{ pathname: `/news/${id}`, state }]}>
+						{outside}
 						<Routes>
 							<Route path="/news/:id" element={<ArticlePage />} />
 						</Routes>
@@ -131,9 +150,9 @@ describe("article errors", () => {
 		/** The feed answered and the page re-rendered with its items. */
 		const feedLoaded = () =>
 			waitFor(() => {
-				expect(client.getQueryCache().getAll()[0]?.state.status).toBe(
-					"success",
-				);
+				expect(
+					client.getQueryCache().find({ queryKey: ["feed"] })?.state.status,
+				).toBe("success");
 			});
 		const articleRequests = () =>
 			mockFetch.mock.calls
@@ -320,6 +339,368 @@ describe("article errors", () => {
 				).getAttribute("href"),
 			).toBe(SOURCE_URL);
 		});
+
+		describe("states", () => {
+			afterEach(() => vi.useRealTimers());
+
+			type Answer = Promise<Response>;
+			/** Article answers in order (the last one repeats); the feed has no items. */
+			const articleAnswers = (...answers: (() => Answer)[]) => {
+				let call = 0;
+				mockFetch.mockImplementation((input: RequestInfo | URL) => {
+					if (!String(input).includes("/article"))
+						return reply(200, { items: [] });
+					const next = answers[Math.min(call, answers.length - 1)];
+					call += 1;
+					return next ? next() : reply(500, {});
+				});
+			};
+			const story =
+				(html: string, title = "Story title") =>
+				() =>
+					reply(200, { url: SOURCE_URL, title, html });
+			const fail = (status: number) => () => reply(status, { error: "x" });
+			/** An answer the test sends when it wants to. */
+			const deferred = () => {
+				let send: (r: Response) => void = () => {};
+				const promise = new Promise<Response>((resolve) => {
+					send = resolve;
+				});
+				return { answer: () => promise, send };
+			};
+			const retryButton = () =>
+				screen.findByRole("button", { name: ARTICLE_TEXT.retry });
+
+			it.each([
+				[502, ARTICLE_ERROR_TEXT.source],
+				[503, ARTICLE_ERROR_TEXT.busy],
+				[429, ARTICLE_ERROR_TEXT.busy],
+				[500, ARTICLE_ERROR_TEXT.unavailable],
+			])("%i offers «Try again»", async (status, text) => {
+				articleAnswers(fail(status));
+				renderArticle({ url: SOURCE_URL });
+				expect(await screen.findByText(text)).toBeTruthy();
+				expect(await retryButton()).toBeTruthy();
+				expect(
+					screen.getByRole("link", { name: ARTICLE_TEXT.original }),
+				).toBeTruthy();
+			});
+
+			it("a network failure offers «Try again»", async () => {
+				articleAnswers(() => Promise.reject(new TypeError("Failed to fetch")));
+				renderArticle(null);
+				expect(
+					await screen.findByText(ARTICLE_ERROR_TEXT.unavailable),
+				).toBeTruthy();
+				expect(await retryButton()).toBeTruthy();
+			});
+
+			it.each([
+				[404, ARTICLE_ERROR_TEXT.notInFeed],
+				[400, ARTICLE_ERROR_TEXT.refused],
+			])("%i offers no «Try again»", async (status, text) => {
+				articleAnswers(fail(status));
+				renderArticle(null);
+				expect(await screen.findByText(text)).toBeTruthy();
+				expect(
+					screen.queryByRole("button", { name: ARTICLE_TEXT.retry }),
+				).toBeNull();
+				expect(
+					screen.getByRole("link", { name: ARTICLE_TEXT.back }),
+				).toBeTruthy();
+			});
+
+			it.each([
+				["null", null],
+				["an array", []],
+				["a number", 7],
+			])(
+				"a 200 body of %s is an error with «Try again», not a crash",
+				async (_, body) => {
+					articleAnswers(() => reply(200, body));
+					renderArticle(null);
+					expect(
+						await screen.findByText(ARTICLE_ERROR_TEXT.unavailable),
+					).toBeTruthy();
+					expect(await retryButton()).toBeTruthy();
+				},
+			);
+
+			it("a retry keeps the box and the focused button, ignores a second press, then focuses the story title", async () => {
+				const second = deferred();
+				articleAnswers(fail(502), second.answer);
+				renderArticle(null);
+				const button = await retryButton();
+				button.focus();
+				fireEvent.click(button);
+
+				expect(await screen.findByText(ARTICLE_TEXT.retrying)).toBeTruthy();
+				expect(screen.getByRole("button", { name: ARTICLE_TEXT.retry })).toBe(
+					button,
+				);
+				expect(button.getAttribute("aria-disabled")).toBe("true");
+				expect(document.activeElement).toBe(button);
+				fireEvent.click(button);
+				// Still the busy box: the second press neither asks again nor drops to the skeleton
+				expect(screen.getByText(ARTICLE_TEXT.retrying)).toBeTruthy();
+				expect(screen.getByRole("button", { name: ARTICLE_TEXT.retry })).toBe(
+					button,
+				);
+				expect(document.activeElement).toBe(button);
+				// Give a wrongly sent third request time to show up
+				await act(async () => {
+					await new Promise((r) => setTimeout(r, SETTLE_MS));
+				});
+				expect(articleRequests()).toHaveLength(2);
+				expect(document.activeElement).toBe(button);
+
+				second.send(await story("<p>Body text</p>")());
+				expect(await screen.findByText("Body text")).toBeTruthy();
+				const title = screen.getByRole("heading", { level: 1 });
+				expect(title.textContent).toBe("Story title");
+				await waitFor(() => expect(document.activeElement).toBe(title));
+				expect(articleRequests()).toHaveLength(2);
+			});
+
+			it("a double click before the page re-renders sends one retry", async () => {
+				const second = deferred();
+				articleAnswers(fail(502), second.answer);
+				renderArticle(null);
+				const button = await retryButton();
+				// Both clicks in one batch: the button is not marked busy yet for the second
+				await act(async () => {
+					button.click();
+					button.click();
+				});
+				await new Promise((r) => setTimeout(r, SETTLE_MS));
+				expect(articleRequests()).toHaveLength(2);
+				second.send(await story("<p>Body text</p>")());
+				expect(await screen.findByText("Body text")).toBeTruthy();
+			});
+
+			it("focus the reader moved elsewhere during the retry stays there", async () => {
+				const second = deferred();
+				articleAnswers(fail(502), second.answer);
+				renderArticle(null, STORY_ID, <button type="button">Elsewhere</button>);
+				fireEvent.click(await retryButton());
+				await screen.findByText(ARTICLE_TEXT.retrying);
+				const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+				elsewhere.focus();
+
+				second.send(await story("<p>Body text</p>")());
+				expect(await screen.findByText("Body text")).toBeTruthy();
+				// Let the focus effect run after the story's render
+				await act(async () => {
+					await new Promise((r) => setTimeout(r, SETTLE_MS));
+				});
+				expect(document.activeElement).toBe(elsewhere);
+			});
+
+			it("a failed retry shows the new error, the button active and focused; a third press asks again", async () => {
+				articleAnswers(fail(502), fail(503), story("<p>Body text</p>"));
+				renderArticle(null);
+				const button = await retryButton();
+				button.focus();
+				fireEvent.click(button);
+
+				expect(await screen.findByText(ARTICLE_ERROR_TEXT.busy)).toBeTruthy();
+				expect(screen.getByRole("button", { name: ARTICLE_TEXT.retry })).toBe(
+					button,
+				);
+				expect(button.getAttribute("aria-disabled")).toBeNull();
+				expect(document.activeElement).toBe(button);
+
+				fireEvent.click(button);
+				expect(await screen.findByText("Body text")).toBeTruthy();
+				expect(articleRequests()).toHaveLength(3);
+			});
+
+			it("a retry that ends in 404 focuses the error's title, not the body", async () => {
+				articleAnswers(fail(502), fail(404));
+				renderArticle(null);
+				const button = await retryButton();
+				button.focus();
+				fireEvent.click(button);
+				expect(
+					await screen.findByText(ARTICLE_ERROR_TEXT.notInFeed),
+				).toBeTruthy();
+				expect(
+					screen.queryByRole("button", { name: ARTICLE_TEXT.retry }),
+				).toBeNull();
+				const title = screen.getByRole("heading", { level: 1 });
+				expect(title.textContent).toBe(ARTICLE_TEXT.unavailableTitle);
+				await waitFor(() => expect(document.activeElement).toBe(title));
+			});
+
+			it("the network coming back does not ask again or swap the error for the skeleton", async () => {
+				articleAnswers(fail(502), story("<p>Body text</p>"));
+				renderArticle(null);
+				expect(await retryButton()).toBeTruthy();
+				try {
+					act(() => onlineManager.setOnline(false));
+					act(() => onlineManager.setOnline(true));
+					await act(async () => {
+						await new Promise((r) => setTimeout(r, SETTLE_MS));
+					});
+				} finally {
+					onlineManager.setOnline(true);
+				}
+				expect(articleRequests()).toHaveLength(1);
+				expect(screen.getByText(ARTICLE_ERROR_TEXT.source)).toBeTruthy();
+				expect(screen.queryByText("Body text")).toBeNull();
+			});
+
+			it("a story opened again within the fresh time comes from memory, with no request", async () => {
+				articleAnswers(story("<p>Body text</p>"));
+				renderArticle(
+					null,
+					STORY_ID,
+					<>
+						<Link to="/">away</Link>
+						<Link to={`/news/${STORY_ID}`}>back</Link>
+					</>,
+				);
+				expect(await screen.findByText("Body text")).toBeTruthy();
+				fireEvent.click(screen.getByText("away"));
+				expect(screen.queryByText("Body text")).toBeNull();
+				fireEvent.click(screen.getByText("back"));
+				expect(screen.getByText("Body text")).toBeTruthy();
+				expect(articleRequests()).toHaveLength(1);
+			});
+
+			it("leaving the page during a retry: the late answer breaks nothing", async () => {
+				const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+				try {
+					const second = deferred();
+					articleAnswers(fail(502), second.answer);
+					const { unmount } = renderArticle(null);
+					fireEvent.click(await retryButton());
+					await screen.findByText(ARTICLE_TEXT.retrying);
+					unmount();
+					// The answer still reaches the cache because the request takes no AbortSignal; if
+					// it ever does, leaving the page cancels it and this check must change
+					second.send(await story("<p>Body text</p>")());
+					await act(async () => {
+						await new Promise((r) => setTimeout(r, SETTLE_MS));
+					});
+					expect(errors).not.toHaveBeenCalled();
+					expect(
+						client.getQueryData<Article>(["article", STORY_ID])?.title,
+					).toBe("Story title");
+				} finally {
+					errors.mockRestore();
+				}
+			});
+
+			it("a retry that ends in an empty story focuses its title", async () => {
+				articleAnswers(fail(502), story(""));
+				renderArticle(null);
+				const button = await retryButton();
+				button.focus();
+				fireEvent.click(button);
+				expect(await screen.findByText(ARTICLE_TEXT.empty)).toBeTruthy();
+				const title = screen.getByRole("heading", { level: 1 });
+				await waitFor(() => expect(document.activeElement).toBe(title));
+			});
+
+			it.each([
+				["no html", { url: SOURCE_URL, title: "T" }],
+				["html not a string", { url: SOURCE_URL, title: "T", html: 5 }],
+				[
+					"only tags and spaces",
+					{ url: SOURCE_URL, title: "T", html: "<div> <br></div>" },
+				],
+				["only the title", { url: SOURCE_URL, title: "T", html: "<h1>T</h1>" }],
+			])(
+				"empty: %s → the header and the empty text with the original's hint",
+				async (_, body) => {
+					articleAnswers(() => reply(200, body));
+					renderArticle(null);
+					expect(await screen.findByText(ARTICLE_TEXT.empty)).toBeTruthy();
+					expect(screen.getByText(ARTICLE_TEXT.emptyHint)).toBeTruthy();
+					expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+						"T",
+					);
+					expect(
+						screen.getByRole("link", { name: ARTICLE_TEXT.original }),
+					).toBeTruthy();
+					expect(
+						screen.queryByRole("button", { name: ARTICLE_TEXT.retry }),
+					).toBeNull();
+				},
+			);
+
+			it("empty without a link: no hint to open the original", async () => {
+				articleAnswers(() => reply(200, { title: "T", html: "" }));
+				renderArticle(null);
+				expect(await screen.findByText(ARTICLE_TEXT.empty)).toBeTruthy();
+				expect(screen.queryByText(ARTICLE_TEXT.emptyHint)).toBeNull();
+			});
+
+			it("success: one h1, the repeated title is gone, body headings start at h2", async () => {
+				articleAnswers(
+					story(
+						"<h1>Same title</h1><h3>Part A</h3><p>Body text</p>",
+						"Same title",
+					),
+				);
+				renderArticle(null);
+				expect(await screen.findByText("Body text")).toBeTruthy();
+				expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+				expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+					"Part A",
+				);
+			});
+
+			it("the card title arriving after the story drops the heading that repeats it", async () => {
+				let sendFeed: (r: Response) => void = () => {};
+				const feed = new Promise<Response>((resolve) => {
+					sendFeed = resolve;
+				});
+				mockFetch.mockImplementation((input: RequestInfo | URL) =>
+					String(input).includes("/article")
+						? reply(200, {
+								url: SOURCE_URL,
+								title: "Server title | Site",
+								html: "<p>Lead</p><h2>Card title</h2><p>Body text</p>",
+							})
+						: feed,
+				);
+				renderArticle(null);
+				expect(await screen.findByRole("heading", { level: 2 })).toBeTruthy();
+
+				sendFeed(
+					await reply(200, {
+						items: [{ id: STORY_ID, title: "Card title", link: SOURCE_URL }],
+					}),
+				);
+				await waitFor(() =>
+					expect(screen.queryByRole("heading", { level: 2 })).toBeNull(),
+				);
+				expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+					"Card title",
+				);
+			});
+
+			it("a slow story shows the wake-up line after COLD_START_HINT_MS, gone with the answer", async () => {
+				vi.useFakeTimers({ shouldAdvanceTime: true });
+				const slow = deferred();
+				articleAnswers(slow.answer);
+				renderArticle(null);
+				const region = document.querySelector('output[aria-live="polite"]');
+				expect(region).toBeEmptyDOMElement();
+				expect(region?.closest('[aria-busy="true"]')).toBeNull();
+
+				act(() => vi.advanceTimersByTime(COLD_START_HINT_MS - 1));
+				expect(screen.queryByText(WAKE_UP_TEXT)).toBeNull();
+				act(() => vi.advanceTimersByTime(1));
+				expect(screen.getByText(WAKE_UP_TEXT)).toBeTruthy();
+
+				slow.send(await story("<p>Body text</p>")());
+				expect(await screen.findByText("Body text")).toBeTruthy();
+				expect(screen.queryByText(WAKE_UP_TEXT)).toBeNull();
+			});
+		});
 	});
 
 	it("opening another article after an error shows that article, not the old error", async () => {
@@ -415,7 +796,7 @@ describe("article errors", () => {
 		);
 		// Give the stale answer every chance to be read and rendered
 		await act(async () => {
-			await new Promise((resolve) => setTimeout(resolve, STALE_SETTLE_MS));
+			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 		});
 		expect(screen.queryByText("First story")).toBeNull();
 		expect(screen.getByText("Second story")).toBeTruthy();
