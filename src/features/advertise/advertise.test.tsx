@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	onlineManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import {
 	act,
 	fireEvent,
@@ -9,7 +13,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WAKE_UP_TEXT } from "@/components/WakeUpNotice";
+import { OFFLINE_TEXT, WAKE_UP_TEXT } from "@/components/wakeUpText";
 import { SUMMARY_WINDOW_DAYS } from "@/config/analytics";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import { PATHS } from "@/routes/paths";
@@ -71,6 +75,8 @@ beforeEach(() => {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
+	// Global state: a test that goes offline must not leave the next one offline
+	onlineManager.setOnline(true);
 });
 
 describe("fetchAudienceSummary", () => {
@@ -179,6 +185,32 @@ describe("AdvertisePage", () => {
 		expect(
 			screen.getByRole("heading", { name: ADVERTISE_TEXT.formatsTitle }),
 		).toBeInTheDocument();
+	});
+
+	it("offline: says so at once in a reserved line, and loads once back online", async () => {
+		answerEveryCall(SUMMARY);
+		onlineManager.setOnline(false);
+		renderPage();
+
+		const line = screen.getByText(OFFLINE_TEXT);
+		expect(line).toHaveClass("min-h-10");
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		act(() => onlineManager.setOnline(true));
+		expect(
+			await screen.findByRole("list", { name: ADVERTISE_TEXT.audienceList }),
+		).toBeInTheDocument();
+		expect(screen.queryByText(OFFLINE_TEXT)).not.toBeInTheDocument();
+	});
+
+	it("after load the empty notice keeps no reserved height under the tiles", async () => {
+		answerEveryCall(SUMMARY);
+		renderPage();
+		await screen.findByRole("list", { name: ADVERTISE_TEXT.audienceList });
+
+		const notice = document.querySelector('output[aria-live="polite"]');
+		expect(notice).toBeEmptyDOMElement();
+		expect(notice).not.toHaveClass("min-h-10");
 	});
 
 	it("says «New site» instead of zeros when nothing happened in the window", async () => {

@@ -12,7 +12,7 @@ import {
 } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WAKE_UP_TEXT } from "@/components/WakeUpNotice";
+import { OFFLINE_TEXT, WAKE_UP_TEXT } from "@/components/wakeUpText";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import {
 	ApiRequestError,
@@ -800,5 +800,73 @@ describe("article errors", () => {
 		});
 		expect(screen.queryByText("First story")).toBeNull();
 		expect(screen.getByText("Second story")).toBeTruthy();
+	});
+});
+
+describe("article offline", () => {
+	const articleCalls = () =>
+		mockFetch.mock.calls.filter(([input]) => String(input).includes("/article"))
+			.length;
+	const renderStory = () =>
+		render(
+			<QueryClientProvider
+				client={
+					new QueryClient({ defaultOptions: { queries: { retry: false } } })
+				}
+			>
+				<MemoryRouter
+					initialEntries={[
+						{
+							pathname: `/news/${STORY_ID}`,
+							state: { url: SOURCE_URL, title: "Story" },
+						},
+					]}
+				>
+					<Routes>
+						<Route path="/news/:id" element={<ArticlePage />} />
+					</Routes>
+				</MemoryRouter>
+			</QueryClientProvider>,
+		);
+
+	afterEach(() => {
+		onlineManager.setOnline(true);
+		vi.useRealTimers();
+	});
+
+	it("waiting for the network: the skeleton says offline, sends nothing, loads once back online", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		mockFetch.mockImplementation((input: RequestInfo | URL) =>
+			String(input).includes("/article")
+				? reply(200, { url: SOURCE_URL, html: "<p>Body text</p>" })
+				: reply(200, { items: [] }),
+		);
+		onlineManager.setOnline(false);
+		renderStory();
+
+		expect(screen.getByText(ARTICLE_TEXT.loading)).toBeTruthy();
+		expect(screen.getByText(OFFLINE_TEXT)).toBeTruthy();
+		act(() => vi.advanceTimersByTime(COLD_START_HINT_MS * 2));
+		expect(screen.queryByText(WAKE_UP_TEXT)).toBeNull();
+		expect(articleCalls()).toBe(0);
+
+		act(() => onlineManager.setOnline(true));
+		expect(await screen.findByText("Body text")).toBeTruthy();
+		expect(screen.queryByText(OFFLINE_TEXT)).toBeNull();
+		expect(articleCalls()).toBe(1);
+	});
+
+	it("a request that loses the network on the way shows the error, not the offline line", async () => {
+		mockFetch.mockImplementation((input: RequestInfo | URL) =>
+			String(input).includes("/article")
+				? Promise.reject(new TypeError("Failed to fetch"))
+				: reply(200, { items: [] }),
+		);
+		renderStory();
+
+		expect(
+			await screen.findByRole("button", { name: ARTICLE_TEXT.retry }),
+		).toBeTruthy();
+		expect(screen.queryByText(OFFLINE_TEXT)).toBeNull();
 	});
 });

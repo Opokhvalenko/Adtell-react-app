@@ -72,16 +72,18 @@ function newestDate(items: FeedItem[]): string | null {
 }
 
 export default function Feed() {
-	const { items, title, isLoading, isError, refetch } = useFeed();
+	const { items, title, isPending, isError, fetchStatus, refetch } = useFeed();
 	const actionLabel = FEED_TEXT.readMore;
 	const showInFeedAd = !useMediaQuery(SIDEBARS_QUERY);
 	// The in-feed slot mounts only after the stories arrive (after the shell's own auction), and
 	// only with IN_FEED_AD_AFTER stories counting the lead: it follows rest[IN_FEED_AD_AFTER - 2]
 	const hasInFeedSlot =
-		showInFeedAd && !isLoading && !isError && items.length >= IN_FEED_AD_AFTER;
+		showInFeedAd && !isPending && !isError && items.length >= IN_FEED_AD_AFTER;
 	useAuctionForSlots(hasInFeedSlot ? INLINE_SLOT_ID : "");
 
-	if (isLoading) return <FeedSkeleton />;
+	// isPending, not isLoading: a first load waiting offline is paused, not fetching, and must
+	// still show the skeleton rather than an empty feed
+	if (isPending) return <FeedSkeleton paused={fetchStatus === "paused"} />;
 
 	if (isError) {
 		return (
@@ -307,7 +309,7 @@ function StoryRow({ item, actionLabel }: StoryProps) {
 }
 
 /** Placeholder rows in the shape of the real list, so nothing jumps when the feed arrives. */
-function FeedSkeleton() {
+function FeedSkeleton({ paused }: { paused: boolean }) {
 	return (
 		<section className="mx-auto max-w-3xl">
 			<output className="sr-only">{FEED_TEXT.loading}</output>
@@ -316,6 +318,7 @@ function FeedSkeleton() {
 			    so the skeleton does not jump when the text appears. */}
 			<WakeUpNotice
 				pending
+				paused={paused}
 				text={FEED_TEXT.wakeUp} // One line from sm, two on a phone
 				className="mb-4 min-h-10 sm:min-h-5"
 			/>

@@ -1,8 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	onlineManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INLINE_SLOT_ID } from "@/components/ads/placements";
+import { OFFLINE_TEXT } from "@/components/wakeUpText";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
 import { useAuth } from "@/store/auth";
@@ -31,13 +36,14 @@ function renderFeed() {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
-	return render(
+	const view = render(
 		<QueryClientProvider client={client}>
 			<MemoryRouter>
 				<Feed />
 			</MemoryRouter>
 		</QueryClientProvider>,
 	);
+	return { ...view, client };
 }
 
 beforeEach(() => {
@@ -47,6 +53,8 @@ beforeEach(() => {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
+	// Global state: a test that goes offline must not leave the next one offline
+	onlineManager.setOnline(true);
 });
 
 describe("Feed states", () => {
@@ -93,6 +101,22 @@ describe("Feed states", () => {
 		expect(screen.queryByText(WAKE_UP_TEXT)).not.toBeInTheDocument();
 	});
 
+	it("loading offline: the skeleton says offline, not an empty feed; one request once back", async () => {
+		mockFetch.mockImplementation(() => reply(200, FEED));
+		onlineManager.setOnline(false);
+		renderFeed();
+
+		expect(screen.getByText("Loading news...")).toBeInTheDocument();
+		expect(screen.getByText(OFFLINE_TEXT)).toBeInTheDocument();
+		expect(screen.queryByText("Nothing here yet")).not.toBeInTheDocument();
+		expect(mockFetch).not.toHaveBeenCalled();
+
+		act(() => onlineManager.setOnline(true));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		expect(screen.queryByText(OFFLINE_TEXT)).not.toBeInTheDocument();
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+	});
+
 	it("error: offers a retry that loads the feed", async () => {
 		mockFetch
 			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
@@ -102,6 +126,34 @@ describe("Feed states", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
 
 		expect(await screen.findByText("First story")).toBeInTheDocument();
+	});
+
+	it("Try again while offline: back to the skeleton with the offline line, loads once back", async () => {
+		mockFetch
+			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
+			.mockReturnValueOnce(reply(200, FEED));
+		renderFeed();
+		const retry = await screen.findByRole("button", { name: "Try again" });
+
+		onlineManager.setOnline(false);
+		fireEvent.click(retry);
+		expect(await screen.findByText(OFFLINE_TEXT)).toBeInTheDocument();
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+
+		act(() => onlineManager.setOnline(true));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		expect(mockFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it("offline with stories on screen: a refresh waits quietly, no offline line", async () => {
+		mockFetch.mockImplementation(() => reply(200, FEED));
+		const view = renderFeed();
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+
+		onlineManager.setOnline(false);
+		await act(() => view.client.refetchQueries());
+		expect(screen.getByText("First story")).toBeInTheDocument();
+		expect(screen.queryByText(OFFLINE_TEXT)).not.toBeInTheDocument();
 	});
 
 	it("empty: says there is nothing yet", async () => {
