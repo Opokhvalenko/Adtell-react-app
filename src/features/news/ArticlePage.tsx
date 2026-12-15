@@ -1,10 +1,13 @@
-import { ArrowLeft, ExternalLink } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ExternalLink, LoaderCircle } from "lucide-react";
+import { type Ref, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { articleErrorMessage, fetchArticleById } from "@/lib/api";
+import { Button } from "@/components/ui/Button";
+import WakeUpNotice from "@/components/WakeUpNotice";
+import { articleErrorMessage, canRetryArticle } from "@/lib/api";
 import { sourceName } from "@/lib/format";
 import { toHttpUrl } from "@/lib/url";
-import { renderSafeHtml } from "./renderSafeHtml";
+import { renderArticleBody } from "./renderSafeHtml";
+import { useArticle } from "./useArticle";
 import { useFeed } from "./useFeed";
 
 export const ARTICLE_TEXT = {
@@ -14,6 +17,10 @@ export const ARTICLE_TEXT = {
 	loading: "Loading…",
 	back: "Back to feed",
 	original: "Open original",
+	retry: "Try again",
+	retrying: "Trying again…",
+	empty: "This story has no text we can show here.",
+	emptyHint: "Open the original to read it.",
 } as const;
 
 /** What the feed card passes in router state; history state can hold anything, so it is checked. */
@@ -40,11 +47,14 @@ export default function ArticlePage() {
 		undefined;
 
 	// A new key per story: opening another article starts from a clean state, not the last
-	// article's error or text
+	// article's error, retry or text
 	return (
 		<ArticleView key={id} id={id} knownUrl={knownUrl} cardTitle={cardTitle} />
 	);
 }
+
+const isText = (value: string | undefined): value is string =>
+	value !== undefined && value !== "";
 
 function ArticleView({
 	id,
@@ -56,67 +66,81 @@ function ArticleView({
 	/** Read on every render: the feed can answer after the page has opened. */
 	cardTitle: string | undefined;
 }) {
-	const [serverTitle, setServerTitle] = useState<string>();
-	const [html, setHtml] = useState<string>("");
-	const [loadedUrl, setLoadedUrl] = useState<string | undefined>();
-	const [error, setError] = useState<string | null>(null);
-	const [loading, setLoading] = useState(true);
+	const query = useArticle(id);
+	/** The error «Try again» answers: a refetch with no data puts the query back to pending,
+	 *  so this keeps the error box (and its focused button) instead of the skeleton. */
+	const [retryingAfter, setRetryingAfter] = useState<Error | null>(null);
+	/** Set when a retry ends; the effect below moves focus once its result is rendered. */
+	const [focusTitle, setFocusTitle] = useState(false);
+	/** The page's h1: the story's title, or the error box's when the retry ended in an error. */
+	const titleRef = useRef<HTMLHeadingElement>(null);
 
-	useEffect(() => {
-		let cancelled = false;
-		(async () => {
-			try {
-				const a = await fetchArticleById(id);
-				if (!cancelled) {
-					// The body is checked like router state: only strings are shown
-					setServerTitle(typeof a.title === "string" ? a.title : undefined);
-					setHtml(typeof a.html === "string" ? a.html : "");
-					setLoadedUrl(toHttpUrl(a.url) ?? undefined);
-				}
-			} catch (e: unknown) {
-				if (!cancelled) setError(articleErrorMessage(e));
-			} finally {
-				if (!cancelled) setLoading(false);
-			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	}, [id]);
-
+	// The body is checked like router state: only strings are shown
+	const article = query.data;
+	const serverTitle =
+		typeof article?.title === "string" ? article.title : undefined;
+	const html = typeof article?.html === "string" ? article.html : "";
 	// The card's link first; a guest who opened a shared link has only the server's
-	const url = knownUrl ?? loadedUrl;
+	const url = knownUrl ?? toHttpUrl(article?.url) ?? undefined;
 	const heading = cardTitle || serverTitle || ARTICLE_TEXT.defaultTitle;
 
-	if (loading) {
+	// Above the early returns, so the hook order never changes. «Untitled story» is never a title:
+	// only the titles that came with the story are matched against its headings
+	const body = useMemo(
+		() =>
+			renderArticleBody(html, {
+				articleUrl: url,
+				titles: [cardTitle, serverTitle].filter(isText),
+			}),
+		[html, url, cardTitle, serverTitle],
+	);
+
+	useEffect(() => {
+		// Set in the retry's `finally`, after the answer: this render already shows its result
+		if (!focusTitle) return;
+		// A story, or an error with no «Try again» (404), removes the focused button, which leaves
+		// focus on the body: it moves to the h1. A retryable error keeps the button and its focus,
+		// and focus the reader has moved somewhere else stays there
+		const active = document.activeElement;
+		if (active === null || active === document.body) titleRef.current?.focus();
+		setFocusTitle(false);
+	}, [focusTitle]);
+
+	async function retry() {
+		// A second press sends nothing: the button is busy once this renders, and before that
+		// TanStack Query joins a refetch of a query with no data to the one already running
+		setRetryingAfter(query.error);
+		try {
+			await query.refetch();
+		} finally {
+			setRetryingAfter(null);
+			setFocusTitle(true);
+		}
+	}
+
+	const retrying = retryingAfter !== null && article === undefined;
+	const failed = !query.isPending && article === undefined;
+
+	// One branch for «failed» and «retrying»: the button stays the same node and keeps focus
+	if (retrying || failed) {
+		const error = query.error ?? retryingAfter;
 		return (
-			<div className="mx-auto max-w-2xl" aria-busy="true">
-				<output className="sr-only">{ARTICLE_TEXT.loading}</output>
-				<div aria-hidden="true" className="animate-pulse space-y-3">
-					<div className="h-3 w-24 rounded bg-surface-2" />
-					<div className="h-9 w-4/5 rounded bg-surface-2" />
-					<div className="h-4 w-full rounded bg-surface-2" />
-					<div className="h-4 w-11/12 rounded bg-surface-2" />
-					<div className="h-4 w-3/4 rounded bg-surface-2" />
-				</div>
-			</div>
+			<ArticleError
+				titleRef={titleRef}
+				title={cardTitle || ARTICLE_TEXT.unavailableTitle}
+				error={error}
+				url={url}
+				retrying={retrying}
+				onRetry={canRetryArticle(error) ? () => void retry() : undefined}
+			/>
 		);
+	}
+
+	if (article === undefined) {
+		return <ArticleSkeleton />;
 	}
 
 	const source = sourceName(url);
-
-	if (error) {
-		return (
-			<div className="mx-auto max-w-2xl">
-				<BackLink />
-				<h1 className="mb-2 text-2xl font-semibold tracking-tight text-fg">
-					{cardTitle || ARTICLE_TEXT.unavailableTitle}
-				</h1>
-				<p className="mb-5 text-sm text-danger">{error}</p>
-				{url && <OriginalLink url={url} />}
-			</div>
-		);
-	}
 
 	return (
 		<article className="mx-auto max-w-2xl">
@@ -127,7 +151,11 @@ function ArticleView({
 						{source}
 					</p>
 				)}
-				<h1 className="text-3xl font-semibold leading-tight tracking-tight text-fg sm:text-4xl">
+				<h1
+					ref={titleRef}
+					tabIndex={-1}
+					className="text-3xl font-semibold leading-tight tracking-tight text-fg focus:outline-none sm:text-4xl"
+				>
 					{heading}
 				</h1>
 				{url && (
@@ -136,11 +164,96 @@ function ArticleView({
 					</div>
 				)}
 			</header>
-			{/* Feed HTML brings its own headings and links: keep them at reading size */}
-			<div className="prose max-w-none break-words prose-headings:font-semibold prose-headings:tracking-tight prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg prose-a:font-medium prose-a:text-accent prose-a:no-underline hover:prose-a:underline prose-img:rounded-card">
-				{renderSafeHtml(html, url)}
-			</div>
+			{body.isEmpty ? (
+				<div className="rounded-card bg-surface-2 p-4 text-sm">
+					<p className="text-fg">{ARTICLE_TEXT.empty}</p>
+					{url && <p className="mt-1 text-muted">{ARTICLE_TEXT.emptyHint}</p>}
+				</div>
+			) : (
+				// Feed HTML brings its own headings and links: keep them at reading size. Body
+				// headings are h2–h4 (the page title is the only h1)
+				<div className="prose max-w-none break-words prose-headings:font-semibold prose-headings:tracking-tight prose-h2:text-xl prose-h3:text-lg prose-h4:text-base prose-a:font-medium prose-a:text-accent prose-a:no-underline hover:prose-a:underline prose-img:rounded-card">
+					{body.nodes}
+				</div>
+			)}
 		</article>
+	);
+}
+
+function ArticleSkeleton() {
+	return (
+		<div className="mx-auto max-w-2xl">
+			<output className="sr-only">{ARTICLE_TEXT.loading}</output>
+			{/* Outside aria-busy, which would hold the announcement back; its line is reserved,
+			    so the skeleton does not jump when the text appears (as on the feed) */}
+			<WakeUpNotice pending className="mb-4 min-h-10 sm:min-h-5" />
+			<div
+				aria-hidden="true"
+				aria-busy="true"
+				className="animate-pulse space-y-3"
+			>
+				<div className="h-3 w-24 rounded bg-surface-2" />
+				<div className="h-9 w-4/5 rounded bg-surface-2" />
+				<div className="h-4 w-full rounded bg-surface-2" />
+				<div className="h-4 w-11/12 rounded bg-surface-2" />
+				<div className="h-4 w-3/4 rounded bg-surface-2" />
+			</div>
+		</div>
+	);
+}
+
+function ArticleError({
+	titleRef,
+	title,
+	error,
+	url,
+	retrying,
+	onRetry,
+}: {
+	titleRef: Ref<HTMLHeadingElement>;
+	title: string;
+	error: unknown;
+	url: string | undefined;
+	retrying: boolean;
+	/** Only when a second try can help (`canRetryArticle`). */
+	onRetry: (() => void) | undefined;
+}) {
+	return (
+		<div className="mx-auto max-w-2xl">
+			<BackLink />
+			<h1
+				ref={titleRef}
+				tabIndex={-1}
+				className="mb-2 text-2xl font-semibold tracking-tight text-fg focus:outline-none"
+			>
+				{title}
+			</h1>
+			{/* One live element for the error and the retry status, so both are announced */}
+			<p
+				role="alert"
+				className={`mb-5 flex items-center gap-2 text-sm ${retrying ? "text-muted" : "text-danger"}`}
+			>
+				{retrying && (
+					<LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+				)}
+				{retrying ? ARTICLE_TEXT.retrying : articleErrorMessage(error)}
+			</p>
+			<div className="flex flex-wrap items-center gap-3">
+				{onRetry && (
+					<Button
+						variant="secondary"
+						size="sm"
+						aria-disabled={retrying || undefined}
+						onClick={() => {
+							if (!retrying) onRetry();
+						}}
+					>
+						{ARTICLE_TEXT.retry}
+					</Button>
+				)}
+				{url && <OriginalLink url={url} />}
+			</div>
+		</div>
 	);
 }
 

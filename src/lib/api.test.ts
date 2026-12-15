@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchFeed } from "./api";
+import {
+	ApiRequestError,
+	articleErrorMessage,
+	canRetryArticle,
+	fetchArticleById,
+	fetchFeed,
+} from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -43,5 +49,60 @@ describe("fetchFeed", () => {
 		});
 		// No pubDate: falls back to when the server saved it
 		expect(items[1].date).toBe("2025-10-05T20:00:00Z");
+	});
+});
+
+describe("fetchArticleById", () => {
+	const answer = (body: string, status = 200) =>
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() =>
+				Promise.resolve(
+					new Response(body, {
+						status,
+						headers: { "content-type": "application/json" },
+					}),
+				),
+			),
+		);
+
+	it("returns the story object", async () => {
+		answer(JSON.stringify({ title: "T", html: "<p>x</p>" }));
+		await expect(fetchArticleById("1")).resolves.toEqual({
+			title: "T",
+			html: "<p>x</p>",
+		});
+	});
+
+	it.each(["null", "[]", "42", '"text"', "true"])(
+		"fails with a retryable error when the body is %s",
+		async (body) => {
+			answer(body);
+			const error: unknown = await fetchArticleById("1").catch((e) => e);
+			expect(error).toBeInstanceOf(ApiRequestError);
+			expect(canRetryArticle(error)).toBe(true);
+			expect(articleErrorMessage(error)).toBe(
+				articleErrorMessage(new ApiRequestError("article", 500)),
+			);
+		},
+	);
+
+	it("carries the HTTP status of a failed answer", async () => {
+		answer("{}", 404);
+		await expect(fetchArticleById("1")).rejects.toMatchObject({ status: 404 });
+	});
+});
+
+describe("canRetryArticle", () => {
+	it.each([429, 500, 502, 503, 504])("offers a retry for %i", (status) => {
+		expect(canRetryArticle(new ApiRequestError("article", status))).toBe(true);
+	});
+
+	it.each([400, 404])("offers no retry for %i", (status) => {
+		expect(canRetryArticle(new ApiRequestError("article", status))).toBe(false);
+	});
+
+	it("offers a retry for a network failure", () => {
+		expect(canRetryArticle(new TypeError("Failed to fetch"))).toBe(true);
 	});
 });

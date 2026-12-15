@@ -198,6 +198,58 @@ test.describe("auth flow", () => {
 		await expect(page).toHaveURL("/");
 	});
 
+	test("a story that failed to load opens after «Try again», with focus on its title", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/article/busy-1", {
+			status: 503,
+			body: { error: "Busy", statusCode: 503 },
+		});
+		await page.goto("/news/busy-1");
+
+		const main = page.getByRole("main");
+		const retry = main.getByRole("button", { name: "Try again", exact: true });
+		await expect(retry).toBeVisible();
+		api.set("GET /api/article/busy-1", {
+			status: 200,
+			body: {
+				url: "https://news.example/busy",
+				title: "Back after a wait",
+				html: "<p>Article body</p>",
+			},
+		});
+		await retry.focus();
+		await page.keyboard.press("Enter");
+
+		await expect(main.getByText("Article body", { exact: true })).toBeVisible();
+		await expect(main.getByRole("heading", { level: 1 })).toBeFocused();
+		expect(api.count("GET /api/article/busy-1")).toBe(2);
+	});
+
+	test("a story shows its title once, and body headings follow it in order", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/article/heads-1", {
+			status: 200,
+			body: {
+				url: "https://news.example/heads",
+				title: "Same story title | News Example",
+				html: "<h1>Same story title</h1><h3>Part A</h3><p>Article body</p>",
+			},
+		});
+		await page.goto("/news/heads-1");
+
+		const main = page.getByRole("main");
+		await expect(main.getByText("Article body", { exact: true })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+		await expect(main.getByRole("heading", { level: 1 })).toHaveText(
+			"Same story title | News Example",
+		);
+		await expect(main.getByRole("heading", { level: 2 })).toHaveText("Part A");
+	});
+
 	test("a guest tries the demo from the header and stays on the same page", async ({
 		page,
 		api,
