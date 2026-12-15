@@ -137,7 +137,7 @@ function ArticleView({
 	}
 
 	if (article === undefined) {
-		return <ArticleSkeleton />;
+		return <ArticleSkeleton paused={query.fetchStatus === "paused"} />;
 	}
 
 	const source = sourceName(url);
@@ -180,13 +180,17 @@ function ArticleView({
 	);
 }
 
-function ArticleSkeleton() {
+function ArticleSkeleton({ paused }: { paused: boolean }) {
 	return (
 		<div className="mx-auto max-w-2xl">
 			<output className="sr-only">{ARTICLE_TEXT.loading}</output>
 			{/* Outside aria-busy, which would hold the announcement back; its line is reserved,
 			    so the skeleton does not jump when the text appears (as on the feed) */}
-			<WakeUpNotice pending className="mb-4 min-h-10 sm:min-h-5" />
+			<WakeUpNotice
+				pending
+				paused={paused}
+				className="mb-4 min-h-10 sm:min-h-5"
+			/>
 			<div
 				aria-hidden="true"
 				aria-busy="true"

@@ -1,3 +1,4 @@
+import { OFFLINE_TEXT } from "../src/components/wakeUpText";
 import { expect, test } from "./fixtures";
 import { USER } from "./mockData";
 
@@ -248,6 +249,42 @@ test.describe("auth flow", () => {
 			"Same story title | News Example",
 		);
 		await expect(main.getByRole("heading", { level: 2 })).toHaveText("Part A");
+	});
+
+	test("a story opened offline says so, sends nothing, and loads once back online", async ({
+		page,
+		context,
+		api,
+	}) => {
+		api.set("GET /api/article/e2e-1", {
+			status: 200,
+			body: { url: "https://news.example/1", html: "<p>Article body</p>" },
+		});
+		api.set("GET /api/article/e2e-3", {
+			status: 200,
+			body: { url: "https://news.example/3", html: "<p>Offline body</p>" },
+		});
+		const main = page.getByRole("main");
+		const readMore = (title: string) =>
+			main.getByRole("link", { name: `Read more: ${title}`, exact: true });
+
+		// Story A online first: the story page's code is loaded, as for a reader who has used it
+		await page.goto("/");
+		await readMore("First story about browsers").click();
+		await expect(main.getByText("Article body", { exact: true })).toBeVisible();
+		await page.goBack();
+		await expect(readMore("A story with no date and no content")).toBeVisible();
+
+		await context.setOffline(true);
+		await readMore("A story with no date and no content").click();
+		await expect(page).toHaveURL("/news/e2e-3");
+		await expect(main.getByText(OFFLINE_TEXT, { exact: true })).toBeVisible();
+		expect(api.count("GET /api/article/e2e-3")).toBe(0);
+
+		await context.setOffline(false);
+		await expect(main.getByText("Offline body", { exact: true })).toBeVisible();
+		await expect(main.getByText(OFFLINE_TEXT, { exact: true })).toHaveCount(0);
+		expect(api.count("GET /api/article/e2e-3")).toBe(1);
 	});
 
 	test("a guest tries the demo from the header and stays on the same page", async ({

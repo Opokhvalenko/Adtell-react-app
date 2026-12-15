@@ -65,6 +65,20 @@ const MAX_BODY_HEADING_LEVEL = 4;
  */
 const MIN_SUFFIX_HEADLINE_LENGTH = 12;
 
+/**
+ * The same guard for the edge-mark rule, counted after the marks are trimmed (the suffix
+ * rule above counts before), so «# News» never stands for a title.
+ */
+const MIN_LOOSE_HEADLINE_LENGTH = 12;
+
+/** Punctuation, symbols, spaces and emoji variation selectors: a permalink mark or quotes. */
+const EDGE_MARK = /^(?:[\p{P}\p{S}\s]|\uFE0E|\uFE0F)$/u;
+/** Kept at the end right after a letter or digit: «C++», «C#», «100%» are part of the text. */
+const TAIL_MARK = /^[+#%]$/;
+const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+/** A lone «#» glued to the title is a permalink («Title#»), not «C#». */
+const PERMALINK_TAIL = "#";
+
 const INVISIBLE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 const TITLE_SEPARATOR = / [|\-\u2013\u2014] /g;
 
@@ -81,6 +95,54 @@ export function normalizeTitle(value: string): string {
 		.replace(/\s+/g, " ")
 		.trim()
 		.toLowerCase();
+}
+
+type EdgeTrimmed = { core: string; tail: string };
+
+/**
+ * Splits off the marks around a normalized title: everything at the start; at the end,
+ * marks and spaces, except a `+#%` run right after a letter or digit, which becomes `tail`.
+ * One pass from each end over code points: linear on any input (no regex backtracking).
+ */
+function splitEdgeMarks(normalized: string): EdgeTrimmed {
+	const points = [...normalized];
+	let end = points.length;
+	let tailStart = end;
+	while (end > 0) {
+		const point = points[end - 1] ?? "";
+		if (TAIL_MARK.test(point)) {
+			let runStart = end - 1;
+			while (runStart > 0 && TAIL_MARK.test(points[runStart - 1] ?? "")) {
+				runStart -= 1;
+			}
+			if (runStart > 0 && LETTER_OR_DIGIT.test(points[runStart - 1] ?? "")) {
+				tailStart = runStart;
+				break;
+			}
+			end = runStart;
+			tailStart = end;
+		} else if (EDGE_MARK.test(point)) {
+			end -= 1;
+			tailStart = end;
+		} else {
+			break;
+		}
+	}
+	let start = 0;
+	while (start < tailStart && EDGE_MARK.test(points[start] ?? "")) start += 1;
+	return {
+		core: points.slice(start, tailStart).join(""),
+		tail: points.slice(tailStart, end).join(""),
+	};
+}
+
+/** Same title once the edge marks are gone; a glued «#» permalink also counts. */
+function sameWithoutEdgeMarks(a: EdgeTrimmed, b: EdgeTrimmed): boolean {
+	if (a.core !== b.core) return false;
+	if (a.tail === b.tail) return true;
+	const isPermalink = (x: string, y: string) =>
+		x === "" && y === PERMALINK_TAIL;
+	return isPermalink(a.tail, b.tail) || isPermalink(b.tail, a.tail);
 }
 
 /** «Headline | Site» → «Headline» (without the last segment) and the first segment. */
@@ -101,8 +163,10 @@ function headlineCandidates(normalizedTitle: string): string[] {
  * Relative addresses resolve against `articleUrl` (the page the HTML came from), never against
  * this app; without it they are dropped.
  *
- * Headings: the first one that repeats a title is dropped (the page already shows it as `<h1>`),
- * the rest are renumbered from `h2` without skipping a level, at most `h4`.
+ * Headings: the first one that repeats a title is dropped (the page already shows it as `<h1>`):
+ * any heading equal to a title, or the first heading (no text before it) equal to «Headline» of
+ * «Headline | Site» or equal to a title once marks at its edges are trimmed («# Title», «Title ¶»).
+ * The rest are renumbered from `h2` without skipping a level, at most `h4`.
  */
 export function renderArticleBody(
 	html: string,
@@ -150,6 +214,9 @@ export function renderArticleBody(
 		if (normalized.length === 0) return null;
 		const exact = new Set(normalized);
 		const candidates = new Set(normalized.flatMap(headlineCandidates));
+		// A title of marks only has an empty core: it never matches, as the heading's core
+		// must be MIN_LOOSE_HEADLINE_LENGTH long
+		const loose = [...normalized, ...candidates].map(splitEdgeMarks);
 
 		let seenText = false;
 		let seenHeading = false;
@@ -183,6 +250,16 @@ export function renderArticleBody(
 				) {
 					found = el;
 					return;
+				}
+				if (isFirst) {
+					const trimmed = splitEdgeMarks(text);
+					if (
+						[...trimmed.core].length >= MIN_LOOSE_HEADLINE_LENGTH &&
+						loose.some((t) => sameWithoutEdgeMarks(trimmed, t))
+					) {
+						found = el;
+						return;
+					}
 				}
 			}
 			for (const child of Array.from(node.childNodes)) walk(child);

@@ -2,6 +2,7 @@ import { type ReactNode, useId, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { StatTile } from "@/components/ui/StatTile";
 import WakeUpNotice from "@/components/WakeUpNotice";
+import { cn } from "@/lib/cn";
 import { formatCount, formatDayRange } from "@/lib/format";
 import {
 	AUDIENCE_COUNTS,
@@ -86,7 +87,7 @@ function AudienceError({
 export function AudienceBlock() {
 	const headingId = useId();
 	const headingRef = useRef<HTMLHeadingElement>(null);
-	const { data, error, isError, refetch } = useAudienceSummary();
+	const { data, error, isError, fetchStatus, refetch } = useAudienceSummary();
 	const range = data ? formatDayRange(data.from, data.to) : null;
 	const isLoading = !data && !isError;
 
@@ -135,11 +136,17 @@ export function AudienceBlock() {
 				{isLoading ? ADVERTISE_TEXT.loading : null}
 			</output>
 			{body}
-			{/* Render's free tier sleeps: say why the tiles wait instead of leaving a silent skeleton */}
+			{/* Render's free tier sleeps: say why the tiles wait instead of leaving a silent skeleton.
+			    Its line is reserved only while loading (the offline line shows at once); after load
+			    the notice stays mounted but empty and collapses. */}
 			<WakeUpNotice
 				pending={isLoading}
+				paused={fetchStatus === "paused"}
 				text={ADVERTISE_TEXT.wakeUp}
-				className="mt-3 text-left empty:m-0"
+				className={cn(
+					"mt-3 text-left empty:m-0",
+					isLoading && "min-h-10 sm:min-h-5",
+				)}
 			/>
 		</section>
 	);

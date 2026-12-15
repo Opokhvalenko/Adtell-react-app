@@ -236,6 +236,140 @@ describe("renderArticleBody — title with a site suffix", () => {
 	});
 });
 
+const LONG_INPUT_LIMIT_MS = 5_000;
+
+describe("renderArticleBody — title with marks around it", () => {
+	const title = "Principles of Loop Engineering";
+	const drops = (html: string, titles: string[] = [title]) =>
+		body(`${html}<p>x</p>`, titles).headings;
+
+	it("drops the jonathannen shape: a «<» link before the title", () => {
+		expect(drops(`<h1><a href="/">&lt;</a> ${title}</h1>`)).toEqual([]);
+	});
+
+	it.each([
+		["pilcrow after", `<h1>${title}<a href="#t">¶</a></h1>`],
+		["hash before, in a link", `<h1><a href="#t">#</a> ${title}</h1>`],
+		["hash glued after", `<h1>${title}<a href="#t">#</a></h1>`],
+		["link emoji before", `<h1><a href="#t">🔗</a> ${title}</h1>`],
+		["link emoji with U+FE0F", `<h1><a href="#t">🔗\uFE0F</a> ${title}</h1>`],
+		["guillemets", `<h1>«${title}»</h1>`],
+		["straight quotes", `<h1>"${title}"</h1>`],
+		["section sign and space", `<h1>§ ${title}</h1>`],
+		["leading plus signs", `<h1>++${title}</h1>`],
+	])("drops the first heading — %s", (_, html) => {
+		expect(drops(html)).toEqual([]);
+	});
+
+	it("drops «Headline ¶» for the title «Headline | Site»", () => {
+		expect(drops(`<h1>${title} ¶</h1>`, [`${title} | Site`])).toEqual([]);
+	});
+
+	it("drops a heading with a mark when the title has marks too", () => {
+		expect(drops(`<h1>${title}</h1>`, [`«${title}»`])).toEqual([]);
+	});
+
+	it("keeps a marked heading after some text", () => {
+		const { headings } = body(`<p>Lead</p><h1># ${title}</h1>`, [title]);
+		expect(headings).toEqual([`h2:# ${title}`]);
+	});
+
+	it("keeps a marked heading that is not the first one", () => {
+		const { headings } = body(`<h2>Intro</h2><h2>${title} ¶</h2>`, [title]);
+		expect(headings).toEqual(["h2:Intro", `h2:${title} ¶`]);
+	});
+
+	it("keeps a marked heading under 12 characters after trimming", () => {
+		expect(drops("<h1># Short one</h1>", ["Short one"])).toEqual([
+			"h2:# Short one",
+		]);
+	});
+
+	it.each([`${title}: part 2`, `${title} 2`])(
+		"keeps the title plus a word — %s",
+		(heading) => {
+			expect(drops(`<h1>${heading}</h1>`)).toEqual([`h2:${heading}`]);
+		},
+	);
+
+	it("keeps a heading of marks only unless it equals the title", () => {
+		expect(drops("<h1>##</h1>", ["…"])).toEqual(["h2:##"]);
+		expect(drops("<h1>##</h1>", ["#"])).toEqual(["h2:##"]);
+		// The exact rule, as before
+		expect(drops("<h1>#</h1>", ["#"])).toEqual([]);
+	});
+
+	it("keeps inner punctuation: «T. Again» is not «T Again»", () => {
+		expect(
+			drops("<h1>Markets fall. Again</h1>", ["Markets fall Again"]),
+		).toEqual(["h2:Markets fall. Again"]);
+	});
+
+	describe("a +, # or % run right after a letter stays part of the text", () => {
+		const lang = "Programming in C";
+
+		it.each([
+			[`${lang}++`, `${lang}#`],
+			[`${lang}++`, `${lang}+`],
+			[`${lang}#`, `${lang}++`],
+			["Growth of 100%", "Growth of 100"],
+		])("keeps «%s» for the title «%s»", (heading, t) => {
+			expect(drops(`<h1>${heading}</h1>`, [t])).toEqual([`h2:${heading}`]);
+		});
+
+		it.each([
+			[`${lang}#!`, `${lang}#`],
+			[`${lang}++ ¶`, `${lang}++`],
+			[`${lang}++`, `${lang}++ ¶`],
+			["Growth of 100% #", "Growth of 100%"],
+		])("drops «%s» for the title «%s»", (heading, t) => {
+			expect(drops(`<h1>${heading}</h1>`, [t])).toEqual([]);
+		});
+	});
+
+	it("keeps the site-suffix rule as it was: length counts before trimming", () => {
+		expect(drops("<h1>headline!!!!!!</h1>", ["Headline!!!!!! | Site"])).toEqual(
+			[],
+		);
+		expect(drops("<h1>headline??</h1>", ["Headline?? | Site"])).toEqual([
+			"h2:headline??",
+		]);
+	});
+
+	it("counts code points after trimming: 12 CJK drop, 11 do not", () => {
+		const twelve = "一二三四五六七八九十百千";
+		const eleven = "一二三四五六七八九十百";
+		expect(drops(`<h1>「${twelve}」</h1>`, [twelve])).toEqual([]);
+		expect(drops(`<h1>「${eleven}」</h1>`, [eleven])).toEqual([
+			`h2:「${eleven}」`,
+		]);
+	});
+
+	it("trims emoji at the edges but keeps them inside", () => {
+		const inner = "Cats 😀 and dogs today";
+		expect(drops(`<h1>😀 ${inner} 😀</h1>`, [inner])).toEqual([]);
+		expect(drops(`<h1>${inner}</h1>`, ["Cats and dogs today"])).toEqual([
+			`h2:${inner}`,
+		]);
+	});
+
+	it.each([
+		["a letter then marks", `a${"!".repeat(200_000)}`],
+		["marks and spaces then a letter", `${"! ".repeat(100_000)}a`],
+		["marks then a letter at the very end", `${"!".repeat(200_000)}a`],
+		["a letter then plus signs", `a${"+".repeat(200_000)}`],
+	])("finishes fast on a long heading — %s", (_, heading) => {
+		// Loose on purpose (a shared CI machine): a quadratic trim takes minutes at this size
+		const started = performance.now();
+		const { headings } = body(`<h1>${heading}</h1><p>x</p>`, [
+			"a",
+			`${heading.slice(0, 5)} | Site`,
+		]);
+		expect(headings).toHaveLength(1);
+		expect(performance.now() - started).toBeLessThan(LONG_INPUT_LIMIT_MS);
+	});
+});
+
 describe("renderArticleBody — heading levels", () => {
 	const levels = (html: string, titles: string[] = []) =>
 		body(html, titles).headings.map((h) => h.split(":")[0]);
