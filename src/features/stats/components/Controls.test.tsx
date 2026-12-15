@@ -5,6 +5,7 @@ import { withTimeZone } from "@/test/withTimeZone";
 import {
 	Controls,
 	type ControlsProps,
+	EXPORT_TEXT,
 	ExportActions,
 	GROUP_TEXT,
 	RETENTION_TEXT,
@@ -224,6 +225,47 @@ describe("ExportActions", () => {
 		for (const button of screen.getAllByRole("button")) {
 			expect(button).toBeDisabled();
 		}
+		// «Nothing to export» is not «needs Day»: no reason line then
+		expect(screen.queryByText(EXPORT_TEXT.chartNeedsDay)).toBeNull();
+	});
+
+	function renderActions(noDays: boolean) {
+		const onOpenChart = vi.fn();
+		render(
+			<ExportActions
+				noDays={noDays}
+				onOpenChart={onOpenChart}
+				onExportCSV={vi.fn()}
+				onCopyCSV={vi.fn()}
+			/>,
+		);
+		return {
+			onOpenChart,
+			chart: screen.getByRole("button", { name: "Chart" }),
+		};
+	}
+
+	it("shows why Chart is blocked in a visible line, linked to the button", () => {
+		const { onOpenChart, chart } = renderActions(true);
+		const reason = screen.getByText(EXPORT_TEXT.chartNeedsDay);
+		// jsdom has no CSS, so «visible» means: not the screen-reader-only class
+		expect(reason).not.toHaveClass("sr-only");
+		expect(reason).toBeVisible();
+		expect(chart).toHaveAttribute("aria-describedby", reason.id);
+		expect(chart).toHaveAccessibleDescription(EXPORT_TEXT.chartNeedsDay);
+		// One source of the text: no tooltip copy of it
+		expect(chart).not.toHaveAttribute("title");
+		expect(chart).toHaveAttribute("aria-disabled", "true");
+		fireEvent.click(chart);
+		expect(onOpenChart).not.toHaveBeenCalled();
+	});
+
+	it("keeps the reason line empty when the rows have days", () => {
+		const { onOpenChart, chart } = renderActions(false);
+		expect(screen.queryByText(EXPORT_TEXT.chartNeedsDay)).toBeNull();
+		expect(chart).not.toHaveAccessibleDescription();
+		fireEvent.click(chart);
+		expect(onOpenChart).toHaveBeenCalledOnce();
 	});
 });
 
