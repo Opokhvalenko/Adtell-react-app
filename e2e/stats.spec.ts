@@ -105,15 +105,63 @@ test.describe("Stats", () => {
 		).toHaveCount(0);
 	});
 
-	test("the chart names days like the table", async ({ page, api }) => {
+	test("the chart names days like the table, one point per day", async ({
+		page,
+		api,
+	}) => {
+		// Day + Event + Adapter: three rows of the same day
 		await openStats(page, api);
 		await page.getByRole("button", { name: "Chart" }).click();
 		const dialog = page.getByRole("dialog");
 		// Axis ticks; the ISO day must not show anywhere in the chart
-		await expect(
-			dialog.getByText("13 Dec", { exact: true }).first(),
-		).toBeVisible();
+		await expect(dialog.getByText("13 Dec", { exact: true })).toHaveCount(1);
 		await expect(dialog.getByText("2026-12-13")).toHaveCount(0);
+		await expect(dialog).toHaveAccessibleDescription(
+			"Each point adds up all events and adapters of that day.",
+		);
+	});
+
+	test("at 375 px «Updating…» shows on screen while new rows are on their way", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(PHONE);
+		await openStats(page, api);
+		const release = api.hold(STATS);
+		const group = page.getByRole("group", { name: "Group by" });
+		await group.getByRole("button", { name: "Adapter" }).click();
+		const sign = page.getByText("Updating…");
+		await expect(sign).toBeInViewport();
+		await expect(frame(page)).toHaveAttribute("aria-busy", "true");
+		release();
+		await expect(sign).toHaveCount(0);
+	});
+
+	test("Try again keeps its row and focus while it runs, then shows the rows", async ({
+		page,
+		api,
+	}) => {
+		await signIn(page, api);
+		api.set(STATS, { status: 400, body: {} });
+		await page.goto("/stats");
+		const tryAgain = page.getByRole("button", { name: "Try again" });
+		await expect(tryAgain).toBeVisible();
+
+		serveStats(api);
+		const release = api.hold(STATS);
+		await tryAgain.focus();
+		await page.keyboard.press("Enter");
+		await expect(frame(page).getByRole("alert")).toContainText("Trying again…");
+		await expect(tryAgain).toBeFocused();
+		await expect(tryAgain).toHaveAttribute("aria-disabled", "true");
+
+		release();
+		await expect(
+			page.getByRole("cell", { name: "Ad failed to show" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("heading", { name: "Statistics" }),
+		).toBeFocused();
 	});
 
 	test("the edge shadow style is built and the table stays put when one choice is left", async ({
@@ -133,6 +181,8 @@ test.describe("Stats", () => {
 		await group.getByRole("button", { name: "Day" }).click();
 		await group.getByRole("button", { name: "Adapter" }).click();
 		await expect(group.getByText("Keep at least one.")).toBeVisible();
+		// The Chart reason shows on a phone too, in a line that was already there
+		await expect(page.getByText("The chart needs Group by Day.")).toBeVisible();
 		const after = await frame(page).boundingBox();
 		expect(after?.y).toBe(before?.y);
 	});

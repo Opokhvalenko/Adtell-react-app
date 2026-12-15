@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+	act,
 	fireEvent,
 	render,
 	screen,
@@ -10,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTask, readBlob, stubDownload } from "@/test/stubDownload";
 import { STATS_ERROR_TEXT } from "./api";
 import { EXPORT_TEXT } from "./components/Controls";
+import { TABLE_TEXT } from "./components/StatsTable";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
 
@@ -26,9 +28,8 @@ function jsonResponse(status: number, body: unknown): Response {
 	});
 }
 
-function renderPage() {
+function renderPage(client = new QueryClient()) {
 	// The page's own query keeps its retry rule; a 401 is never retried, so no timers are needed
-	const client = new QueryClient();
 	return render(
 		<QueryClientProvider client={client}>
 			<StatsPage />
@@ -374,5 +375,289 @@ describe("StatsPage group by", () => {
 		} finally {
 			restore();
 		}
+	});
+});
+
+/** A response the test sends when it wants to: the request stays «on its way» until then. */
+function heldResponse(): {
+	promise: Promise<Response>;
+	send: (response: Response) => Promise<void>;
+} {
+	let resolve: (response: Response) => void = () => {};
+	const promise = new Promise<Response>((r) => {
+		resolve = r;
+	});
+	return {
+		promise,
+		send: async (response) => {
+			await act(async () => resolve(response));
+		},
+	};
+}
+
+const ROWS_OK = (): Response =>
+	jsonResponse(HTTP_OK, [{ day: "2026-12-08", event: "noBid", count: 1 }]);
+const frame = () => screen.getByRole("region", { name: TABLE_TEXT.frame });
+const title = () => screen.getByRole("heading", { name: "Statistics" });
+
+/** Shows the first-load error and presses «Try again» with focus on it, as a keyboard user does. */
+async function pressTryAgain(): Promise<HTMLElement> {
+	const alert = await within(tableBody()).findByRole("alert");
+	const button = within(alert).getByRole("button", { name: TABLE_TEXT.retry });
+	button.focus();
+	fireEvent.click(button);
+	return button;
+}
+
+describe("StatsPage retry and refresh", () => {
+	beforeEach(() => {
+		mockFetch.mockReset();
+		vi.stubGlobal("fetch", mockFetch);
+		localStorage.clear();
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("keeps the error row and its focused button while a first-load retry runs", async () => {
+		const retry = heldResponse();
+		mockFetch
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockReturnValueOnce(retry.promise);
+		renderPage();
+		const button = await pressTryAgain();
+
+		const alert = await within(tableBody()).findByRole("alert");
+		await waitFor(() => expect(alert).toHaveTextContent(TABLE_TEXT.retrying));
+		expect(within(tableBody()).queryByText(TABLE_TEXT.loading)).toBeNull();
+		expect(button).toBeInTheDocument();
+		expect(button).toHaveFocus();
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		// The alert must be read out: the frame is not busy while retrying
+		expect(frame()).not.toHaveAttribute("aria-busy");
+
+		fireEvent.click(button);
+		// fetch starts a tick later; wait for it before counting
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(mockFetch).toHaveBeenCalledTimes(2);
+
+		await retry.send(ROWS_OK());
+		expect(await within(tableBody()).findByText("No bid")).toBeVisible();
+		expect(title()).toHaveFocus();
+	});
+
+	it("brings the error back with the button enabled and focused when the retry fails", async () => {
+		const retry = heldResponse();
+		mockFetch
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockReturnValueOnce(retry.promise);
+		renderPage();
+		const button = await pressTryAgain();
+		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+
+		await retry.send(jsonResponse(HTTP_BAD_REQUEST, {}));
+		const alert = within(tableBody()).getByRole("alert");
+		await waitFor(() =>
+			expect(alert).toHaveTextContent(STATS_ERROR_TEXT.range),
+		);
+		expect(button).toHaveFocus();
+		expect(button).not.toHaveAttribute("aria-disabled");
+	});
+
+	it("leaves focus where the user moved it while the retry ran", async () => {
+		const retry = heldResponse();
+		mockFetch
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockReturnValueOnce(retry.promise);
+		renderPage();
+		await pressTryAgain();
+		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		const elsewhere = chip("Event");
+		elsewhere.focus();
+
+		await retry.send(ROWS_OK());
+		await within(tableBody()).findByText("No bid");
+		expect(elsewhere).toHaveFocus();
+	});
+
+	it("drops «Trying again…» when the range changes during the retry", async () => {
+		const retry = heldResponse();
+		const newRange = heldResponse();
+		mockFetch
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockReturnValueOnce(retry.promise)
+			.mockReturnValueOnce(newRange.promise);
+		renderPage();
+		await pressTryAgain();
+		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+
+		fireEvent.click(screen.getByRole("button", { name: /Dates \(UTC\)/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
+		expect(
+			await within(tableBody()).findByText(TABLE_TEXT.loading),
+		).toBeVisible();
+		expect(within(tableBody()).queryByText(TABLE_TEXT.retrying)).toBeNull();
+
+		// The new range answers first; the old retry settling after it must not move focus
+		await newRange.send(ROWS_OK());
+		expect(await within(tableBody()).findByText("No bid")).toBeVisible();
+		await retry.send(ROWS_OK());
+		expect(title()).not.toHaveFocus();
+		expect(within(tableBody()).queryByText(TABLE_TEXT.retrying)).toBeNull();
+	});
+
+	it("retries an error that came after rows were shown", async () => {
+		const client = new QueryClient();
+		const retry = heldResponse();
+		mockFetch
+			.mockResolvedValueOnce(ROWS_OK())
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockReturnValueOnce(retry.promise);
+		renderPage(client);
+		await within(tableBody()).findByText("No bid");
+		await act(async () => {
+			await client.refetchQueries({ queryKey: ["stats"] });
+		});
+
+		const button = await pressTryAgain();
+		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		expect(button).toHaveFocus();
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		// Here the query keeps its error while fetching, so a missing error cannot stop a restart:
+		// a second press must start no extra request (either retry guard is enough for that)
+		fireEvent.click(button);
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(mockFetch).toHaveBeenCalledTimes(3);
+
+		await retry.send(ROWS_OK());
+		expect(await within(tableBody()).findByText("No bid")).toBeVisible();
+	});
+
+	it("says «Updating…» and marks the table busy while shown rows are fetched again", async () => {
+		const client = new QueryClient();
+		const again = heldResponse();
+		mockFetch
+			.mockResolvedValueOnce(ROWS_OK())
+			.mockReturnValueOnce(again.promise);
+		renderPage(client);
+		await within(tableBody()).findByText("No bid");
+		expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+		expect(frame()).not.toHaveAttribute("aria-busy");
+
+		act(() => {
+			void client.refetchQueries({ queryKey: ["stats"] });
+		});
+		const sign = await screen.findByText(TABLE_TEXT.updating);
+		expect(sign).toBeVisible();
+		// Above the rows, where they change; the table footer can be below the fold
+		expect(
+			sign.compareDocumentPosition(frame()) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(frame()).toHaveAttribute("aria-busy", "true");
+		// The rows stay readable meanwhile
+		expect(within(tableBody()).getByText("No bid")).toBeVisible();
+
+		await again.send(ROWS_OK());
+		await waitFor(() =>
+			expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull(),
+		);
+		expect(frame()).not.toHaveAttribute("aria-busy");
+	});
+
+	it("says «Updating…» while a Group by change waits, never with the loading row", async () => {
+		answerByGrouping();
+		renderPage();
+		await within(tableBody()).findAllByText("Bid won");
+		// Checked on every change of the page, not only when waitFor polls
+		let shownTogether = false;
+		const observer = new MutationObserver(() => {
+			const loading = within(tableBody()).queryByText(TABLE_TEXT.loading);
+			if (loading && screen.queryByText(TABLE_TEXT.updating)) {
+				shownTogether = true;
+			}
+		});
+		observer.observe(document.body, {
+			subtree: true,
+			childList: true,
+			characterData: true,
+		});
+		try {
+			fireEvent.click(chip("Adapter"));
+			expect(screen.getByText(TABLE_TEXT.updating)).toBeVisible();
+			// The new grouping arrives: no Adapter column, its rows shown, the sign gone
+			await waitFor(() => {
+				expect(lastGroupBy()).not.toContain("adapter");
+				expect(headerNames().some((h) => h.startsWith("Adapter"))).toBe(false);
+				expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+			}, AFTER_DEBOUNCE);
+			expect(
+				within(tableBody()).getAllByText("Bid won").length,
+			).toBeGreaterThan(0);
+			expect(within(tableBody()).queryByText(TABLE_TEXT.loading)).toBeNull();
+		} finally {
+			observer.disconnect();
+		}
+		expect(shownTogether).toBe(false);
+	});
+
+	it("drops «Trying again…» for a Group by change during the retry, and keeps focus", async () => {
+		const retry = heldResponse();
+		mockFetch
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockReturnValueOnce(retry.promise)
+			.mockResolvedValueOnce(ROWS_OK());
+		renderPage();
+		await pressTryAgain();
+		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+
+		fireEvent.click(chip("Adapter"));
+		// Still the retry until the debounce ends: no «Updating…» over the error row
+		expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+		await waitFor(
+			() => expect(within(tableBody()).getByText("No bid")).toBeVisible(),
+			AFTER_DEBOUNCE,
+		);
+		expect(lastGroupBy()).not.toContain("adapter");
+		expect(within(tableBody()).queryByText(TABLE_TEXT.retrying)).toBeNull();
+
+		// The old retry settling later must not move focus
+		await retry.send(ROWS_OK());
+		expect(title()).not.toHaveFocus();
+		expect(within(tableBody()).queryByText(TABLE_TEXT.retrying)).toBeNull();
+	});
+
+	it("shows «No data» and focuses the title when the retry finds an empty range", async () => {
+		const retry = heldResponse();
+		mockFetch
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockReturnValueOnce(retry.promise);
+		renderPage();
+		await pressTryAgain();
+		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+
+		await retry.send(jsonResponse(HTTP_OK, []));
+		expect(
+			await within(tableBody()).findByText(TABLE_TEXT.empty),
+		).toBeVisible();
+		expect(within(tableBody()).queryByRole("alert")).toBeNull();
+		expect(title()).toHaveFocus();
+	});
+
+	it("says no «Updating…» for a Group by change over the error row", async () => {
+		mockFetch.mockResolvedValue(jsonResponse(HTTP_BAD_REQUEST, {}));
+		renderPage();
+		await within(tableBody()).findByRole("alert");
+		fireEvent.click(chip("Adapter"));
+		expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+	});
+
+	it("says no «Updating…» for a Group by change over the first loading row", async () => {
+		mockFetch.mockReturnValue(new Promise<Response>(() => {}));
+		renderPage();
+		await within(tableBody()).findByText(TABLE_TEXT.loading);
+		fireEvent.click(chip("Adapter"));
+		expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
 	});
 });

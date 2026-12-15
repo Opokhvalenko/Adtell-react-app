@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { LoaderCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { downloadBlob } from "@/lib/download";
 import { ChartModal } from "./components/ChartModal";
 import { Controls, ExportActions } from "./components/Controls";
 import { MetricTiles } from "./components/MetricTiles";
-import { DEFAULT_PAGE_SIZE, StatsTable } from "./components/StatsTable";
+import {
+	DEFAULT_PAGE_SIZE,
+	StatsTable,
+	TABLE_TEXT,
+} from "./components/StatsTable";
 import { METRICS } from "./constants/metrics";
 import { useColumns } from "./hooks/useColumns";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
@@ -58,9 +63,17 @@ export default function StatsPage() {
 	const { names, saveView, getView } = useSavedViews();
 	const [viewName, setViewName] = useState("");
 
+	const titleRef = useRef<HTMLHeadingElement>(null);
+	/**
+	 * The error being retried (`null`: no retry). A refetch with no data puts the query back to
+	 * «pending» with no error, so the table keeps showing this one with «Trying again…».
+	 */
+	const [retryingAfter, setRetryingAfter] = useState<unknown>(null);
+
 	const {
 		data = NO_ROWS,
 		isLoading,
+		isFetching,
 		error,
 		refetch,
 	} = useStatsQuery({
@@ -83,6 +96,44 @@ export default function StatsPage() {
 		Boolean(error) ||
 		data.length === 0 ||
 		groupBy !== debouncedGroupBy;
+
+	const retrying = retryingAfter !== null;
+	// Only over rows already shown: the loading and error rows say their state themselves
+	const refreshing =
+		!isLoading &&
+		!error &&
+		!retrying &&
+		(groupBy !== debouncedGroupBy || isFetching);
+
+	// The request a retry belongs to; a new range or grouping is a new request
+	const queryKey = `${from}|${to}|${debouncedGroupBy}`;
+	const queryKeyRef = useRef(queryKey);
+	queryKeyRef.current = queryKey;
+
+	// A retry of the old request must not show «Trying again…» over the new one
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on request change only
+	useEffect(() => setRetryingAfter(null), [queryKey]);
+
+	async function retryStats(): Promise<void> {
+		// A second press must not restart the request. Both this guard and the button's read the
+		// rendered `retrying`; the button's keeps an aria-disabled button from firing, this one
+		// protects any other caller of onRetry. Kept both on purpose
+		if (retrying || !error) return;
+		const key = queryKeyRef.current;
+		const pressed = document.activeElement;
+		setRetryingAfter(error);
+		try {
+			const result = await refetch();
+			if (queryKeyRef.current !== key) return;
+			// The focused «Try again» is replaced by the rows; never pull focus from elsewhere
+			const focusLeft =
+				document.activeElement === pressed ||
+				document.activeElement === document.body;
+			if (result.isSuccess && focusLeft) titleRef.current?.focus();
+		} finally {
+			if (queryKeyRef.current === key) setRetryingAfter(null);
+		}
+	}
 
 	// A notice about the previous range must not stay under a new one
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change only
@@ -124,6 +175,7 @@ export default function StatsPage() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
+				titleRef={titleRef}
 				title={PAGE_TEXT.title}
 				description={PAGE_TEXT.description}
 				actions={
@@ -161,9 +213,19 @@ export default function StatsPage() {
 					onLoadView={onLoadView}
 				/>
 
-				<output className="block min-h-5 text-sm text-muted">
-					{copyNotice}
-				</output>
+				{/* One reserved line above the rows, so both signs are seen where the rows change */}
+				<div className="flex min-h-5 flex-wrap items-center gap-x-4 text-sm text-muted">
+					<output>{copyNotice}</output>
+					{refreshing && (
+						<span className="flex items-center gap-1.5">
+							<LoaderCircle
+								aria-hidden="true"
+								className="size-4 animate-spin"
+							/>
+							{TABLE_TEXT.updating}
+						</span>
+					)}
+				</div>
 
 				{/* A new grouping remounts the table: old filters, sorting and page would not fit it */}
 				<StatsTable
@@ -172,8 +234,10 @@ export default function StatsPage() {
 					columns={columns}
 					selectedMetrics={selectedMetrics}
 					isLoading={isLoading}
-					error={error}
-					onRetry={() => void refetch()}
+					error={error ?? retryingAfter}
+					onRetry={() => void retryStats()}
+					retrying={retrying}
+					refreshing={refreshing}
 					pageSize={pageSize}
 					setPageSize={setPageSize}
 				/>
@@ -185,6 +249,7 @@ export default function StatsPage() {
 				data={data}
 				metrics={selectedMetrics}
 				metricMeta={METRICS}
+				groupKeys={rowGroupKeys}
 			/>
 		</div>
 	);

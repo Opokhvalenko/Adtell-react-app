@@ -553,41 +553,43 @@ export function ExportActions({
 	// Kept focusable with the reason attached, so keyboard and screen-reader users get it too
 	const chartBlocked = !disabled && Boolean(noDays);
 	return (
-		<div className="flex items-center gap-2">
-			<span id={reasonId} className="sr-only">
+		<div className="flex flex-col sm:items-end">
+			<div className="flex items-center gap-2">
+				<Button
+					size="sm"
+					disabled={disabled}
+					aria-disabled={chartBlocked || undefined}
+					aria-describedby={chartBlocked ? reasonId : undefined}
+					onClick={() => {
+						if (!chartBlocked) onOpenChart();
+					}}
+				>
+					<ChartLine aria-hidden="true" className="size-4" />
+					Chart
+				</Button>
+				<Button
+					size="sm"
+					disabled={disabled}
+					onClick={onExportCSV}
+					title="Download CSV"
+				>
+					<Download aria-hidden="true" className="size-4" />
+					CSV
+				</Button>
+				<Button
+					size="icon"
+					disabled={disabled}
+					onClick={onCopyCSV}
+					title="Copy CSV to clipboard"
+					aria-label="Copy CSV to clipboard"
+				>
+					<Copy aria-hidden="true" className="size-4" />
+				</Button>
+			</div>
+			{/* Visible on touch too; the line keeps its height, so the header never jumps */}
+			<p id={reasonId} className="mt-1 min-h-4 text-xs text-muted">
 				{chartBlocked ? EXPORT_TEXT.chartNeedsDay : ""}
-			</span>
-			<Button
-				size="sm"
-				disabled={disabled}
-				aria-disabled={chartBlocked || undefined}
-				aria-describedby={chartBlocked ? reasonId : undefined}
-				title={chartBlocked ? EXPORT_TEXT.chartNeedsDay : undefined}
-				onClick={() => {
-					if (!chartBlocked) onOpenChart();
-				}}
-			>
-				<ChartLine aria-hidden="true" className="size-4" />
-				Chart
-			</Button>
-			<Button
-				size="sm"
-				disabled={disabled}
-				onClick={onExportCSV}
-				title="Download CSV"
-			>
-				<Download aria-hidden="true" className="size-4" />
-				CSV
-			</Button>
-			<Button
-				size="icon"
-				disabled={disabled}
-				onClick={onCopyCSV}
-				title="Copy CSV to clipboard"
-				aria-label="Copy CSV to clipboard"
-			>
-				<Copy aria-hidden="true" className="size-4" />
-			</Button>
+			</p>
 		</div>
 	);
 }

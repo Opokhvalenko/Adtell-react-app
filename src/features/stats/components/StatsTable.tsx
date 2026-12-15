@@ -13,6 +13,7 @@ import {
 	ArrowUpDown,
 	ChevronLeft,
 	ChevronRight,
+	LoaderCircle,
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -34,6 +35,8 @@ export const TABLE_TEXT = {
 	loading: "Loading…",
 	empty: "No data",
 	retry: "Try again",
+	retrying: "Trying again…",
+	updating: "Updating…",
 	rows: "Rows",
 	filter: "Filter…",
 	filterLabel: (column: string) => `Filter ${column}`,
@@ -48,6 +51,10 @@ type Props = {
 	error?: unknown;
 	/** Asks for the rows again after an error. */
 	onRetry?: () => void;
+	/** «Try again» is on its way: the error row stays (with its focused button) and says so. */
+	retrying?: boolean;
+	/** The shown rows are being replaced (Group by waiting or a background refetch); the page shows the sign. */
+	refreshing?: boolean;
 	/** Rows per page; kept by the page, so a new grouping (which remounts the table) keeps it. */
 	pageSize: number;
 	setPageSize: (size: number) => void;
@@ -74,6 +81,8 @@ export function StatsTable({
 	isLoading,
 	error,
 	onRetry,
+	retrying = false,
+	refreshing = false,
 	pageSize,
 	setPageSize,
 }: Props) {
@@ -107,6 +116,8 @@ export function StatsTable({
 		<div className="overflow-hidden rounded-card border border-border bg-surface">
 			<section
 				aria-label={TABLE_TEXT.frame}
+				// Never while retrying: a busy region could hold back the alert in the error row
+				aria-busy={refreshing || undefined}
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable table must be reachable by keyboard (WCAG 2.1.1)
 				tabIndex={0}
 				className="scroll-fade-x overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
@@ -203,30 +214,50 @@ export function StatsTable({
 					</thead>
 
 					<tbody>
-						{isLoading ? (
+						{/* Retrying first: a refetch with no data is «loading», which would swap this row
+						    (and its focused button) for the loading row. One element for both, so the
+						    button is the same node and keeps focus. */}
+						{retrying || (!isLoading && error) ? (
+							<tr>
+								<td
+									role="alert"
+									className={`border-t border-border p-4 ${retrying ? "text-muted" : "text-danger"}`}
+									colSpan={columns.length}
+								>
+									<div className="flex flex-wrap items-center gap-3">
+										<span className="flex items-center gap-2">
+											{retrying && (
+												<LoaderCircle
+													aria-hidden="true"
+													className="size-4 animate-spin"
+												/>
+											)}
+											{retrying
+												? TABLE_TEXT.retrying
+												: statsErrorMessage(error)}
+										</span>
+										{onRetry && (
+											<Button
+												variant="secondary"
+												size="sm"
+												aria-disabled={retrying || undefined}
+												onClick={() => {
+													if (!retrying) onRetry();
+												}}
+											>
+												{TABLE_TEXT.retry}
+											</Button>
+										)}
+									</div>
+								</td>
+							</tr>
+						) : isLoading ? (
 							<tr>
 								<td
 									className="border-t border-border p-4 text-muted"
 									colSpan={columns.length}
 								>
 									{TABLE_TEXT.loading}
-								</td>
-							</tr>
-						) : error ? (
-							<tr>
-								<td
-									role="alert"
-									className="border-t border-border p-4 text-danger"
-									colSpan={columns.length}
-								>
-									<div className="flex flex-wrap items-center gap-3">
-										<span>{statsErrorMessage(error)}</span>
-										{onRetry && (
-											<Button variant="secondary" size="sm" onClick={onRetry}>
-												{TABLE_TEXT.retry}
-											</Button>
-										)}
-									</div>
 								</td>
 							</tr>
 						) : table.getRowModel().rows.length === 0 ? (
