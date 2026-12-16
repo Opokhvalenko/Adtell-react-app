@@ -26,6 +26,11 @@ export type MockResponse = {
 	body?: unknown;
 	/** For a `Buffer` body, e.g. `image/png`. */
 	contentType?: string;
+	/**
+	 * Extra response headers, e.g. `X-Row-Limit-Reached` on the stats export. Not for the type:
+	 * `contentType` (or the body's own) wins over a `content-type` given here.
+	 */
+	headers?: Record<string, string>;
 	/** The answer waits for this; set by `api.hold`, so a test can see the loading state. */
 	gate?: Promise<void>;
 };
@@ -207,7 +212,7 @@ async function routeAll(
 			return route.fulfill({ status: HTTP_SERVER_ERROR });
 		}
 		if (answer.gate) await answer.gate;
-		const response =
+		const body =
 			answer.body === undefined
 				? { status: answer.status }
 				: Buffer.isBuffer(answer.body)
@@ -223,6 +228,9 @@ async function routeAll(
 								body: answer.body,
 							}
 						: { status: answer.status, json: answer.body };
+		const response = answer.headers
+			? { ...body, headers: answer.headers }
+			: body;
 		// After a held answer the page may already be closed (test over): nothing to answer then
 		await route.fulfill(response).catch(() => undefined);
 	});

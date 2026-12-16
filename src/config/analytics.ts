@@ -6,6 +6,8 @@ import { API_BASE } from "@/lib/apiBase";
  */
 export const ANALYTICS_EVENTS = `${API_BASE}/analytics/events`;
 export const ANALYTICS_STATS = `${API_BASE}/analytics/stats`;
+/** The same stats query answered as a CSV file (BOM, CRLF, formulas neutralised by the backend). */
+export const ANALYTICS_STATS_EXPORT = `${ANALYTICS_STATS}/export`;
 /** Public site-wide totals for the Advertise page; no session needed. */
 export const ANALYTICS_SUMMARY = `${API_BASE}/analytics/summary`;
 /** Days the summary counts, today included (backend `SUMMARY_WINDOW_DAYS`, `analytics/schemas.ts`). */

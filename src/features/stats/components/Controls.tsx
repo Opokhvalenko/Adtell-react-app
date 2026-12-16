@@ -6,6 +6,7 @@ import {
 	ChevronRight,
 	Copy,
 	Download,
+	LoaderCircle,
 	Save,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -46,6 +47,7 @@ export type ControlsProps = {
 
 export const EXPORT_TEXT = {
 	chartNeedsDay: "The chart needs Group by Day.",
+	needsMetric: "Show at least one metric to export.",
 } as const;
 
 export const GROUP_TEXT = {
@@ -73,6 +75,10 @@ type ExportActionsProps = {
 	disabled?: boolean;
 	/** The rows have no day (not grouped by Day): a chart over time has nothing to draw. */
 	noDays?: boolean;
+	/** No metric tile is on: the file would get a column the table does not show. */
+	noMetrics?: boolean;
+	/** The CSV file is being prepared: the button stays focusable and ignores presses. */
+	exporting?: boolean;
 	onOpenChart: () => void;
 	onExportCSV: () => void;
 	onCopyCSV: () => void;
@@ -545,13 +551,19 @@ export function Controls(props: ControlsProps) {
 export function ExportActions({
 	disabled,
 	noDays,
+	noMetrics,
+	exporting,
 	onOpenChart,
 	onExportCSV,
 	onCopyCSV,
 }: ExportActionsProps) {
 	const reasonId = useId();
+	const metricReasonId = useId();
 	// Kept focusable with the reason attached, so keyboard and screen-reader users get it too
 	const chartBlocked = !disabled && Boolean(noDays);
+	const exportBlocked = !disabled && Boolean(noMetrics);
+	// Busy keeps focus on the button (a disabled one would drop it); the press is ignored here
+	const csvBlocked = exportBlocked || Boolean(exporting);
 	return (
 		<div className="flex flex-col sm:items-end">
 			<div className="flex items-center gap-2">
@@ -569,17 +581,33 @@ export function ExportActions({
 				</Button>
 				<Button
 					size="sm"
-					disabled={disabled}
-					onClick={onExportCSV}
+					// Rows going away mid-export (new range, failed refetch) must not drop its focus. If they
+					// are still gone when it ends, the button is disabled then and focus may fall to the
+					// page; the notice line announces the result. Accepted: rare, nothing is lost
+					disabled={disabled && !exporting}
+					aria-disabled={csvBlocked || undefined}
+					aria-busy={exporting || undefined}
+					aria-describedby={exportBlocked ? metricReasonId : undefined}
+					onClick={() => {
+						if (!csvBlocked) onExportCSV();
+					}}
 					title="Download CSV"
 				>
-					<Download aria-hidden="true" className="size-4" />
+					{exporting ? (
+						<LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+					) : (
+						<Download aria-hidden="true" className="size-4" />
+					)}
 					CSV
 				</Button>
 				<Button
 					size="icon"
 					disabled={disabled}
-					onClick={onCopyCSV}
+					aria-disabled={exportBlocked || undefined}
+					aria-describedby={exportBlocked ? metricReasonId : undefined}
+					onClick={() => {
+						if (!exportBlocked) onCopyCSV();
+					}}
 					title="Copy CSV to clipboard"
 					aria-label="Copy CSV to clipboard"
 				>
@@ -587,8 +615,14 @@ export function ExportActions({
 				</Button>
 			</div>
 			{/* Visible on touch too; the line keeps its height, so the header never jumps */}
-			<p id={reasonId} className="mt-1 min-h-4 text-xs text-muted">
-				{chartBlocked ? EXPORT_TEXT.chartNeedsDay : ""}
+			<p className="mt-1 min-h-4 text-xs text-muted">
+				<span id={reasonId}>
+					{chartBlocked ? EXPORT_TEXT.chartNeedsDay : ""}
+				</span>
+				{chartBlocked && exportBlocked ? " " : ""}
+				<span id={metricReasonId}>
+					{exportBlocked ? EXPORT_TEXT.needsMetric : ""}
+				</span>
 			</p>
 		</div>
 	);
