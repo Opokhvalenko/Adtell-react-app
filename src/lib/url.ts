@@ -17,3 +17,21 @@ export function toHttpUrl(value: unknown, base?: string): string | null {
 		return null;
 	}
 }
+
+/** Longer image addresses are refused: the BE stores at most this many characters. */
+export const IMAGE_URL_MAX = 2048;
+
+/**
+ * The address of a picture from data (a feed story's `image`), or null.
+ * Only an absolute `https:` URL without a user or password, at most `IMAGE_URL_MAX` long: the
+ * value is written by any source site, so `http:`, relative and other schemes never reach a `src`.
+ */
+export function toHttpsImageUrl(value: unknown): string | null {
+	// The BE caps what it sends; the parsed form may grow (percent-encoding), and that is fine
+	if (typeof value === "string" && value.length > IMAGE_URL_MAX) return null;
+	const href = toHttpUrl(value);
+	if (!href) return null;
+	const url = new URL(href);
+	if (url.protocol !== "https:" || url.username || url.password) return null;
+	return href;
+}

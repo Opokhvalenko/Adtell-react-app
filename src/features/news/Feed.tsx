@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { useAuctionForSlots } from "@/lib/ads/boot";
+import { cn } from "@/lib/cn";
 import {
 	formatAbsoluteDate,
 	formatArticleDate,
@@ -28,6 +29,7 @@ import { sourceHue } from "@/lib/sourceHue";
 import { splitStoryTag } from "@/lib/storyTag";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import type { FeedItem } from "@/types/feed";
+import { STORY_IMAGE_BOX, StoryImage } from "./StoryImage";
 import { useFeed } from "./useFeed";
 
 export const FEED_TEXT = {
@@ -55,6 +57,11 @@ export const storyCount = (n: number) =>
 /** On narrow screens the one inline ad sits after this many stories. */
 const IN_FEED_AD_AFTER = 6;
 const SKELETON_ROWS = 5;
+/** Fixed placeholder rows: stable keys, never reordered. */
+const SKELETON_ROW_KEYS = Array.from(
+	{ length: SKELETON_ROWS },
+	(_, i) => `skeleton-row-${i}`,
+);
 
 /**
  * The newest story date: shows honestly how fresh the feed is. It is not when the feed was
@@ -110,11 +117,10 @@ export default function Feed() {
 	return (
 		<section className="mx-auto max-w-3xl">
 			<header className="mb-8">
-				{title && (
-					<p className="mb-2 text-xs font-medium uppercase tracking-wider text-accent">
-						{title}
-					</p>
-				)}
+				{/* Its line is kept even without a title, so the skeleton's header height always fits */}
+				<p className="mb-2 min-h-4 text-xs font-medium uppercase tracking-wider text-accent">
+					{title}
+				</p>
 				<h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
 					{FEED_TEXT.title}
 				</h1>
@@ -253,7 +259,8 @@ function LeadStory({ item, actionLabel }: StoryProps) {
 	const { tag, title } = splitStoryTag(item.title);
 	return (
 		<article className="group relative rounded-card border border-border bg-surface p-5 transition-colors duration-150 hover:border-accent sm:p-6">
-			<p className="mb-3 text-xs font-medium uppercase tracking-wider text-accent">
+			<StoryImage url={item.image} variant="lead" />
+			<p className="mb-3 mt-4 text-xs font-medium uppercase tracking-wider text-accent">
 				{FEED_TEXT.topStory}
 			</p>
 			<StoryMeta item={item} tag={tag} />
@@ -283,27 +290,30 @@ function LeadStory({ item, actionLabel }: StoryProps) {
 function StoryRow({ item, actionLabel }: StoryProps) {
 	const { tag, title } = splitStoryTag(item.title);
 	return (
-		<article className="group relative -mx-4 rounded-card px-4 py-4 transition-colors duration-150 hover:bg-surface sm:-mx-5 sm:px-5">
-			<StoryMeta item={item} tag={tag} />
-			<h2
-				className="mt-1.5 line-clamp-2 text-base font-semibold leading-snug text-fg"
-				title={item.title}
-			>
-				{title}
-			</h2>
-			{item.excerpt && (
-				<p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">
-					{item.excerpt}
-				</p>
-			)}
-			<div className="mt-2 flex items-center justify-between gap-4">
-				<StoryStats item={item} />
-				<StoryLink
-					item={item}
-					actionLabel={actionLabel}
-					className={LINK_OVERLAY}
-				/>
+		<article className="group relative -mx-4 flex items-start gap-4 rounded-card px-4 py-4 transition-colors duration-150 hover:bg-surface sm:-mx-5 sm:px-5">
+			<div className="min-w-0 flex-1">
+				<StoryMeta item={item} tag={tag} />
+				<h2
+					className="mt-1.5 line-clamp-2 text-base font-semibold leading-snug text-fg"
+					title={item.title}
+				>
+					{title}
+				</h2>
+				{item.excerpt && (
+					<p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">
+						{item.excerpt}
+					</p>
+				)}
+				<div className="mt-2 flex items-center justify-between gap-4">
+					<StoryStats item={item} />
+					<StoryLink
+						item={item}
+						actionLabel={actionLabel}
+						className={LINK_OVERLAY}
+					/>
+				</div>
 			</div>
+			<StoryImage url={item.image} variant="row" />
 		</article>
 	);
 }
@@ -313,27 +323,53 @@ function FeedSkeleton({ paused }: { paused: boolean }) {
 	return (
 		<section className="mx-auto max-w-3xl">
 			<output className="sr-only">{FEED_TEXT.loading}</output>
-			{/* At the top, in the first screen: a cold start is the usual reason for a long wait.
-			    Outside aria-busy, which would hold the announcement back; its line is reserved,
-			    so the skeleton does not jump when the text appears. */}
+			{/* The header's own heights (label line, h1 line), so the lead card below lands
+			    exactly where the real one will */}
+			<div aria-hidden="true" className="animate-pulse">
+				<div className="mb-2 h-4 w-32 rounded bg-surface-2" />
+				<div className="h-9 w-56 rounded bg-surface-2 sm:h-10" />
+			</div>
+			{/* In the count line's place, in the first screen: a cold start is the usual reason for
+			    a long wait. Outside aria-busy, which would hold the announcement back. Its lines
+			    are reserved and the margins make up the count line plus the header's gap (60 px on
+			    every width), so nothing jumps when the text appears or the stories arrive. */}
 			<WakeUpNotice
 				pending
 				paused={paused}
 				text={FEED_TEXT.wakeUp} // One line from sm, two on a phone
-				className="mb-4 min-h-10 sm:min-h-5"
+				className="mt-2 mb-3 min-h-10 sm:mb-8 sm:min-h-5"
 			/>
 			<div aria-hidden="true" aria-busy="true" className="animate-pulse">
-				<div className="mb-3 h-3 w-32 rounded bg-surface-2" />
-				<div className="mb-3 h-9 w-56 rounded bg-surface-2" />
-				<div className="mb-10 h-3 w-48 rounded bg-surface-2" />
-				{Array.from({ length: SKELETON_ROWS }, (_, i) => (
-					// biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholder rows
-					<div key={i} className="border-t border-border py-4">
-						<div className="mb-2 h-3 w-40 rounded bg-surface-2" />
-						<div className="mb-2 h-4 w-full rounded bg-surface-2" />
-						<div className="h-4 w-2/3 rounded bg-surface-2" />
-					</div>
-				))}
+				{/* The lead card and the row pictures in their real boxes, so nothing moves */}
+				<div
+					data-testid="feed-skeleton-lead"
+					className="rounded-card border border-border p-5 sm:p-6"
+				>
+					<div
+						className={cn(STORY_IMAGE_BOX.lead, "rounded-control bg-surface-2")}
+					/>
+					<div className="mb-3 mt-4 h-3 w-24 rounded bg-surface-2" />
+					<div className="mb-2 h-6 w-full rounded bg-surface-2" />
+					<div className="h-6 w-2/3 rounded bg-surface-2" />
+				</div>
+				<div className="mt-6 divide-y divide-border">
+					{SKELETON_ROW_KEYS.map((key) => (
+						<div key={key} className="flex items-start gap-4 py-4">
+							<div className="min-w-0 flex-1">
+								<div className="mb-2 h-3 w-40 rounded bg-surface-2" />
+								<div className="mb-2 h-4 w-full rounded bg-surface-2" />
+								<div className="h-4 w-2/3 rounded bg-surface-2" />
+							</div>
+							<div
+								data-testid="feed-skeleton-picture"
+								className={cn(
+									STORY_IMAGE_BOX.row,
+									"rounded-control bg-surface-2",
+								)}
+							/>
+						</div>
+					))}
+				</div>
 			</div>
 		</section>
 	);

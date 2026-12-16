@@ -4,6 +4,18 @@ import type { RawFeedResponse } from "../src/types/feed";
 
 export const USER = { id: "u-e2e", email: "demo@adtell.test" } as const;
 
+/**
+ * The one outside host the mocks answer: story pictures (`image` in the feed). Any other
+ * outside host is still a violation, so a picture the test did not expect fails it.
+ */
+export const STORY_IMAGE_ORIGIN = "https://img.example";
+
+/** A 1×1 PNG, the body of every mocked story picture. */
+export const PNG_1X1 = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+	"base64",
+);
+
 export const UNICODE_TITLE = "Ünïcødé 广告 — «новини» 🚀";
 
 export const FEED: RawFeedResponse = {
@@ -16,6 +28,7 @@ export const FEED: RawFeedResponse = {
 			link: "https://news.example/1",
 			pubDate: "2026-12-08T10:00:00Z",
 			content: "<p>Points: 120</p><p># Comments: 45</p>",
+			image: `${STORY_IMAGE_ORIGIN}/1.png`,
 		},
 		{
 			id: "e2e-2",
@@ -23,6 +36,7 @@ export const FEED: RawFeedResponse = {
 			link: "https://news.example/2",
 			pubDate: "2026-12-08T09:00:00Z",
 			content: null,
+			image: null,
 		},
 		{
 			id: "e2e-3",

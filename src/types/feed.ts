@@ -7,6 +7,8 @@ export type RawFeedItem = {
 	pubDate?: string | null;
 	/** RSS item HTML (untrusted): read as text only, never rendered */
 	content?: string | null;
+	/** The story picture's address (untrusted): checked before it reaches a `src` */
+	image?: unknown;
 };
 
 export type RawFeedResponse = {
@@ -24,6 +26,8 @@ export type FeedItem = {
 	excerpt: string | null;
 	points: number | null;
 	comments: number | null;
+	/** An absolute https picture address, or null when there is none */
+	image: string | null;
 };
 
 export type FeedResponse = {

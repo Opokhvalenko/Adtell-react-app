@@ -5,7 +5,13 @@ import {
 	type Page,
 	type Request,
 } from "@playwright/test";
-import { AUDIENCE_SUMMARY, FEED, USER } from "./mockData";
+import {
+	AUDIENCE_SUMMARY,
+	FEED,
+	PNG_1X1,
+	STORY_IMAGE_ORIGIN,
+	USER,
+} from "./mockData";
 
 /**
  * Every test runs offline: the app's own static files are served by `vite preview`, every
@@ -58,10 +64,18 @@ const CSP_VIOLATION = /Content Security Policy/i;
 const HTTP_NOT_IMPLEMENTED = 501;
 const HTTP_SERVER_ERROR = 500;
 
-/** `METHOD /path` → answer. A test overrides an entry with `api.set`. */
+/**
+ * `METHOD /path` → answer (`METHOD https://host/path` for a story picture). A test overrides an
+ * entry with `api.set`.
+ */
 function defaultMocks(): Map<string, MockEntry> {
 	return new Map<string, MockEntry>([
 		["GET /api/feed", { status: 200, body: FEED }],
+		// The picture of the lead story in FEED (story pictures load from their own host)
+		[
+			`GET ${STORY_IMAGE_ORIGIN}/1.png`,
+			{ status: 200, contentType: "image/png", body: PNG_1X1 },
+		],
 		// A guest: the app asks only when the session hint is set, see `signIn`
 		["GET /api/auth/me", { status: 401, body: { error: "Unauthorized" } }],
 		[
@@ -148,7 +162,11 @@ async function routeAll(
 			return route.continue();
 		}
 
-		if (url.host !== own.host) {
+		// Story pictures come from the source sites: answered from the mock table by full URL
+		const isStoryImage =
+			url.origin === STORY_IMAGE_ORIGIN && request.resourceType() === "image";
+
+		if (url.host !== own.host && !isStoryImage) {
 			if (AD_PARTNER_HOSTS.some((h) => h.test(url.hostname))) {
 				api.blockedPartners.push(url.hostname);
 			} else {
@@ -157,7 +175,7 @@ async function routeAll(
 			return route.abort("blockedbyclient");
 		}
 
-		if (!isBackendPath(url.pathname)) {
+		if (!isStoryImage && !isBackendPath(url.pathname)) {
 			if (STATIC_RESOURCE_TYPES.has(request.resourceType())) {
 				return route.continue();
 			}
@@ -167,11 +185,15 @@ async function routeAll(
 			return route.fulfill({ status: HTTP_NOT_IMPLEMENTED });
 		}
 
-		const key = `${request.method()} ${url.pathname}`;
+		const key = isStoryImage
+			? `${request.method()} ${url.origin}${url.pathname}`
+			: `${request.method()} ${url.pathname}`;
 		api.calls.push(`${key}${url.search}`);
 		const entry = api.get(key);
 		if (!entry) {
-			violations.push(`unmocked backend path: ${key}`);
+			violations.push(
+				`unmocked ${isStoryImage ? "story picture" : "backend path"}: ${key}`,
+			);
 			return route.fulfill({ status: HTTP_NOT_IMPLEMENTED });
 		}
 

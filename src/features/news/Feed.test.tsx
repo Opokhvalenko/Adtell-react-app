@@ -3,7 +3,13 @@ import {
 	QueryClient,
 	QueryClientProvider,
 } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INLINE_SLOT_ID } from "@/components/ads/placements";
@@ -445,5 +451,111 @@ describe("storyCount", () => {
 		expect(storyCount(1)).toBe("1 story");
 		expect(storyCount(0)).toBe("0 stories");
 		expect(storyCount(20)).toBe("20 stories");
+	});
+});
+
+describe("Feed story pictures", () => {
+	const PICTURES = {
+		...FEED,
+		items: [
+			{
+				id: "p1",
+				title: "Lead story",
+				link: "https://x/1",
+				createdAt: "2026-12-16T08:00:00Z",
+				image: "https://img.test/lead.jpg",
+			},
+			{
+				id: "p2",
+				title: "Row with a picture",
+				link: "https://x/2",
+				createdAt: "2026-12-16T07:00:00Z",
+				image: "https://img.test/row.jpg",
+			},
+			{
+				id: "p3",
+				title: "Row without a picture",
+				link: "https://x/3",
+				createdAt: "2026-12-16T06:00:00Z",
+				image: null,
+			},
+			{
+				id: "p4",
+				title: "Row with an http picture",
+				link: "https://x/4",
+				createdAt: "2026-12-16T05:00:00Z",
+				image: "http://img.test/plain.jpg",
+			},
+		],
+	};
+
+	const articleOf = (title: string) => {
+		const article = screen.getByText(title).closest("article");
+		if (!article) throw new Error(`no article for ${title}`);
+		return article;
+	};
+
+	it("the lead loads its picture at once, rows lazily; no picture or an http one → placeholder", async () => {
+		mockFetch.mockReturnValueOnce(reply(200, PICTURES));
+		renderFeed();
+		await screen.findByText("Lead story");
+
+		const lead = articleOf("Lead story").querySelector("img");
+		expect(lead).toHaveAttribute("src", "https://img.test/lead.jpg");
+		expect(lead).toHaveAttribute("loading", "eager");
+
+		const row = articleOf("Row with a picture").querySelector("img");
+		expect(row).toHaveAttribute("src", "https://img.test/row.jpg");
+		expect(row).toHaveAttribute("loading", "lazy");
+
+		for (const title of ["Row without a picture", "Row with an http picture"]) {
+			const article = articleOf(title);
+			expect(article.querySelector("img")).toBeNull();
+			expect(
+				article.querySelector('[data-testid="story-image-placeholder"]'),
+			).not.toBeNull();
+		}
+	});
+
+	it("a picture adds no link, no name and no tab stop", async () => {
+		mockFetch.mockReturnValueOnce(reply(200, PICTURES));
+		renderFeed();
+		await screen.findByText("Lead story");
+
+		expect(screen.getAllByRole("link")).toHaveLength(PICTURES.items.length);
+		expect(
+			screen.getByRole("link", { name: `${FEED_TEXT.readMore}: Lead story` }),
+		).toBeInTheDocument();
+		expect(screen.queryAllByRole("img")).toHaveLength(0);
+	});
+
+	it("a refresh that changes a story's picture shows the new one", async () => {
+		mockFetch.mockReturnValueOnce(reply(200, PICTURES));
+		const { client } = renderFeed();
+		await screen.findByText("Lead story");
+
+		const [first, ...rest] = PICTURES.items;
+		mockFetch.mockReturnValueOnce(
+			reply(200, {
+				...PICTURES,
+				items: [{ ...first, image: "https://img.test/new.jpg" }, ...rest],
+			}),
+		);
+		await act(() => client.refetchQueries({ queryKey: ["feed"] }));
+
+		await waitFor(() =>
+			expect(articleOf("Lead story").querySelector("img")).toHaveAttribute(
+				"src",
+				"https://img.test/new.jpg",
+			),
+		);
+		expect(mockFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it("the skeleton keeps the lead card and a picture box in every row", () => {
+		mockFetch.mockReturnValueOnce(new Promise(() => {}));
+		renderFeed();
+		expect(screen.getByTestId("feed-skeleton-lead")).toBeInTheDocument();
+		expect(screen.getAllByTestId("feed-skeleton-picture")).toHaveLength(5);
 	});
 });

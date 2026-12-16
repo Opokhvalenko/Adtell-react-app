@@ -50,6 +50,70 @@ describe("fetchFeed", () => {
 		// No pubDate: falls back to when the server saved it
 		expect(items[1].date).toBe("2025-10-05T20:00:00Z");
 	});
+
+	const feedWithImages = (images: unknown[]) =>
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() =>
+				Promise.resolve(
+					new Response(
+						JSON.stringify({
+							items: images.map((image, i) => ({
+								id: String(i),
+								title: `Story ${i}`,
+								link: `https://a.dev/${i}`,
+								createdAt: "2025-10-05T20:00:00Z",
+								image,
+							})),
+						}),
+						{ status: 200, headers: { "content-type": "application/json" } },
+					),
+				),
+			),
+		);
+
+	it("keeps an https picture and gives null when there is none", async () => {
+		feedWithImages(["https://img.test/a.jpg", null]);
+		const { items } = await fetchFeed();
+		expect(items.map((item) => item.image)).toEqual([
+			"https://img.test/a.jpg",
+			null,
+		]);
+	});
+
+	it("a story without the image field (an older server) has no picture", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() =>
+				Promise.resolve(
+					new Response(
+						JSON.stringify({
+							items: [{ id: "1", title: "T", link: "https://a.dev/1" }],
+						}),
+						{ status: 200 },
+					),
+				),
+			),
+		);
+		const { items } = await fetchFeed();
+		expect(items[0].image).toBeNull();
+	});
+
+	it("refuses an unsafe picture but keeps the story", async () => {
+		const unsafe = [
+			"http://img.test/a.jpg",
+			"/a.png",
+			"javascript:alert(1)",
+			"data:image/png;base64,AAAA",
+			"https://u:p@img.test/a.png",
+			42,
+			{ url: "https://img.test/a.jpg" },
+		];
+		feedWithImages(unsafe);
+		const { items } = await fetchFeed();
+		expect(items).toHaveLength(unsafe.length);
+		expect(items.every((item) => item.image === null)).toBe(true);
+	});
 });
 
 describe("fetchArticleById", () => {
