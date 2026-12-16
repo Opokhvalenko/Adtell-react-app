@@ -146,6 +146,73 @@ const storyCard = (page: Page, title: string) =>
 
 const PLACEHOLDER = '[data-testid="story-image-placeholder"]';
 
+/** The feed page's own code chunk, built by Vite as `Feed-<hash>.js`. */
+const FEED_CHUNK = /\/assets\/Feed-[\w-]+\.js$/;
+
+/** How long the shell must be still before the feed's part of a cold load is measured. */
+const SHELL_STILL_MS = 1000;
+
+type ShiftWindow = Window & {
+	__shifts?: { value: number; at: number }[];
+	/** Takes the entries the observer has not delivered yet: its callback comes later. */
+	__flushShifts?: () => void;
+};
+
+/** Runs in the page before anything else: keeps every layout shift not caused by input. */
+function watchLayoutShifts() {
+	const w = window as ShiftWindow;
+	w.__shifts = [];
+	const keep = (entries: PerformanceEntryList) => {
+		for (const entry of entries) {
+			const shift = entry as PerformanceEntry & {
+				value: number;
+				hadRecentInput: boolean;
+			};
+			if (!shift.hadRecentInput) {
+				w.__shifts?.push({ value: shift.value, at: shift.startTime });
+			}
+		}
+	};
+	const observer = new PerformanceObserver((list) => keep(list.getEntries()));
+	observer.observe({ type: "layout-shift", buffered: true });
+	w.__flushShifts = () => keep(observer.takeRecords());
+}
+
+// Each runs inside the page on its own (page.evaluate sends only the function), so each flushes first
+
+function msSinceLastShift() {
+	const w = window as ShiftWindow;
+	w.__flushShifts?.();
+	return performance.now() - (w.__shifts?.at(-1)?.at ?? 0);
+}
+
+function shiftCount() {
+	const w = window as ShiftWindow;
+	w.__flushShifts?.();
+	return (w.__shifts ?? []).length;
+}
+
+function shiftsSince(from: number) {
+	const w = window as ShiftWindow;
+	w.__flushShifts?.();
+	return (w.__shifts ?? []).slice(from).map((s) => s.value);
+}
+
+/** An element's top relative to <main>: the shell above may still move the whole page. */
+function topInMain(selector: string) {
+	const main = document.querySelector("main");
+	const el = document.querySelector(selector);
+	if (!main || !el) return null;
+	return el.getBoundingClientRect().top - main.getBoundingClientRect().top;
+}
+
+/** A phone and a laptop, each its full first screen; the laptop also with a feed that has no title. */
+const COLD_LOADS = [
+	{ width: 375, height: 812, feedTitle: true },
+	{ width: 1280, height: 800, feedTitle: true },
+	{ width: 1280, height: 800, feedTitle: false },
+] as const;
+
 /** True once the picture has loaded (a broken one has no natural width). */
 const isLoaded = (page: Page, title: string) =>
 	storyCard(page, title)
@@ -270,6 +337,59 @@ test.describe("story pictures", () => {
 			await expect(row.locator(PLACEHOLDER)).toHaveCount(1);
 			await expect(row.locator("img")).toHaveCount(0);
 			expect(errors).toEqual([]);
+		});
+	}
+
+	for (const { width, height, feedTitle } of COLD_LOADS) {
+		test(`at ${width} px a cold load does not move the page: slow feed code, then slow stories${feedTitle ? "" : " (no feed title)"}`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize({ width, height });
+			if (!feedTitle) {
+				const { title: _omitted, ...untitled } = PICTURE_FEED;
+				api.set("GET /api/feed", { status: 200, body: untitled });
+			}
+			// The feed's code arrives late, so the shell first shows its small loader
+			let releaseChunk = () => {};
+			const chunkGate = new Promise<void>((resolve) => {
+				releaseChunk = resolve;
+			});
+			await page.route(FEED_CHUNK, async (route) => {
+				await chunkGate;
+				await route.fallback();
+			});
+			const releaseFeed = api.hold("GET /api/feed");
+			await page.addInitScript(watchLayoutShifts);
+			await page.goto("/");
+			const main = page.getByRole("main");
+			await expect(main.getByText("Loading…", { exact: true })).toBeVisible();
+			// The shell's own moves (the top ad slot filling in or turning into its slim empty bar)
+			// are not the feed's: count from the moment the shell has been still for a while.
+			// Assumes the mocked auction ends well within that time (it answers at once here)
+			await expect
+				.poll(() => page.evaluate(msSinceLastShift), { intervals: [250] })
+				.toBeGreaterThan(SHELL_STILL_MS);
+			const shellShifts = await page.evaluate(shiftCount);
+
+			releaseChunk();
+			await expect(page.getByTestId("feed-skeleton-lead")).toBeVisible();
+			const skeletonTop = await page.evaluate(
+				topInMain,
+				'[data-testid="feed-skeleton-lead"]',
+			);
+
+			releaseFeed();
+			await expect
+				.poll(() => isLoaded(page, "Lead story with a picture"))
+				.toBe(true);
+			// The skeleton's lead card stood where the real one lands
+			expect(skeletonTop).not.toBeNull();
+			expect(await page.evaluate(topInMain, "main article")).toBeCloseTo(
+				skeletonTop ?? Number.NaN,
+				0,
+			);
+			expect(await page.evaluate(shiftsSince, shellShifts)).toEqual([]);
 		});
 	}
 

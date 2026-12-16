@@ -149,10 +149,12 @@ export default function ReaderLayout() {
 					</aside>
 				)}
 
+				{/* At least a screen tall: while a lazy page loads, its small loader would leave the
+				    footer in view, and the page arriving would push it out (a layout shift) */}
 				<main
 					id={MAIN_CONTENT_ID}
 					tabIndex={-1}
-					className={cn("min-w-0", MAIN_CONTENT_CLASS)}
+					className={cn("min-h-dvh min-w-0", MAIN_CONTENT_CLASS)}
 				>
 					<PageOutlet />
 				</main>

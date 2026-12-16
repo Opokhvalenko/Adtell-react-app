@@ -117,11 +117,10 @@ export default function Feed() {
 	return (
 		<section className="mx-auto max-w-3xl">
 			<header className="mb-8">
-				{title && (
-					<p className="mb-2 text-xs font-medium uppercase tracking-wider text-accent">
-						{title}
-					</p>
-				)}
+				{/* Its line is kept even without a title, so the skeleton's header height always fits */}
+				<p className="mb-2 min-h-4 text-xs font-medium uppercase tracking-wider text-accent">
+					{title}
+				</p>
 				<h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
 					{FEED_TEXT.title}
 				</h1>
@@ -324,19 +323,23 @@ function FeedSkeleton({ paused }: { paused: boolean }) {
 	return (
 		<section className="mx-auto max-w-3xl">
 			<output className="sr-only">{FEED_TEXT.loading}</output>
-			{/* At the top, in the first screen: a cold start is the usual reason for a long wait.
-			    Outside aria-busy, which would hold the announcement back; its line is reserved,
-			    so the skeleton does not jump when the text appears. */}
+			{/* The header's own heights (label line, h1 line), so the lead card below lands
+			    exactly where the real one will */}
+			<div aria-hidden="true" className="animate-pulse">
+				<div className="mb-2 h-4 w-32 rounded bg-surface-2" />
+				<div className="h-9 w-56 rounded bg-surface-2 sm:h-10" />
+			</div>
+			{/* In the count line's place, in the first screen: a cold start is the usual reason for
+			    a long wait. Outside aria-busy, which would hold the announcement back. Its lines
+			    are reserved and the margins make up the count line plus the header's gap (60 px on
+			    every width), so nothing jumps when the text appears or the stories arrive. */}
 			<WakeUpNotice
 				pending
 				paused={paused}
 				text={FEED_TEXT.wakeUp} // One line from sm, two on a phone
-				className="mb-4 min-h-10 sm:min-h-5"
+				className="mt-2 mb-3 min-h-10 sm:mb-8 sm:min-h-5"
 			/>
 			<div aria-hidden="true" aria-busy="true" className="animate-pulse">
-				<div className="mb-3 h-3 w-32 rounded bg-surface-2" />
-				<div className="mb-3 h-9 w-56 rounded bg-surface-2" />
-				<div className="mb-8 h-3 w-48 rounded bg-surface-2" />
 				{/* The lead card and the row pictures in their real boxes, so nothing moves */}
 				<div
 					data-testid="feed-skeleton-lead"

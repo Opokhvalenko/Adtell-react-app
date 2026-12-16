@@ -6,11 +6,12 @@ import { cn } from "@/lib/cn";
 export type StoryImageVariant = "lead" | "row";
 
 /**
- * Sized before anything loads (width + 16:9), so a slow picture never moves the feed.
+ * Sized before anything loads (width + ratio), so a slow picture never moves the feed.
  * Shared by the stories and the skeleton, so the skeleton has the same shape.
+ * The lead gets lower on wider screens, so its title stays in the first screen.
  */
 export const STORY_IMAGE_BOX: Record<StoryImageVariant, string> = {
-	lead: "aspect-video w-full",
+	lead: "aspect-video w-full sm:aspect-[2/1] lg:aspect-[21/9]",
 	row: "aspect-video w-24 shrink-0 sm:w-32",
 };
 
