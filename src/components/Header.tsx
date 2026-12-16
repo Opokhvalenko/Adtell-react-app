@@ -321,8 +321,12 @@ export default function Header({
 	const showDemo = !isAuthPath(pathname);
 	const signOutRef = useRef<HTMLButtonElement>(null);
 	const demoRetryRef = useRef<HTMLButtonElement>(null);
-	// Set by a demo start made with focus on a control; read once that sign-in has finished
-	const focusAfterDemo = useRef(false);
+	// A demo start made with focus on a control: "requested" at the press, "running" once this
+	// sign-in is seen waiting, acted on when it ends. The effects of an earlier attempt can run
+	// after the press (a busy page runs them in a later task): such a stale run sees
+	// `pending = false` with "requested" and is ignored. Every press sets the flag again, so a
+	// missed step never leaves it stuck
+	const focusAfterDemo = useRef<"idle" | "requested" | "running">("idle");
 
 	// A failed sign-out or demo message belongs to the page it happened on
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on every route change by design
@@ -339,8 +343,13 @@ export default function Header({
 	// anything the visitor moved to meanwhile) is left alone
 	const { buttonRef: menuButtonRef } = menu;
 	useEffect(() => {
-		if (demo.pending || !focusAfterDemo.current) return;
-		focusAfterDemo.current = false;
+		if (demo.pending) {
+			if (focusAfterDemo.current === "requested")
+				focusAfterDemo.current = "running";
+			return;
+		}
+		if (focusAfterDemo.current !== "running") return;
+		focusAfterDemo.current = "idle";
 		const active = document.activeElement;
 		if (active !== null && active !== document.body) return;
 		const target = isLoggedIn ? signOutRef.current : demoRetryRef.current;
@@ -358,7 +367,8 @@ export default function Header({
 		if (menu.isOpen) menu.closeAndFocus();
 		// A mouse click in Safari and Firefox focuses nothing: then focus is not moved afterwards either
 		const active = document.activeElement;
-		focusAfterDemo.current = active !== null && active !== document.body;
+		focusAfterDemo.current =
+			active !== null && active !== document.body ? "requested" : "idle";
 		// Only the latest action's message is shown
 		clearLogoutError();
 		void demo.start();

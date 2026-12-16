@@ -33,6 +33,9 @@ vi.mock("virtual:ads-config", async () => ({
 	ENABLE_REPORTING: true,
 }));
 
+/** Past the scheduler's 5 ms slice: each clock read makes it yield after the current task. */
+const PAST_SCHEDULER_SLICE_MS = 6;
+
 type Entry = string | { pathname: string; search?: string; state?: unknown };
 
 function renderHeaderAt(path: Entry) {
@@ -869,6 +872,64 @@ describe("«Try the demo account» in the header", () => {
 					}),
 				).toHaveFocus(),
 			);
+		});
+
+		it("«Try again» pressed before the failed attempt's effects have run: focus still goes to the new «Try again»", async () => {
+			// A busy machine (CI with coverage) makes React run a commit's effects in a later task
+			// than the commit. Each clock read here takes `PAST_SCHEDULER_SLICE_MS`, so it
+			// yields after every task: the alert is on screen before the failure's effects have run.
+			// Test-local: restored when the test ends
+			let now = performance.now();
+			const clock = vi
+				.spyOn(performance, "now")
+				.mockImplementation(() => (now += PAST_SCHEDULER_SLICE_MS));
+			onTestFinished(() => clock.mockRestore());
+			vi.mocked(apiDemoLogin).mockRejectedValue(new AuthRequestError(429));
+			renderHeaderAt("/");
+			fireEvent.click(demoButtons()[0] as HTMLElement);
+			const retry = within(await screen.findByRole("alert")).getByRole(
+				"button",
+				{ name: NAV_TEXT.tryAgain },
+			);
+			// A cheap sign the spy is live; it does not prove the scheduler read it. The real guard:
+			// after a React or scheduler upgrade, make the flag a plain boolean set at the press
+			// again (as on main before this fix): this test must fail then
+			expect(clock).toHaveBeenCalled();
+			retry.focus();
+			fireEvent.click(retry);
+
+			await waitFor(() => expect(apiDemoLogin).toHaveBeenCalledTimes(2));
+			await waitFor(() =>
+				expect(
+					within(screen.getByRole("alert")).getByRole("button", {
+						name: NAV_TEXT.tryAgain,
+					}),
+				).toHaveFocus(),
+			);
+		});
+
+		it("«Try again» pressed twice in one task: one request, and focus goes to the new «Try again»", async () => {
+			vi.mocked(apiDemoLogin).mockRejectedValue(new AuthRequestError(429));
+			renderHeaderAt("/");
+			fireEvent.click(demoButtons()[0] as HTMLElement);
+			const retry = within(await screen.findByRole("alert")).getByRole(
+				"button",
+				{ name: NAV_TEXT.tryAgain },
+			);
+			retry.focus();
+			act(() => {
+				retry.click();
+				retry.click();
+			});
+
+			await waitFor(() =>
+				expect(
+					within(screen.getByRole("alert")).getByRole("button", {
+						name: NAV_TEXT.tryAgain,
+					}),
+				).toHaveFocus(),
+			);
+			expect(apiDemoLogin).toHaveBeenCalledTimes(2);
 		});
 
 		it("a failed sign-in keeps focus on the button and does not move it later", async () => {

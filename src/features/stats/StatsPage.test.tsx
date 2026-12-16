@@ -1002,4 +1002,112 @@ describe("StatsPage CSV export", () => {
 		expect(writeText.mock.calls[0][0]).toContain("bidWon");
 		expect(exportCalls()).toHaveLength(1);
 	});
+	it("a metric shown or hidden clears the notice; with every metric off only the reason is seen", async () => {
+		answerStatsAnd(async () => jsonResponse(503, {}));
+		renderPage();
+		await shown();
+		fireEvent.click(csvButton());
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(/^CSV not downloaded/),
+		);
+
+		fireEvent.click(tile(/^Wins/));
+		expect(noticeLine()).toHaveTextContent("");
+
+		answerStatsAnd(async () => csvResponse(FILE));
+		fireEvent.click(csvButton());
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done),
+		);
+		fireEvent.click(tile(/^Wins/));
+		expect(noticeLine()).toHaveTextContent("");
+
+		fireEvent.click(csvButton());
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done),
+		);
+		fireEvent.click(tile(/^Events/));
+		fireEvent.click(tile(/^Wins/));
+		fireEvent.click(tile(/^eCPM avg/));
+		expect(screen.getByText(EXPORT_TEXT.needsMetric)).toBeVisible();
+		expect(noticeLine()).toHaveTextContent("");
+	});
+
+	it("a saved view with the same metrics and grouping keeps the notice", async () => {
+		localStorage.setItem(
+			"stats_views",
+			JSON.stringify([
+				{
+					name: "Same",
+					groupBy: "day,event,adapter",
+					metrics: ["count", "wins", "cpmAvg"],
+				},
+			]),
+		);
+		answerStatsAnd(async () => csvResponse(FILE));
+		renderPage();
+		await shown();
+		fireEvent.click(csvButton());
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done),
+		);
+
+		fireEvent.change(screen.getByRole("combobox", { name: "Saved views" }), {
+			target: { value: "Same" },
+		});
+		expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done);
+	});
+
+	it("an export pressed with other metrics keeps its file but not its notice; metrics back before it ends, the notice shows", async () => {
+		const first = heldResponse();
+		const second = heldResponse();
+		const answers = [first, second];
+		answerStatsAnd(() => answers.shift()?.promise ?? Promise.reject());
+		renderPage();
+		await shown();
+
+		fireEvent.click(csvButton());
+		const [pressed] = await exportSent(1);
+		fireEvent.click(tile(/^Wins/));
+		expect(noticeLine()).toHaveTextContent("");
+		await first.send(csvResponse(FILE, { "X-Row-Limit-Reached": "true" }));
+		await waitFor(() => expect(download.clicked).toHaveLength(1));
+		expect(download.clicked[0].download).toBe(
+			`stats_${pressed.get("from")}_${pressed.get("to")}.csv`,
+		);
+		await waitFor(() => expect(csvButton()).not.toHaveAttribute("aria-busy"));
+		expect(noticeLine()).toHaveTextContent("");
+
+		// Hidden and shown again while it runs: the file is of the metrics on screen again
+		fireEvent.click(csvButton());
+		await exportSent(2);
+		fireEvent.click(tile(/^Events/));
+		fireEvent.click(tile(/^Events/));
+		await second.send(csvResponse(FILE));
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done),
+		);
+	});
+
+	it("a copy that ends under other metrics says nothing", async () => {
+		answerStatsAnd(async () => csvResponse(FILE));
+		let copied: () => void = () => {};
+		const writeText = vi.fn(
+			(_text: string) =>
+				new Promise<void>((resolve) => {
+					copied = resolve;
+				}),
+		);
+		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+		renderPage();
+		await shown();
+
+		fireEvent.click(
+			screen.getByRole("button", { name: "Copy CSV to clipboard" }),
+		);
+		expect(writeText).toHaveBeenCalledTimes(1);
+		fireEvent.click(tile(/^Wins/));
+		await act(async () => copied());
+		expect(noticeLine()).toHaveTextContent("");
+	});
 });
