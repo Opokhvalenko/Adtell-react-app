@@ -16,7 +16,10 @@ import { AUDIENCE_SUMMARY, FEED, USER } from "./mockData";
 
 export type MockResponse = {
 	status: number;
+	/** A string is served as HTML, a `Buffer` as is with `contentType`, anything else as JSON. */
 	body?: unknown;
+	/** For a `Buffer` body, e.g. `image/png`. */
+	contentType?: string;
 	/** The answer waits for this; set by `api.hold`, so a test can see the loading state. */
 	gate?: Promise<void>;
 };
@@ -185,13 +188,19 @@ async function routeAll(
 		const response =
 			answer.body === undefined
 				? { status: answer.status }
-				: typeof answer.body === "string"
+				: Buffer.isBuffer(answer.body)
 					? {
 							status: answer.status,
-							contentType: "text/html",
+							contentType: answer.contentType ?? "application/octet-stream",
 							body: answer.body,
 						}
-					: { status: answer.status, json: answer.body };
+					: typeof answer.body === "string"
+						? {
+								status: answer.status,
+								contentType: "text/html",
+								body: answer.body,
+							}
+						: { status: answer.status, json: answer.body };
 		// After a held answer the page may already be closed (test over): nothing to answer then
 		await route.fulfill(response).catch(() => undefined);
 	});

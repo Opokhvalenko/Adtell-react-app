@@ -17,6 +17,8 @@ export const MY_ADS_TEXT = {
 	columnCreated: "Created",
 	columnActions: "Actions",
 	none: "—",
+	previewHtml: "HTML",
+	previewNone: "No preview",
 	active: "Active",
 	paused: "Paused",
 	pause: "Pause",

@@ -32,6 +32,10 @@ function json(status: number, body: unknown): Response {
 	});
 }
 
+/** A stored creative image: the BE's `/api/creative-images/<uuid v4>`. */
+const IMAGE_URL = "/api/creative-images/3f2b8c1e-9a4d-4e7f-8b6a-1c2d3e4f5a6b";
+const KEY = IMAGE_URL.slice("/api/creative-images/".length);
+
 /** The full BE item: the page keeps only what it reads. */
 const SERVED = {
 	id: "65a1b2c3d4e5f60718293a4b",
@@ -45,6 +49,7 @@ const SERVED = {
 	active: true,
 	creativeId: "65a1b2c3d4e5f60718293a4c",
 	createdAt: "2026-12-14T06:27:00.000Z",
+	preview: { kind: "image", url: IMAGE_URL },
 };
 const AD = {
 	id: SERVED.id,
@@ -52,6 +57,7 @@ const AD = {
 	sizes: SERVED.sizes,
 	active: SERVED.active,
 	createdAt: SERVED.createdAt,
+	preview: SERVED.preview,
 };
 
 async function statusOf(promise: Promise<unknown>): Promise<number> {
@@ -149,6 +155,66 @@ describe("fetchMyAds", () => {
 	});
 });
 
+describe("fetchMyAds: preview", () => {
+	async function previewOf(preview: unknown): Promise<unknown> {
+		mockFetch.mockResolvedValueOnce(
+			json(HTTP_OK, { items: [{ ...SERVED, preview }] }),
+		);
+		const ads = await fetchMyAds();
+		// A bad preview never drops the ad or counts as a bad shape
+		expect(ads).toHaveLength(1);
+		expect(reportError).not.toHaveBeenCalled();
+		return ads[0].preview;
+	}
+
+	it("keeps an image on this site's creative route, url as given (no API_BASE)", async () => {
+		expect(await previewOf({ kind: "image", url: IMAGE_URL })).toEqual({
+			kind: "image",
+			url: IMAGE_URL,
+		});
+	});
+
+	it("keeps html and none; the html kind carries no markup", async () => {
+		expect(
+			await previewOf({ kind: "html", html: "<script>x()</script>" }),
+		).toEqual({ kind: "html" });
+		expect(await previewOf({ kind: "none" })).toEqual({ kind: "none" });
+	});
+
+	it.each([
+		["an absolute url", `https://evil.example${IMAGE_URL}`],
+		["a protocol-relative url", `//evil.example${IMAGE_URL}`],
+		["javascript:", "javascript:alert(1)"],
+		["a path out of the route", "/api/creative-images/../x"],
+		["another route", `/api/other/${KEY}`],
+		["upper-case hex", `/api/creative-images/${KEY.toUpperCase()}`],
+		["a v1 uuid", "/api/creative-images/3f2b8c1e-9a4d-1e7f-8b6a-1c2d3e4f5a6b"],
+		[
+			"a wrong variant",
+			"/api/creative-images/3f2b8c1e-9a4d-4e7f-7b6a-1c2d3e4f5a6b",
+		],
+		["36 dashes", `/api/creative-images/${"-".repeat(36)}`],
+		["a trailing slash", `${IMAGE_URL}/`],
+		["a query", `${IMAGE_URL}?x=1`],
+		["a line break after it", `${IMAGE_URL}\n`],
+		["no url", undefined],
+		["a non-string url", 42],
+	])("an image with %s shows no preview", async (_, url) => {
+		expect(await previewOf({ kind: "image", url })).toEqual({ kind: "none" });
+	});
+
+	it.each([
+		["missing", undefined],
+		["null", null],
+		["a string", "image"],
+		["an array", [{ kind: "html" }]],
+		["a number", 1],
+		["an unknown kind", { kind: "video", url: IMAGE_URL }],
+	])("a preview that is %s shows no preview", async (_, preview) => {
+		expect(await previewOf(preview)).toEqual({ kind: "none" });
+	});
+});
+
 describe("setAdActive", () => {
 	it("sends PATCH {active} to the ad's own url and returns the ad as the server has it", async () => {
 		mockFetch.mockResolvedValueOnce(
@@ -170,6 +236,15 @@ describe("setAdActive", () => {
 		expect(new Headers(init?.headers).get("content-type")).toBe(
 			"application/json",
 		);
+	});
+
+	it("an answer without a readable preview leaves preview out (the list keeps its own)", async () => {
+		mockFetch.mockResolvedValueOnce(
+			json(HTTP_OK, { ...SERVED, preview: { kind: "image", url: "/x.png" } }),
+		);
+		const ad = await setAdActive(SERVED.id, false);
+		expect(ad).not.toBeNull();
+		expect(ad).not.toHaveProperty("preview");
 	});
 
 	it("an id is encoded, so it cannot change the path", async () => {

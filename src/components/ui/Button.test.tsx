@@ -35,6 +35,14 @@ describe("Button", () => {
 		);
 	});
 
+	it("has a quiet danger look: red text on the plain button, no solid red fill", () => {
+		render(<Button variant="dangerQuiet">Delete ad</Button>);
+		const button = screen.getByRole("button", { name: "Delete ad" });
+		expect(button).toHaveClass("text-danger", "bg-surface", "border");
+		expect(button.className).not.toMatch(/\bbg-red-|\btext-white\b/);
+		expect(button).toHaveClass("aria-disabled:opacity-50");
+	});
+
 	it("has a small size for toolbars", () => {
 		render(<Button size="sm">Chart</Button>);
 		const button = screen.getByRole("button", { name: "Chart" });

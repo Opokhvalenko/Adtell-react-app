@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { formatAbsoluteDate } from "@/lib/format";
 import { MY_ADS_TEXT } from "../myAdsText";
 import type { MyAd } from "../types";
+import { CreativeThumb } from "./CreativeThumb";
 import { WAITING_CLASSES } from "./waiting";
 
 type Props = {
@@ -47,12 +48,16 @@ export function AdRow({
 	return (
 		<tr className="border-border max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:rounded-card max-md:border max-md:bg-surface max-md:p-4 md:border-t">
 			<td className="max-md:col-start-1 max-md:row-start-1 md:max-w-xs md:px-4 md:py-3">
-				<span
-					className="block break-words font-medium text-fg md:truncate"
-					title={ad.name}
-				>
-					{ad.name}
-				</span>
+				{/* A flex box inside the cell: `display: flex` on the td would drop its table role */}
+				<div className="flex min-w-0 items-center gap-3">
+					<CreativeThumb preview={ad.preview} />
+					<span
+						className="block min-w-0 break-words font-medium text-fg md:truncate"
+						title={ad.name}
+					>
+						{ad.name}
+					</span>
+				</div>
 			</td>
 			<td className="text-muted max-md:col-span-2 max-md:row-start-2 md:px-4 md:py-3">
 				<CardLabel text={MY_ADS_TEXT.columnSize} />
@@ -91,7 +96,7 @@ export function AdRow({
 					</Button>
 					<Button
 						size="sm"
-						variant="danger"
+						variant="dangerQuiet"
 						aria-disabled={deleting || undefined}
 						className={WAITING_CLASSES}
 						onClick={() => {

@@ -94,7 +94,12 @@ export function useMyAds() {
 				await queryClient.invalidateQueries({ queryKey: key });
 				return;
 			}
-			await writeList((ads) => ads.map((a) => (a.id === ad.id ? ad : a)));
+			// An answer without a readable preview keeps the one the row already shows
+			await writeList((ads) =>
+				ads.map((a) =>
+					a.id === ad.id ? { ...ad, preview: ad.preview ?? a.preview } : a,
+				),
+			);
 		},
 		onError: (error) => {
 			// Deleted elsewhere: the refetch takes the row away

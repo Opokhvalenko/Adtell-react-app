@@ -1,7 +1,13 @@
 import { forwardRef } from "react";
 import { cn } from "@/lib/cn";
 
-export type Variant = "primary" | "secondary" | "ghost" | "danger" | "toggle";
+export type Variant =
+	| "primary"
+	| "secondary"
+	| "ghost"
+	| "danger"
+	| "dangerQuiet"
+	| "toggle";
 /** `cn` only joins classes, so sizes live here instead of being overridden by className. */
 export type Size = "md" | "sm" | "icon";
 
@@ -33,6 +39,10 @@ const variants: Record<Variant, string> = {
 	ghost: "text-fg hover:bg-surface-2 focus-visible:ring-accent",
 	danger:
 		"bg-red-700 text-white font-semibold hover:bg-red-800 focus-visible:ring-red-500",
+	// A destructive action repeated on every row: red text on the plain button, so it does not
+	// outshout the page; the solid `danger` stays for the confirm step
+	dangerQuiet:
+		"border border-border bg-surface text-danger font-semibold hover:bg-surface-2 focus-visible:ring-danger aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-surface",
 	// An on/off choice: the caller sets `aria-pressed`; `aria-disabled` keeps it focusable and its
 	// look (a locked pressed button must not look less pressed than an unpressed one)
 	toggle:
