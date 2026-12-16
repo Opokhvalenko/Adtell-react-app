@@ -267,6 +267,113 @@ describe("ExportActions", () => {
 		fireEvent.click(chart);
 		expect(onOpenChart).toHaveBeenCalledOnce();
 	});
+
+	it("while exporting keeps CSV focusable, busy and the same width, and ignores presses", () => {
+		const onExportCSV = vi.fn();
+		render(
+			<ExportActions
+				exporting
+				onOpenChart={vi.fn()}
+				onExportCSV={onExportCSV}
+				onCopyCSV={vi.fn()}
+			/>,
+		);
+		const csv = screen.getByRole("button", { name: "CSV" });
+		expect(csv).toBeEnabled();
+		expect(csv).toHaveAttribute("aria-disabled", "true");
+		expect(csv).toHaveAttribute("aria-busy", "true");
+		expect(csv).toHaveTextContent("CSV");
+		// The spinner takes the download icon's place (same size), not a second icon
+		expect(csv.querySelectorAll("svg")).toHaveLength(1);
+		expect(csv.querySelector("svg")).toHaveClass("size-4", "animate-spin");
+		fireEvent.click(csv);
+		expect(onExportCSV).not.toHaveBeenCalled();
+		// Busy is not a blocked export: no reason line
+		expect(csv).not.toHaveAttribute("aria-describedby");
+	});
+
+	it("while exporting keeps CSV enabled even when the rows go away, so focus stays on it", () => {
+		const onExportCSV = vi.fn();
+		render(
+			<ExportActions
+				disabled
+				exporting
+				onOpenChart={vi.fn()}
+				onExportCSV={onExportCSV}
+				onCopyCSV={vi.fn()}
+			/>,
+		);
+		const csv = screen.getByRole("button", { name: "CSV" });
+		expect(csv).toBeEnabled();
+		expect(csv).toHaveAttribute("aria-disabled", "true");
+		fireEvent.click(csv);
+		expect(onExportCSV).not.toHaveBeenCalled();
+		// The others have nothing running: plainly disabled
+		expect(screen.getByRole("button", { name: "Chart" })).toBeDisabled();
+		expect(
+			screen.getByRole("button", { name: "Copy CSV to clipboard" }),
+		).toBeDisabled();
+	});
+
+	it("with no metric shown blocks CSV and Copy with one visible reason", () => {
+		const onExportCSV = vi.fn();
+		const onCopyCSV = vi.fn();
+		render(
+			<ExportActions
+				noMetrics
+				noDays
+				onOpenChart={vi.fn()}
+				onExportCSV={onExportCSV}
+				onCopyCSV={onCopyCSV}
+			/>,
+		);
+		const reason = screen.getByText(EXPORT_TEXT.needsMetric);
+		expect(reason).toBeVisible();
+		for (const name of ["CSV", "Copy CSV to clipboard"]) {
+			const button = screen.getByRole("button", { name });
+			expect(button).toHaveAttribute("aria-disabled", "true");
+			expect(button).toHaveAttribute("aria-describedby", reason.id);
+			expect(button).toHaveAccessibleDescription(EXPORT_TEXT.needsMetric);
+			fireEvent.click(button);
+		}
+		expect(onExportCSV).not.toHaveBeenCalled();
+		expect(onCopyCSV).not.toHaveBeenCalled();
+		// Both reasons in the one line, each linked only to its own buttons
+		expect(
+			screen.getByRole("button", { name: "Chart" }),
+		).toHaveAccessibleDescription(EXPORT_TEXT.chartNeedsDay);
+	});
+
+	it("says nothing about metrics when there is nothing to export anyway", () => {
+		render(
+			<ExportActions
+				disabled
+				noMetrics
+				onOpenChart={vi.fn()}
+				onExportCSV={vi.fn()}
+				onCopyCSV={vi.fn()}
+			/>,
+		);
+		expect(screen.queryByText(EXPORT_TEXT.needsMetric)).toBeNull();
+	});
+
+	it("exports and copies on a press when nothing blocks them", () => {
+		const onExportCSV = vi.fn();
+		const onCopyCSV = vi.fn();
+		render(
+			<ExportActions
+				onOpenChart={vi.fn()}
+				onExportCSV={onExportCSV}
+				onCopyCSV={onCopyCSV}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Copy CSV to clipboard" }),
+		);
+		expect(onExportCSV).toHaveBeenCalledOnce();
+		expect(onCopyCSV).toHaveBeenCalledOnce();
+	});
 });
 
 describe("Group by", () => {

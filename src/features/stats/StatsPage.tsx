@@ -1,7 +1,7 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { downloadBlob } from "@/lib/download";
+import { STATS_ROW_LIMIT, type StatsQuery, statsErrorMessage } from "./api";
 import { ChartModal } from "./components/ChartModal";
 import { Controls, ExportActions } from "./components/Controls";
 import { MetricTiles } from "./components/MetricTiles";
@@ -13,6 +13,7 @@ import {
 import { METRICS } from "./constants/metrics";
 import { useColumns } from "./hooks/useColumns";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
+import { useStatsExport } from "./hooks/useStatsExport";
 import { useStatsQuery } from "./hooks/useStatsQuery";
 import { GROUP_KEYS, METRIC_KEYS, type MetricKey, type StatRow } from "./types";
 import { useSavedViews } from "./useSavedViews";
@@ -42,12 +43,24 @@ const COPY_TEXT = {
 	failed: "The clipboard is not available here.",
 } as const;
 
+/** The CSV export's lines; a failure reuses the page's one message per situation. */
+export const EXPORT_NOTICE = {
+	preparing: "Preparing the CSV…",
+	done: "CSV downloaded.",
+	mayBeMore: `CSV has the first ${STATS_ROW_LIMIT} rows; there may be more.`,
+	// The reason is a sentence of its own elsewhere; after the colon it goes on in lower case.
+	// Every reason starts with an ordinary word (`STATS_ERROR_TEXT`), never a name
+	failed: (reason: string) =>
+		`CSV not downloaded: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`,
+} as const;
+
 export default function StatsPage() {
 	const [to, setTo] = useState(utcToday);
 	const [from, setFrom] = useState(() =>
 		addDays(utcToday(), -DEFAULT_RANGE_DAYS),
 	);
-	const [copyNotice, setCopyNotice] = useState("");
+	// One polite line for the copy and export messages; the latest one wins
+	const [notice, setNotice] = useState("");
 	// Always canonical (`groupByParam`), so equal choices are equal strings for the query key
 	const [groupBy, setGroupBy] = useState(() => groupByParam(GROUP_KEYS));
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
@@ -137,7 +150,22 @@ export default function StatsPage() {
 
 	// A notice about the previous range must not stay under a new one
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change only
-	useEffect(() => setCopyNotice(""), [from, to, groupBy]);
+	useEffect(() => setNotice(""), [from, to, groupBy]);
+
+	// The filters on screen, Group by before its debounce: an export pressed under other filters
+	// keeps its file but not its notice
+	// Group by switched away and back mid-export clears «Preparing…» and still shows «downloaded»:
+	// the file is of the filters on screen again, so that notice is true
+	const filtersKey = `${from}|${to}|${groupBy}`;
+	const filtersKeyRef = useRef(filtersKey);
+	filtersKeyRef.current = filtersKey;
+	const { exportStats, exporting } = useStatsExport({
+		isCurrent: (q) =>
+			filtersKeyRef.current === `${q.from}|${q.to}|${q.groupBy}`,
+		onDone: ({ rowLimitReached }) =>
+			setNotice(rowLimitReached ? EXPORT_NOTICE.mayBeMore : EXPORT_NOTICE.done),
+		onFailed: (e) => setNotice(EXPORT_NOTICE.failed(statsErrorMessage(e))),
+	});
 
 	function toggleMetric(m: MetricKey) {
 		setSelectedMetrics((prev) => toggleMetricKey(prev, m));
@@ -154,21 +182,30 @@ export default function StatsPage() {
 		setViewName(v.name);
 	}
 
+	const noMetrics = selectedMetrics.length === 0;
 	const exportCSV = () => {
-		const csv = rowsToCsv(visibleRows(data, selectedMetrics));
-		const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-		downloadBlob(blob, `stats_${from}_${to}.csv`);
+		// The aria-disabled button already ignores these presses (tested there); this guard protects
+		// any other caller, as `retryStats` does. A running export is the hook's to refuse
+		if (nothingToExport || noMetrics) return;
+		// The rows shown: `groupBy` equals the debounced value here (`nothingToExport`)
+		const q: StatsQuery = {
+			from,
+			to,
+			groupBy: debouncedGroupBy,
+			metrics: selectedMetrics,
+		};
+		if (exportStats(q)) setNotice(EXPORT_NOTICE.preparing);
 	};
 	const copyCSV = async () => {
 		// Clear first, so the same message is announced again on a second copy
-		setCopyNotice("");
+		setNotice("");
 		try {
 			await navigator.clipboard.writeText(
 				rowsToCsv(visibleRows(data, selectedMetrics)),
 			);
-			setCopyNotice(COPY_TEXT.done);
+			setNotice(COPY_TEXT.done);
 		} catch {
-			setCopyNotice(COPY_TEXT.failed);
+			setNotice(COPY_TEXT.failed);
 		}
 	};
 
@@ -182,6 +219,8 @@ export default function StatsPage() {
 					<ExportActions
 						disabled={nothingToExport}
 						noDays={!rowGroupKeys.includes("day")}
+						noMetrics={noMetrics}
+						exporting={exporting}
 						onOpenChart={() => setChartOpen(true)}
 						onExportCSV={exportCSV}
 						onCopyCSV={copyCSV}
@@ -213,9 +252,10 @@ export default function StatsPage() {
 					onLoadView={onLoadView}
 				/>
 
-				{/* One reserved line above the rows, so both signs are seen where the rows change */}
-				<div className="flex min-h-5 flex-wrap items-center gap-x-4 text-sm text-muted">
-					<output>{copyNotice}</output>
+				{/* Reserved space above the rows, so both signs are seen where the rows change; two
+				    lines on a phone, where the longest export notice wraps (e2e checks no jump) */}
+				<div className="flex min-h-10 flex-wrap items-center gap-x-4 text-sm text-muted sm:min-h-5">
+					<output>{notice}</output>
 					{refreshing && (
 						<span className="flex items-center gap-1.5">
 							<LoaderCircle

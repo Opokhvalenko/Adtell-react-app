@@ -50,3 +50,45 @@ export function readBlob(blob: Blob): Promise<string> {
 export function nextTask(): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, 0));
 }
+
+/** The bytes of a jsdom Blob: `readBlob` decodes them as text, which drops a leading BOM. */
+export function readBytes(blob: Blob): Promise<Uint8Array> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => {
+			const { result } = reader;
+			if (result instanceof ArrayBuffer) resolve(new Uint8Array(result));
+			else reject(new TypeError("not an ArrayBuffer"));
+		};
+		reader.onerror = () => reject(reader.error);
+		reader.readAsArrayBuffer(blob);
+	});
+}
+
+/** UTF-8 byte order mark the backend puts before the CSV header (Excel reads Cyrillic with it). */
+export const BOM = [0xef, 0xbb, 0xbf] as const;
+
+/** The CSV body the backend sends: BOM + the lines joined with CRLF. */
+export function csvBytes(lines: readonly string[]): Uint8Array {
+	const text = new TextEncoder().encode(lines.join("\r\n"));
+	return new Uint8Array([...BOM, ...text]);
+}
+
+/**
+ * A mocked export answer. Node's `Response.blob()` is a Node Blob jsdom's `FileReader` rejects,
+ * so `blob()` gives a jsdom Blob of the same bytes.
+ */
+export function csvResponse(
+	bytes: Uint8Array,
+	headers: Record<string, string> = {},
+	status = 200,
+): Response {
+	const res = new Response(bytes, {
+		status,
+		headers: { "content-type": "text/csv; charset=utf-8", ...headers },
+	});
+	Object.defineProperty(res, "blob", {
+		value: () => Promise.resolve(new Blob([bytes])),
+	});
+	return res;
+}

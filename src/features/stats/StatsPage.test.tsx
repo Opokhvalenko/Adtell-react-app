@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	onlineManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import {
 	act,
 	fireEvent,
@@ -8,11 +12,18 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextTask, readBlob, stubDownload } from "@/test/stubDownload";
+import {
+	csvBytes,
+	csvResponse,
+	nextTask,
+	readBytes,
+	stubDownload,
+} from "@/test/stubDownload";
 import { STATS_ERROR_TEXT } from "./api";
 import { EXPORT_TEXT } from "./components/Controls";
+import { TILE_TEXT } from "./components/MetricTiles";
 import { TABLE_TEXT } from "./components/StatsTable";
-import StatsPage from "./StatsPage";
+import StatsPage, { EXPORT_NOTICE } from "./StatsPage";
 import type { StatRow } from "./types";
 
 const HTTP_OK = 200;
@@ -122,45 +133,8 @@ describe("StatsPage", () => {
 		// Same-origin endpoint with the default grouping and every metric
 		const [url] = mockFetch.mock.calls[0];
 		expect(String(url)).toMatch(
-			/^\/api\/analytics\/stats\?.*groupBy=day%2Cevent%2Cadapter&metrics=count%2Cwins%2CcpmAvg$/,
+			/^\/api\/analytics\/stats\?.*groupBy=day%2Cevent%2Cadapter&metrics=count%2Cwins%2CcpmAvg&limit=100$/,
 		);
-	});
-
-	it("downloads the shown rows as a CSV file and frees the URL after the click", async () => {
-		const rows: StatRow[] = [
-			{
-				day: "2026-12-08",
-				event: "bidWon",
-				adapter: "adtell",
-				count: 3,
-				wins: 3,
-				cpmAvg: 1.5,
-			},
-		];
-		mockFetch.mockResolvedValue(jsonResponse(HTTP_OK, rows));
-		const { clicked, createUrl, revokeUrl, restore } =
-			stubDownload("blob:stats");
-		try {
-			renderPage();
-			expect(await within(tableBody()).findByText("Bid won")).toBeVisible();
-			fireEvent.click(screen.getByRole("button", { name: "CSV" }));
-
-			expect(clicked).toHaveLength(1);
-			expect(clicked[0].download).toMatch(
-				/^stats_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv$/,
-			);
-			expect(clicked[0].href).toBe("blob:stats");
-			// Revoked only after the click task: Safari and Firefox may still read the blob
-			expect(revokeUrl).not.toHaveBeenCalled();
-			await nextTask();
-			expect(revokeUrl).toHaveBeenCalledWith("blob:stats");
-
-			const [blob] = createUrl.mock.calls[0];
-			expect(blob.type).toBe("text/csv;charset=utf-8");
-			expect(await readBlob(blob)).toContain("bidWon");
-		} finally {
-			restore();
-		}
 	});
 });
 
@@ -349,32 +323,6 @@ describe("StatsPage group by", () => {
 			target: { value: "Same" },
 		});
 		expect(screen.getByRole("button", { name: "CSV" })).toBeEnabled();
-	});
-
-	it("exports raw names and only the grouped columns", async () => {
-		answerByGrouping();
-		const { createUrl, restore } = stubDownload("blob:stats");
-		try {
-			renderPage();
-			await within(tableBody()).findAllByText("Bid won");
-			fireEvent.click(chip("Day"));
-			fireEvent.click(chip("Adapter"));
-			await waitFor(
-				() => expect(headerNames()[0]).toBe("Event"),
-				AFTER_DEBOUNCE,
-			);
-			await waitFor(
-				() => expect(screen.getByRole("button", { name: "CSV" })).toBeEnabled(),
-				AFTER_DEBOUNCE,
-			);
-			fireEvent.click(screen.getByRole("button", { name: "CSV" }));
-			const [blob] = createUrl.mock.calls[0];
-			const [head, first] = (await readBlob(blob)).split("\n");
-			expect(head.startsWith("event,")).toBe(true);
-			expect(first.startsWith("bidWon,")).toBe(true);
-		} finally {
-			restore();
-		}
 	});
 });
 
@@ -659,5 +607,399 @@ describe("StatsPage retry and refresh", () => {
 		await within(tableBody()).findByText(TABLE_TEXT.loading);
 		fireEvent.click(chip("Adapter"));
 		expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+	});
+});
+
+const EXPORT_PATH = "/api/analytics/stats/export";
+const FILE = csvBytes([
+	"day,event,adapter,count,wins,cpmAvg",
+	"2026-12-14,bidWon,адаптер🙂,3,3,1.25",
+]);
+
+/** The export requests the page sent, as their query params. */
+function exportCalls(): URLSearchParams[] {
+	return mockFetch.mock.calls
+		.map(([input]) => String(input))
+		.filter((url) => url.startsWith(`${EXPORT_PATH}?`))
+		.map((url) => new URL(url, "http://x").searchParams);
+}
+
+/** `/stats` answers rows grouped as asked; the export answers whatever the test gives. */
+function answerStatsAnd(exportAnswer: () => Promise<Response>): void {
+	mockFetch.mockImplementation(async (input) => {
+		const url = String(input);
+		if (url.startsWith(EXPORT_PATH)) return exportAnswer();
+		const groupBy = new URL(url, "http://x").searchParams.get("groupBy") ?? "";
+		const keys = groupBy.split(",");
+		return jsonResponse(HTTP_OK, [
+			{
+				...(keys.includes("day") && { day: "2026-12-08" }),
+				...(keys.includes("event") && { event: "bidWon" }),
+				...(keys.includes("adapter") && { adapter: "prebid" }),
+				count: 3,
+				wins: 3,
+				cpmAvg: 1.5,
+			},
+		]);
+	});
+}
+
+const csvButton = () => screen.getByRole("button", { name: "CSV" });
+const noticeLine = () => document.querySelector("output");
+const tile = (label: RegExp) =>
+	within(screen.getByRole("group", { name: TILE_TEXT.group })).getByRole(
+		"button",
+		{ name: label },
+	);
+/** The export request leaves after the mutation's own microtask. */
+async function exportSent(count: number): Promise<URLSearchParams[]> {
+	await waitFor(() => expect(exportCalls()).toHaveLength(count));
+	return exportCalls();
+}
+
+async function shown(): Promise<void> {
+	await within(tableBody()).findAllByText("Bid won");
+	await waitFor(() => expect(csvButton()).toBeEnabled());
+}
+
+describe("StatsPage CSV export", () => {
+	let download: ReturnType<typeof stubDownload>;
+
+	beforeEach(() => {
+		mockFetch.mockReset();
+		vi.stubGlobal("fetch", mockFetch);
+		localStorage.clear();
+		download = stubDownload("blob:stats");
+	});
+	afterEach(() => {
+		download.restore();
+		vi.unstubAllGlobals();
+	});
+
+	it("asks the backend once with the shown filters and saves its bytes as they came", async () => {
+		const answer = heldResponse();
+		answerStatsAnd(() => answer.promise);
+		renderPage();
+		await shown();
+
+		fireEvent.click(csvButton());
+		expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.preparing);
+		const [params] = await exportSent(1);
+		expect(params.get("groupBy")).toBe("day,event,adapter");
+		expect(params.get("metrics")).toBe("count,wins,cpmAvg");
+		expect(params.get("limit")).toBe("100");
+		const from = params.get("from") ?? "";
+		const to = params.get("to") ?? "";
+		expect(from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+		await answer.send(csvResponse(FILE, { "X-Row-Limit-Reached": "false" }));
+		await waitFor(() => expect(download.clicked).toHaveLength(1));
+		expect(download.clicked[0].download).toBe(`stats_${from}_${to}.csv`);
+		expect(download.clicked[0].href).toBe("blob:stats");
+		const [blob] = download.createUrl.mock.calls[0];
+		// BOM, Cyrillic and emoji intact: the page never decodes the file
+		expect(await readBytes(blob)).toEqual(FILE);
+		expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done);
+		// The object URL is freed (after the click task: `lib/download` tests the order)
+		await nextTask();
+		expect(download.revokeUrl).toHaveBeenCalledWith("blob:stats");
+	});
+
+	it("sends Group by after the chip clicks and only the shown metrics, in tile order", async () => {
+		answerStatsAnd(async () => csvResponse(FILE));
+		renderPage();
+		await shown();
+		fireEvent.click(chip("Day"));
+		fireEvent.click(chip("Adapter"));
+		fireEvent.click(tile(/^eCPM avg/));
+		fireEvent.click(tile(/^Events/));
+		fireEvent.click(tile(/^Events/));
+		await waitFor(() => expect(headerNames()[0]).toBe("Event"), AFTER_DEBOUNCE);
+		await waitFor(() => expect(csvButton()).toBeEnabled(), AFTER_DEBOUNCE);
+
+		fireEvent.click(csvButton());
+		await waitFor(() => expect(download.clicked).toHaveLength(1));
+		const [params] = exportCalls();
+		expect(params.get("groupBy")).toBe("event");
+		expect(params.get("metrics")).toBe("count,wins");
+	});
+
+	it("says there may be more rows when the backend hit the limit", async () => {
+		answerStatsAnd(async () =>
+			csvResponse(FILE, { "X-Row-Limit-Reached": "true" }),
+		);
+		renderPage();
+		await shown();
+		fireEvent.click(csvButton());
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.mayBeMore),
+		);
+		expect(EXPORT_NOTICE.mayBeMore).toBe(
+			"CSV has the first 100 rows; there may be more.",
+		);
+		expect(download.clicked).toHaveLength(1);
+	});
+
+	it("stays focused and busy while the file is prepared; another press sends nothing", async () => {
+		const answer = heldResponse();
+		answerStatsAnd(() => answer.promise);
+		renderPage();
+		await shown();
+		const button = csvButton();
+		button.focus();
+		fireEvent.click(button);
+
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		expect(button).toHaveAttribute("aria-busy", "true");
+		expect(button).toBeEnabled();
+		expect(button).toHaveFocus();
+		expect(button).toHaveTextContent("CSV");
+		expect(button.querySelector(".animate-spin")).not.toBeNull();
+		await exportSent(1);
+		fireEvent.click(button);
+		fireEvent.click(button);
+		await nextTask();
+		expect(exportCalls()).toHaveLength(1);
+
+		await answer.send(csvResponse(FILE));
+		await waitFor(() => expect(button).not.toHaveAttribute("aria-disabled"));
+		expect(button.querySelector(".animate-spin")).toBeNull();
+		expect(download.clicked).toHaveLength(1);
+	});
+
+	it.each([
+		["503", () => jsonResponse(503, {}), STATS_ERROR_TEXT.unavailable],
+		["429", () => jsonResponse(429, {}), STATS_ERROR_TEXT.busy],
+		["400", () => jsonResponse(HTTP_BAD_REQUEST, {}), STATS_ERROR_TEXT.range],
+		[
+			"an HTML page",
+			() =>
+				new Response("<!doctype html>", {
+					status: HTTP_OK,
+					headers: { "content-type": "text/html" },
+				}),
+			STATS_ERROR_TEXT.unavailable,
+		],
+	])(
+		"a %s saves no file and says why; the button works again",
+		async (_, answer, reason) => {
+			answerStatsAnd(async () => answer());
+			renderPage();
+			await shown();
+			fireEvent.click(csvButton());
+			await waitFor(() =>
+				expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.failed(reason)),
+			);
+			expect(download.clicked).toHaveLength(0);
+			expect(csvButton()).not.toHaveAttribute("aria-disabled");
+		},
+	);
+
+	it("a network failure says statistics are unavailable", async () => {
+		answerStatsAnd(() => Promise.reject(new TypeError("Failed to fetch")));
+		renderPage();
+		await shown();
+		fireEvent.click(csvButton());
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(
+				"CSV not downloaded: statistics are temporarily unavailable.",
+			),
+		);
+		expect(download.clicked).toHaveLength(0);
+	});
+
+	it("a session gone after the refresh says sign in again", async () => {
+		mockFetch.mockImplementation(async (input) => {
+			const url = String(input);
+			if (url.startsWith(EXPORT_PATH))
+				return jsonResponse(HTTP_UNAUTHORIZED, {});
+			if (url === "/api/auth/refresh")
+				return jsonResponse(HTTP_UNAUTHORIZED, {});
+			return jsonResponse(HTTP_OK, [{ event: "bidWon", count: 1 }]);
+		});
+		renderPage();
+		await shown();
+		fireEvent.click(csvButton());
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(
+				"CSV not downloaded: your session has expired. Please sign in again.",
+			),
+		);
+		expect(download.clicked).toHaveLength(0);
+	});
+
+	it("the same failure twice is announced twice (the line is cleared on start)", async () => {
+		answerStatsAnd(async () => jsonResponse(503, {}));
+		renderPage();
+		await shown();
+		const failed = EXPORT_NOTICE.failed(STATS_ERROR_TEXT.unavailable);
+		fireEvent.click(csvButton());
+		await waitFor(() => expect(noticeLine()).toHaveTextContent(failed));
+		fireEvent.click(csvButton());
+		expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.preparing);
+		await waitFor(() => expect(noticeLine()).toHaveTextContent(failed));
+		expect(exportCalls()).toHaveLength(2);
+	});
+
+	it("with every metric off, CSV and Copy say why and send nothing", async () => {
+		answerStatsAnd(async () => csvResponse(FILE));
+		const writeText = vi.fn(() => Promise.resolve());
+		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+		renderPage();
+		await shown();
+		fireEvent.click(tile(/^Events/));
+		fireEvent.click(tile(/^Wins/));
+		fireEvent.click(tile(/^eCPM avg/));
+
+		const copy = screen.getByRole("button", { name: "Copy CSV to clipboard" });
+		for (const button of [csvButton(), copy]) {
+			expect(button).toHaveAttribute("aria-disabled", "true");
+			expect(button).toHaveAccessibleDescription(EXPORT_TEXT.needsMetric);
+			fireEvent.click(button);
+		}
+		expect(screen.getByText(EXPORT_TEXT.needsMetric)).toBeVisible();
+		expect(exportCalls()).toHaveLength(0);
+		expect(writeText).not.toHaveBeenCalled();
+		expect(noticeLine()).toHaveTextContent("");
+
+		fireEvent.click(tile(/^Wins/));
+		expect(csvButton()).not.toHaveAttribute("aria-disabled");
+		expect(screen.queryByText(EXPORT_TEXT.needsMetric)).toBeNull();
+	});
+
+	it("an export pressed under other filters keeps its file but not its notices", async () => {
+		const first = heldResponse();
+		const second = heldResponse();
+		const answers = [first, second];
+		answerStatsAnd(() => answers.shift()?.promise ?? Promise.reject());
+		renderPage();
+		await shown();
+
+		// Failure after a range change: no notice
+		fireEvent.click(csvButton());
+		const [pressed] = await exportSent(1);
+		fireEvent.click(screen.getByRole("button", { name: /Dates \(UTC\)/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
+		expect(noticeLine()).toHaveTextContent("");
+		// Still busy with the old request: two exports never run at once. The new range is
+		// loading, yet the busy button stays enabled, so it keeps the focus
+		expect(csvButton()).toHaveAttribute("aria-disabled", "true");
+		expect(csvButton()).toBeEnabled();
+		await first.send(jsonResponse(503, {}));
+		// The notice is checked after the render that ends the export, not before it
+		await waitFor(() => expect(csvButton()).not.toHaveAttribute("aria-busy"));
+		expect(noticeLine()).toHaveTextContent("");
+
+		// Success after a range change: the file of the pressed range, no notice
+		await shown();
+		fireEvent.click(csvButton());
+		const [, pressedAgain] = await exportSent(2);
+		expect(pressedAgain.get("from")).not.toBe(pressed.get("from"));
+		fireEvent.click(screen.getByRole("button", { name: /Dates \(UTC\)/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Last 30 days" }));
+		await second.send(csvResponse(FILE, { "X-Row-Limit-Reached": "true" }));
+		await waitFor(() => expect(download.clicked).toHaveLength(1));
+		expect(download.clicked[0].download).toBe(
+			`stats_${pressedAgain.get("from")}_${pressedAgain.get("to")}.csv`,
+		);
+		await waitFor(() => expect(csvButton()).not.toHaveAttribute("aria-busy"));
+		expect(noticeLine()).toHaveTextContent("");
+	});
+
+	it("offline, the export fails at once with the unavailable message instead of waiting forever", async () => {
+		answerStatsAnd(() => Promise.reject(new TypeError("Failed to fetch")));
+		renderPage();
+		await shown();
+		onlineManager.setOnline(false);
+		try {
+			fireEvent.click(csvButton());
+			await waitFor(() =>
+				expect(noticeLine()).toHaveTextContent(
+					EXPORT_NOTICE.failed(STATS_ERROR_TEXT.unavailable),
+				),
+			);
+			expect(csvButton()).not.toHaveAttribute("aria-busy");
+		} finally {
+			onlineManager.setOnline(true);
+		}
+	});
+
+	it("saves the file even if the page is left while it is prepared", async () => {
+		const answer = heldResponse();
+		answerStatsAnd(() => answer.promise);
+		const { unmount } = renderPage();
+		await shown();
+		fireEvent.click(csvButton());
+		await exportSent(1);
+		unmount();
+
+		await answer.send(csvResponse(FILE));
+		await waitFor(() => expect(download.clicked).toHaveLength(1));
+		expect(download.clicked[0].download).toMatch(/^stats_.+\.csv$/);
+	});
+
+	it("a file that cannot be saved says so, and the next press sends again", async () => {
+		answerStatsAnd(async () => csvResponse(FILE));
+		download.createUrl.mockImplementationOnce(() => {
+			throw new Error("quota");
+		});
+		renderPage();
+		await shown();
+		fireEvent.click(csvButton());
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(
+				EXPORT_NOTICE.failed(STATS_ERROR_TEXT.unavailable),
+			),
+		);
+		expect(download.clicked).toHaveLength(0);
+
+		fireEvent.click(csvButton());
+		await waitFor(() => expect(download.clicked).toHaveLength(1));
+		expect(exportCalls()).toHaveLength(2);
+	});
+
+	it("two presses in one task send one request", async () => {
+		const answer = heldResponse();
+		answerStatsAnd(() => answer.promise);
+		renderPage();
+		await shown();
+		// One act: no render between the presses, as with a fast double click
+		act(() => {
+			csvButton().click();
+			csvButton().click();
+		});
+		await exportSent(1);
+		await nextTask();
+		expect(exportCalls()).toHaveLength(1);
+
+		await answer.send(csvResponse(FILE));
+		await waitFor(() => expect(download.clicked).toHaveLength(1));
+		await waitFor(() => expect(csvButton()).not.toHaveAttribute("aria-busy"));
+		expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done);
+	});
+
+	it("a range change clears the notice; Copy still copies the shown rows itself", async () => {
+		answerStatsAnd(async () => csvResponse(FILE));
+		const writeText = vi.fn((_text: string) => Promise.resolve());
+		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+		renderPage();
+		await shown();
+		fireEvent.click(csvButton());
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done),
+		);
+		fireEvent.click(screen.getByRole("button", { name: /Dates \(UTC\)/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
+		expect(noticeLine()).toHaveTextContent("");
+
+		await shown();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Copy CSV to clipboard" }),
+		);
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent("CSV copied to the clipboard."),
+		);
+		expect(writeText.mock.calls[0][0]).toContain("bidWon");
+		expect(exportCalls()).toHaveLength(1);
 	});
 });
