@@ -210,7 +210,7 @@ export default function MyAdsPage() {
 		body = <EmptyList />;
 	} else {
 		body = (
-			<div className="md:overflow-hidden md:rounded-card md:border md:border-border md:bg-surface">
+			<div className="md:overflow-x-auto md:overflow-y-hidden md:rounded-card md:border md:border-border md:bg-surface">
 				<table className="w-full text-left text-sm max-md:block">
 					<caption className="sr-only">{MY_ADS_TEXT.title}</caption>
 					<thead className="text-xs text-muted max-md:sr-only">

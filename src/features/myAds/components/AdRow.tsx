@@ -17,6 +17,9 @@ type Props = {
 	onAskDelete: (ad: MyAd) => void;
 };
 
+/** A squeezed actions column moves a whole button to the next line; its label never breaks. */
+const ROW_BUTTON_CLASSES = "shrink-0 whitespace-nowrap";
+
 /**
  * The column name, read out on phones only. There the row is a card (its display changes),
  * and some screen readers then drop the table semantics and the column headers with them.
@@ -47,7 +50,7 @@ export function AdRow({
 
 	return (
 		<tr className="border-border max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:rounded-card max-md:border max-md:bg-surface max-md:p-4 md:border-t">
-			<td className="max-md:col-start-1 max-md:row-start-1 md:max-w-xs md:px-4 md:py-3">
+			<td className="max-md:col-start-1 max-md:row-start-1 md:max-w-56 md:px-4 md:py-3 lg:max-w-xs">
 				{/* A flex box inside the cell: `display: flex` on the td would drop its table role */}
 				<div className="flex min-w-0 items-center gap-3">
 					<CreativeThumb preview={ad.preview} />
@@ -87,7 +90,7 @@ export function AdRow({
 					<Button
 						size="sm"
 						aria-disabled={toggling || undefined}
-						className={WAITING_CLASSES}
+						className={cn(ROW_BUTTON_CLASSES, WAITING_CLASSES)}
 						onClick={() => {
 							if (!toggling) onToggle(ad);
 						}}
@@ -98,7 +101,7 @@ export function AdRow({
 						size="sm"
 						variant="dangerQuiet"
 						aria-disabled={deleting || undefined}
-						className={WAITING_CLASSES}
+						className={cn(ROW_BUTTON_CLASSES, WAITING_CLASSES)}
 						onClick={() => {
 							if (!deleting) onAskDelete(ad);
 						}}
