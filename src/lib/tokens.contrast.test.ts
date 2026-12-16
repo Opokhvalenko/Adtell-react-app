@@ -51,6 +51,10 @@ const TEXT_PAIRS: [string, string][] = [
 	["accent-ink", "accent-soft"],
 	["danger", "page"],
 	["danger", "surface"],
+	// The quiet Delete on hover
+	["danger", "surface-2"],
+	// «HTML» / «No preview» in the thumbnail box, and the Paused badge
+	["muted", "surface-2"],
 ];
 const GRAPHIC_PAIRS: [string, string][] = [
 	["accent", "surface"],

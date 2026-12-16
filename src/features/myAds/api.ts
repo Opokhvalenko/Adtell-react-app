@@ -8,7 +8,7 @@ import {
 } from "@/lib/requestError";
 import { reportError } from "@/reporting/errors";
 import { MY_ADS_ERROR_TEXT } from "./myAdsText";
-import type { MyAd } from "./types";
+import type { MyAd, MyAdPreview, UpdatedAd } from "./types";
 
 /** The signed-in account's own line items; the BE answers 404 for anyone else's id. */
 export const MY_ADS_URL = `${API_BASE}/adserver/line-items`;
@@ -28,8 +28,37 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** Keeps only the fields the page reads, each checked; `null` when one is missing or wrong. */
-function toMyAd(v: unknown): MyAd | null {
+/**
+ * A stored creative image on this site, exactly the BE's key shape (a v4 UUID, lower case).
+ * The url stays relative: it is same-origin through the `/api` rewrite, so it is not given
+ * `API_BASE` (which would also let a different host past this check).
+ */
+const CREATIVE_IMAGE_URL =
+	/^\/api\/creative-images\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+const NO_PREVIEW: MyAdPreview = Object.freeze({ kind: "none" });
+
+/**
+ * The preview the answer gives, or `undefined` when it has none that can be read. Only an
+ * image on this site's creative route becomes an `<img>`; any other url is not trusted.
+ */
+function toPreview(v: unknown): MyAdPreview | undefined {
+	if (!isRecord(v)) return undefined;
+	if (v.kind === "image") {
+		return typeof v.url === "string" && CREATIVE_IMAGE_URL.test(v.url)
+			? { kind: "image", url: v.url }
+			: undefined;
+	}
+	if (v.kind === "html") return { kind: "html" };
+	if (v.kind === "none") return NO_PREVIEW;
+	return undefined;
+}
+
+/**
+ * Keeps only the fields the page reads, each checked; `null` when one is missing or wrong.
+ * A missing or unreadable `preview` never drops the ad: it is left out here (see `UpdatedAd`).
+ */
+function toUpdatedAd(v: unknown): UpdatedAd | null {
 	if (!isRecord(v)) return null;
 	const { id, name, sizes, active, createdAt } = v;
 	if (
@@ -42,7 +71,16 @@ function toMyAd(v: unknown): MyAd | null {
 	) {
 		return null;
 	}
-	return { id, name, sizes, active, createdAt };
+	const ad: UpdatedAd = { id, name, sizes, active, createdAt };
+	const preview = toPreview(v.preview);
+	if (preview) ad.preview = preview;
+	return ad;
+}
+
+/** A listed ad without a readable preview shows «No preview». */
+function toMyAd(v: unknown): MyAd | null {
+	const ad = toUpdatedAd(v);
+	return ad && { ...ad, preview: ad.preview ?? NO_PREVIEW };
 }
 
 function adUrl(id: string): string {
@@ -80,18 +118,19 @@ export async function fetchMyAds(): Promise<MyAd[]> {
 /**
  * Pauses (`false`) or resumes (`true`) one ad and returns it as the server now has it.
  * `null`: the change was made but the answer could not be read, so the list should be reloaded.
+ * No `preview` in the result: the answer had none to read, so the list keeps the one it shows.
  */
 export async function setAdActive(
 	id: string,
 	active: boolean,
-): Promise<MyAd | null> {
+): Promise<UpdatedAd | null> {
 	const res = await apiFetch(adUrl(id), {
 		method: "PATCH",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ active }),
 	});
 	if (!res.ok) throw new MyAdsRequestError(res.status);
-	return toMyAd(await res.json().catch(() => null));
+	return toUpdatedAd(await res.json().catch(() => null));
 }
 
 /** 404 counts as done: the ad is already gone (deleted in another tab), which is what was asked. */

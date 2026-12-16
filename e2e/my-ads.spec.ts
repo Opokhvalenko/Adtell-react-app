@@ -9,6 +9,12 @@ const HTTP_SERVER_ERROR = 500;
 /** The page retries a 5xx twice before it shows the error. */
 const FAILED_TRIES = 3;
 const PHONE = { width: 320, height: 640 };
+
+/** "rgb(r, g, b)" or "rgba(r, g, b, a)" → [r, g, b] */
+function channelsOf(color: string): [number, number, number] {
+	const [r = 0, g = 0, b = 0] = (color.match(/\d+(\.\d+)?/g) ?? []).map(Number);
+	return [r, g, b];
+}
 /** Enough for the page's two retries of a 5xx (1 s + 2 s) and the answer. */
 const RETRIES_MS = 15_000;
 
@@ -24,7 +30,17 @@ type Ad = {
 	active: boolean;
 	creativeId: string;
 	createdAt: string;
+	preview: { kind: "image"; url: string } | { kind: "html" } | { kind: "none" };
 };
+
+/** A 1×1 PNG: the stored creative image the BE serves at `/api/creative-images/<uuid>`. */
+const PNG = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+	"base64",
+);
+const IMAGE_PATH = "/api/creative-images/3f2b8c1e-9a4d-4e7f-8b6a-1c2d3e4f5a6b";
+const BROKEN_IMAGE_PATH =
+	"/api/creative-images/0a1b2c3d-4e5f-4a7b-9c8d-7e6f5a4b3c2d";
 
 function ad(id: string, name: string, active: boolean, createdAt: string): Ad {
 	return {
@@ -39,7 +55,17 @@ function ad(id: string, name: string, active: boolean, createdAt: string): Ad {
 		active,
 		creativeId: `c-${id}`,
 		createdAt,
+		preview: { kind: "image", url: IMAGE_PATH },
 	};
+}
+
+function serveImages(api: ApiMock): void {
+	api.set(`GET ${IMAGE_PATH}`, {
+		status: HTTP_OK,
+		contentType: "image/png",
+		body: PNG,
+	});
+	api.set(`GET ${BROKEN_IMAGE_PATH}`, { status: HTTP_NOT_FOUND });
 }
 
 const WINTER = ad(
@@ -81,6 +107,7 @@ function serveAds(api: ApiMock, start: Ad[]): { ads: Ad[] } {
 test.describe("My ads", () => {
 	test.beforeEach(async ({ page, api }) => {
 		await signIn(page, api);
+		serveImages(api);
 	});
 
 	test("opens from the advertiser menu and lists the ads newest first", async ({
@@ -157,6 +184,65 @@ test.describe("My ads", () => {
 		expect(api.count(`DELETE /api/adserver/line-items/${WINTER.id}`)).toBe(1);
 	});
 
+	test("each row shows its creative: an image, «HTML», or «No preview» (also for a broken image); Delete ad is quiet", async ({
+		page,
+		api,
+	}) => {
+		const html = {
+			...ad("65a1b2c3d4e5f60718293a03", "Rich HTML", true, BANNER.createdAt),
+			preview: { kind: "html" as const },
+		};
+		const broken = {
+			...ad("65a1b2c3d4e5f60718293a04", "Gone image", true, BANNER.createdAt),
+			preview: { kind: "image" as const, url: BROKEN_IMAGE_PATH },
+		};
+		const outside = {
+			...ad("65a1b2c3d4e5f60718293a05", "Outside url", true, BANNER.createdAt),
+			preview: { kind: "image" as const, url: "https://evil.example/x.png" },
+		};
+		serveAds(api, [WINTER, html, broken, outside]);
+		await page.goto("/ads/mine");
+
+		const cellOf = (name: string) =>
+			page.getByRole("cell", { name, exact: true });
+		const image = cellOf(WINTER.name).locator("img");
+		await expect(image).toHaveAttribute("src", IMAGE_PATH);
+		// Decoded, not just requested
+		await expect
+			.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
+			.toBe(1);
+		await expect(cellOf(html.name)).toContainText("HTML");
+		await expect(cellOf(html.name).locator("img, iframe")).toHaveCount(0);
+		await expect(cellOf(broken.name)).toContainText("No preview");
+		await expect(cellOf(broken.name).locator("img")).toHaveCount(0);
+		// Not trusted, so never requested: the `violations` fixture fails on any outside host
+		await expect(cellOf(outside.name)).toContainText("No preview");
+		await expect(cellOf(outside.name).locator("img")).toHaveCount(0);
+
+		// Delete ad has the plain button's fill (no solid red) and red, not white, text
+		// Both read in one frame, so a colour transition cannot split them
+		const buttonOf = (name: string) =>
+			page.getByRole("button", { name, exact: true }).elementHandle();
+		const [del, pause] = await page.evaluate(
+			(buttons) =>
+				buttons.map((el) => {
+					if (!el) throw new Error("button not found");
+					const s = getComputedStyle(el);
+					return { color: s.color, background: s.backgroundColor };
+				}),
+			[
+				await buttonOf(`Delete ad ${WINTER.name}`),
+				await buttonOf(`Pause ${WINTER.name}`),
+			],
+		);
+		expect(del.background).toBe(pause.background);
+		// channelsOf reads only rgb(); another colour space must fail here, not pass wrongly
+		expect(del.color).toMatch(/^rgba?\(/);
+		const [red, green, blue] = channelsOf(del.color);
+		expect(red).toBeGreaterThan(green);
+		expect(red).toBeGreaterThan(blue);
+	});
+
 	test("no ads: says so and links to Create ad", async ({ page, api }) => {
 		serveAds(api, []);
 		await page.goto("/ads/mine");
@@ -206,6 +292,14 @@ test.describe("My ads", () => {
 			() => document.documentElement.scrollWidth - window.innerWidth,
 		);
 		expect(overflow).toBeLessThanOrEqual(0);
+		// The thumbnail sits left of the name, on the same line
+		const nameCell = page.getByRole("cell", { name: WINTER.name, exact: true });
+		const thumb = await nameCell.locator("img").boundingBox();
+		const name = await nameCell.getByTitle(WINTER.name).boundingBox();
+		if (!thumb || !name) throw new Error("thumbnail or name not laid out");
+		expect(thumb.x + thumb.width).toBeLessThanOrEqual(name.x);
+		expect(thumb.y).toBeLessThan(name.y + name.height);
+		expect(name.y).toBeLessThan(thumb.y + thumb.height);
 		// Column headings are for screen readers only on phones
 		await expect(
 			page.getByRole("columnheader", { name: "Size" }),

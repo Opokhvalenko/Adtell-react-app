@@ -28,6 +28,10 @@ const AD_1: MyAd = {
 	sizes: ["300x250"],
 	active: true,
 	createdAt: "2026-12-14T06:27:00.000Z",
+	preview: {
+		kind: "image",
+		url: "/api/creative-images/3f2b8c1e-9a4d-4e7f-8b6a-1c2d3e4f5a6b",
+	},
 };
 const AD_2: MyAd = {
 	id: "a2",
@@ -35,6 +39,7 @@ const AD_2: MyAd = {
 	sizes: [],
 	active: true,
 	createdAt: "2026-12-13T18:02:00.000Z",
+	preview: { kind: "html" },
 };
 
 const server = createFakeServer();
@@ -159,6 +164,44 @@ describe("useMyAds", () => {
 			json(HTTP_OK, { ...AD_1, active: false }),
 		);
 		await waitFor(() => expect(sent("GET", MY_ADS_URL)).toHaveLength(3));
+	});
+
+	it("a pause answer without a preview (older server) keeps the row's preview", async () => {
+		const { result } = await renderLoaded([AD_1, AD_2]);
+		act(() => {
+			void result.current.setActive(AD_1.id, false);
+		});
+		const { preview: _, ...noPreview } = AD_1;
+		await answer(
+			"PATCH",
+			`${MY_ADS_URL}/${AD_1.id}`,
+			json(HTTP_OK, { ...noPreview, active: false }),
+		);
+		await waitFor(() =>
+			expect(result.current.query.data).toEqual([
+				{ ...AD_1, active: false },
+				AD_2,
+			]),
+		);
+	});
+
+	it("a pause answer with a preview replaces the row's preview", async () => {
+		const { result } = await renderLoaded([AD_1, AD_2]);
+		act(() => {
+			void result.current.setActive(AD_1.id, false);
+		});
+		await answer(
+			"PATCH",
+			`${MY_ADS_URL}/${AD_1.id}`,
+			json(HTTP_OK, { ...AD_1, active: false, preview: { kind: "none" } }),
+		);
+		await waitFor(() =>
+			expect(result.current.query.data?.[0]).toEqual({
+				...AD_1,
+				active: false,
+				preview: { kind: "none" },
+			}),
+		);
 	});
 
 	it("pause of an ad deleted elsewhere (404) rejects and reloads the list", async () => {

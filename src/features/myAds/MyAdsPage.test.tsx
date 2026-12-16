@@ -52,6 +52,10 @@ const UNICODE: MyAd = {
 	sizes: ["300x250"],
 	active: true,
 	createdAt: "2026-12-14T06:27:00.000Z",
+	preview: {
+		kind: "image",
+		url: "/api/creative-images/3f2b8c1e-9a4d-4e7f-8b6a-1c2d3e4f5a6b",
+	},
 };
 const LONG: MyAd = {
 	id: "a3",
@@ -59,6 +63,7 @@ const LONG: MyAd = {
 	sizes: ["728x90", "970x90"],
 	active: false,
 	createdAt: SAME_TIME,
+	preview: { kind: "none" },
 };
 /** Same `createdAt` as LONG and a smaller id: the server's order is kept, never re-sorted. */
 const NO_SIZE: MyAd = {
@@ -67,6 +72,7 @@ const NO_SIZE: MyAd = {
 	sizes: [],
 	active: true,
 	createdAt: SAME_TIME,
+	preview: { kind: "html" },
 };
 const ADS = [UNICODE, LONG, NO_SIZE];
 
@@ -234,12 +240,36 @@ describe("MyAdsPage — states", () => {
 		expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
 	});
 
+	it("success: each row shows its creative's preview before the name", async () => {
+		await renderWith(ADS);
+		const [first] = within(rowOf(UNICODE)).getAllByRole("cell");
+		const image = first.querySelector("img");
+		expect(image).toHaveAttribute(
+			"src",
+			UNICODE.preview.kind === "image" ? UNICODE.preview.url : "",
+		);
+		expect(
+			image?.compareDocumentPosition(within(first).getByText(UNICODE.name)),
+		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(
+			within(rowOf(NO_SIZE)).getByText(MY_ADS_TEXT.previewHtml),
+		).toBeInTheDocument();
+		expect(
+			within(rowOf(LONG)).getByText(MY_ADS_TEXT.previewNone),
+		).toBeInTheDocument();
+		expect(rowOf(NO_SIZE).querySelector("img, iframe")).toBeNull();
+		expect(rowOf(LONG).querySelector("img")).toBeNull();
+	});
+
 	it("success: rows in the server's order with name, sizes, status as text and date", async () => {
 		await renderWith(ADS);
 		const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
-		expect(
-			rows.map((r) => within(r).getAllByRole("cell")[0].textContent),
-		).toEqual(ADS.map((a) => a.name));
+		// The preview box is decorative: the first cell is named by the ad's name only
+		rows.forEach((r, i) => {
+			expect(within(r).getAllByRole("cell")[0]).toHaveAccessibleName(
+				ADS[i].name,
+			);
+		});
 
 		expect(within(rowOf(UNICODE)).getByText("300×250")).toBeVisible();
 		// On phones the card cells are named for screen readers (hidden from `md` by CSS)
@@ -280,6 +310,13 @@ describe("MyAdsPage — states", () => {
 		expect(button(`${MY_ADS_TEXT.pause} ${UNICODE.name}`)).toBeVisible();
 		expect(button(`${MY_ADS_TEXT.resume} ${LONG.name}`)).toBeVisible();
 		expect(button(`${MY_ADS_TEXT.deleteAd} ${UNICODE.name}`)).toBeVisible();
+		// Quiet on every row; only the dialog's Delete is solid red
+		expect(button(`${MY_ADS_TEXT.deleteAd} ${UNICODE.name}`)).toHaveClass(
+			"text-danger",
+		);
+		expect(
+			button(`${MY_ADS_TEXT.deleteAd} ${UNICODE.name}`).className,
+		).not.toMatch(/\bbg-red-/);
 	});
 });
 
@@ -407,6 +444,10 @@ describe("MyAdsPage — Delete", () => {
 				.getAllByRole("button")
 				.map((b) => b.textContent),
 		).toEqual([DELETE_DIALOG_TEXT.cancel, DELETE_DIALOG_TEXT.confirm]);
+		// The confirm step keeps the solid red the rows no longer use
+		expect(
+			within(dialog).getByRole("button", { name: DELETE_DIALOG_TEXT.confirm }),
+		).toHaveClass("bg-red-700");
 		expect(server.sent("DELETE", adUrl(UNICODE))).toHaveLength(0);
 	});
 
