@@ -9,6 +9,29 @@ const HTTP_SERVER_ERROR = 500;
 /** The page retries a 5xx twice before it shows the error. */
 const FAILED_TRIES = 3;
 const PHONE = { width: 320, height: 640 };
+/** 768: the narrowest table (`md`, the tightest fit); 824: where AFE-R66 saw «Delete ad» wrap. */
+const NARROW_DESKTOPS = [
+	{ width: 768, height: 800 },
+	{ width: 824, height: 800 },
+];
+/**
+ * Many sizes widen the Size column, which squeezes the buttons' column. The form sells 4;
+ * 12 is what the BE could still return, the worst case for the buttons.
+ */
+const WORST_CASE_SIZES = [
+	"970x90",
+	"728x90",
+	"300x250",
+	"320x50",
+	"160x600",
+	"300x600",
+	"970x250",
+	"336x280",
+	"320x100",
+	"468x60",
+	"250x250",
+	"120x600",
+];
 
 /** "rgb(r, g, b)" or "rgba(r, g, b, a)" → [r, g, b] */
 function channelsOf(color: string): [number, number, number] {
@@ -275,6 +298,99 @@ test.describe("My ads", () => {
 		await page.getByRole("button", { name: "Try again" }).click();
 		await expect(
 			page.getByRole("cell", { name: WINTER.name, exact: true }),
+		).toBeVisible();
+	});
+
+	test("at narrow desktop widths long names never break a row button onto two lines, and the table fits its box", async ({
+		page,
+		api,
+	}) => {
+		const longName =
+			"Winter sale banner for the whole family with free delivery across the country";
+		const active = {
+			...ad("65a1b2c3d4e5f60718293a06", longName, true, BANNER.createdAt),
+			sizes: WORST_CASE_SIZES,
+		};
+		// Paused, so its row has the longer «Resume» (and «Resuming…» on the way)
+		const paused = {
+			...ad(
+				"65a1b2c3d4e5f60718293a07",
+				`${longName} 2`,
+				false,
+				BANNER.createdAt,
+			),
+			sizes: WORST_CASE_SIZES,
+		};
+		serveAds(api, [active, paused]);
+		await page.goto("/ads/mine");
+
+		const checkRows = async (labels: string[]) => {
+			const buttons = labels.map((name) =>
+				page.getByRole("button", { name, exact: true }),
+			);
+			for (const viewport of NARROW_DESKTOPS) {
+				await page.setViewportSize(viewport);
+				for (const button of buttons) {
+					await expect(button).toBeVisible();
+					// The button's first node is its visible label; the ad name after it is sr-only
+					const lines = await button.evaluate((el) => {
+						const label = el.firstChild;
+						if (label?.nodeType !== Node.TEXT_NODE) {
+							throw new Error("the label is not the button's first node");
+						}
+						const range = document.createRange();
+						range.selectNodeContents(label);
+						return new Set(
+							Array.from(range.getClientRects(), (r) => Math.round(r.top)),
+						).size;
+					});
+					expect(lines, `${viewport.width} px`).toBe(1);
+				}
+				// The whole table fits its rounded box: no button behind its edge or a scrollbar
+				const spill = await page
+					.getByRole("table", { name: "My ads" })
+					.evaluate((el) => {
+						const box = el.parentElement;
+						if (!box) throw new Error("table box not found");
+						return box.scrollWidth - box.clientWidth;
+					});
+				expect(spill, `${viewport.width} px`).toBeLessThanOrEqual(0);
+				const overflow = await page.evaluate(
+					() => document.documentElement.scrollWidth - window.innerWidth,
+				);
+				expect(overflow, `${viewport.width} px`).toBeLessThanOrEqual(0);
+			}
+		};
+
+		await checkRows([
+			`Pause ${active.name}`,
+			`Delete ad ${active.name}`,
+			`Resume ${paused.name}`,
+			`Delete ad ${paused.name}`,
+		]);
+
+		// While the requests are on their way the labels are the longest: «Pausing…», «Resuming…»
+		const releasePause = api.hold(
+			`PATCH /api/adserver/line-items/${active.id}`,
+		);
+		const releaseResume = api.hold(
+			`PATCH /api/adserver/line-items/${paused.id}`,
+		);
+		await page
+			.getByRole("button", { name: `Pause ${active.name}`, exact: true })
+			.click();
+		await page
+			.getByRole("button", { name: `Resume ${paused.name}`, exact: true })
+			.click();
+		await checkRows([`Pausing… ${active.name}`, `Resuming… ${paused.name}`]);
+		releasePause();
+		releaseResume();
+		// Both requests finished: each row shows its new label
+		await expect(
+			page.getByRole("button", { name: `Resume ${active.name}`, exact: true }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: `Pause ${paused.name}`, exact: true }),
 		).toBeVisible();
 	});
 
