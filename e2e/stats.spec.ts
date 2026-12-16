@@ -301,7 +301,7 @@ test.describe("Stats CSV export", () => {
 	});
 
 	for (const size of [SMALL_PHONE, PHONE]) {
-		test(`at ${size.width} px the longest notice does not move the table`, async ({
+		test(`at ${size.width} px the longest notice moves neither the table nor its own first line`, async ({
 			page,
 			api,
 		}) => {
@@ -311,11 +311,19 @@ test.describe("Stats CSV export", () => {
 				status: HTTP_UNAUTHORIZED,
 				body: { error: "Unauthorized" },
 			});
+			const release = api.hold(EXPORT);
 			const before = await frame(page).boundingBox();
 			await csvButton(page).click();
+			// One line while it is prepared, two once it fails: the text starts at the same place
+			await expect(notice(page)).toHaveText("Preparing the CSV…");
+			await expect(notice(page)).toHaveCount(1);
+			const preparing = await notice(page).boundingBox();
+			release();
 			await expect(notice(page)).toHaveText(
 				"CSV not downloaded: your session has expired. Please sign in again.",
 			);
+			const failed = await notice(page).boundingBox();
+			expect(failed?.y).toBe(preparing?.y);
 			const after = await frame(page).boundingBox();
 			expect(after?.y).toBe(before?.y);
 		});

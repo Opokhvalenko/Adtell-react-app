@@ -54,6 +54,12 @@ export const EXPORT_NOTICE = {
 		`CSV not downloaded: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`,
 } as const;
 
+/** The filters a notice belongs to. Metrics are always in `METRIC_KEYS` order (`toggleMetricKey`,
+ * saved views), so equal sets give equal keys. */
+function statsFiltersKey(q: StatsQuery): string {
+	return `${q.from}|${q.to}|${q.groupBy}|${q.metrics.join(",")}`;
+}
+
 export default function StatsPage() {
 	const [to, setTo] = useState(utcToday);
 	const [from, setFrom] = useState(() =>
@@ -148,20 +154,27 @@ export default function StatsPage() {
 		}
 	}
 
-	// A notice about the previous range must not stay under a new one
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change only
-	useEffect(() => setNotice(""), [from, to, groupBy]);
+	// A string, not the array: a saved view loaded with the same metrics changes nothing
+	const metricsKey = selectedMetrics.join(",");
 
-	// The filters on screen, Group by before its debounce: an export pressed under other filters
-	// keeps its file but not its notice
-	// Group by switched away and back mid-export clears «Preparing…» and still shows «downloaded»:
+	// A notice about the previous filters (range, Group by, shown metrics) must not stay under new ones
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change only
+	useEffect(() => setNotice(""), [from, to, groupBy, metricsKey]);
+
+	// The filters on screen, Group by before its debounce: an export or copy pressed under other
+	// filters keeps its file or clipboard text but not its notice
+	// Filters switched away and back mid-export clear «Preparing…» and still show «downloaded»:
 	// the file is of the filters on screen again, so that notice is true
-	const filtersKey = `${from}|${to}|${groupBy}`;
+	const filtersKey = statsFiltersKey({
+		from,
+		to,
+		groupBy,
+		metrics: selectedMetrics,
+	});
 	const filtersKeyRef = useRef(filtersKey);
 	filtersKeyRef.current = filtersKey;
 	const { exportStats, exporting } = useStatsExport({
-		isCurrent: (q) =>
-			filtersKeyRef.current === `${q.from}|${q.to}|${q.groupBy}`,
+		isCurrent: (q) => filtersKeyRef.current === statsFiltersKey(q),
 		onDone: ({ rowLimitReached }) =>
 			setNotice(rowLimitReached ? EXPORT_NOTICE.mayBeMore : EXPORT_NOTICE.done),
 		onFailed: (e) => setNotice(EXPORT_NOTICE.failed(statsErrorMessage(e))),
@@ -199,14 +212,17 @@ export default function StatsPage() {
 	const copyCSV = async () => {
 		// Clear first, so the same message is announced again on a second copy
 		setNotice("");
+		const pressedKey = filtersKey;
+		let copied = true;
 		try {
 			await navigator.clipboard.writeText(
 				rowsToCsv(visibleRows(data, selectedMetrics)),
 			);
-			setNotice(COPY_TEXT.done);
 		} catch {
-			setNotice(COPY_TEXT.failed);
+			copied = false;
 		}
+		if (filtersKeyRef.current !== pressedKey) return;
+		setNotice(copied ? COPY_TEXT.done : COPY_TEXT.failed);
 	};
 
 	return (
@@ -253,8 +269,9 @@ export default function StatsPage() {
 				/>
 
 				{/* Reserved space above the rows, so both signs are seen where the rows change; two
-				    lines on a phone, where the longest export notice wraps (e2e checks no jump) */}
-				<div className="flex min-h-10 flex-wrap items-center gap-x-4 text-sm text-muted sm:min-h-5">
+				    lines on a phone, where the longest export notice wraps; there the text starts at the
+				    top, so one line and two lines begin at the same place (e2e checks both) */}
+				<div className="flex min-h-10 flex-wrap content-start items-start gap-x-4 text-sm text-muted sm:min-h-5 sm:content-normal sm:items-center">
 					<output>{notice}</output>
 					{refreshing && (
 						<span className="flex items-center gap-1.5">
