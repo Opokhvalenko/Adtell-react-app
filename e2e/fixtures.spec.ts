@@ -15,6 +15,32 @@ test.describe("network fixture", () => {
 		violations.length = 0;
 	});
 
+	test("answers story pictures from the table, and records one it does not hold", async ({
+		page,
+		violations,
+	}) => {
+		await page.goto("/");
+		// As an image, the way the feed loads it (the CSP allows `img-src https:`, not `fetch`)
+		const results = await page.evaluate(async () => {
+			const load = (url: string) =>
+				new Promise<string>((resolve) => {
+					const image = new Image();
+					image.onload = () => resolve("load");
+					image.onerror = () => resolve("error");
+					image.src = url;
+				});
+			return [
+				await load("https://img.example/1.png"),
+				await load("https://img.example/missing.png"),
+			];
+		});
+		expect(results).toEqual(["load", "error"]);
+		expect(violations).toEqual([
+			"unmocked story picture: GET https://img.example/missing.png",
+		]);
+		violations.length = 0;
+	});
+
 	test("records an /uploads path too, not only /api", async ({
 		page,
 		violations,

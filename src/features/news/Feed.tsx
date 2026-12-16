@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { useAuctionForSlots } from "@/lib/ads/boot";
+import { cn } from "@/lib/cn";
 import {
 	formatAbsoluteDate,
 	formatArticleDate,
@@ -28,6 +29,7 @@ import { sourceHue } from "@/lib/sourceHue";
 import { splitStoryTag } from "@/lib/storyTag";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import type { FeedItem } from "@/types/feed";
+import { STORY_IMAGE_BOX, StoryImage } from "./StoryImage";
 import { useFeed } from "./useFeed";
 
 export const FEED_TEXT = {
@@ -55,6 +57,11 @@ export const storyCount = (n: number) =>
 /** On narrow screens the one inline ad sits after this many stories. */
 const IN_FEED_AD_AFTER = 6;
 const SKELETON_ROWS = 5;
+/** Fixed placeholder rows: stable keys, never reordered. */
+const SKELETON_ROW_KEYS = Array.from(
+	{ length: SKELETON_ROWS },
+	(_, i) => `skeleton-row-${i}`,
+);
 
 /**
  * The newest story date: shows honestly how fresh the feed is. It is not when the feed was
@@ -253,7 +260,8 @@ function LeadStory({ item, actionLabel }: StoryProps) {
 	const { tag, title } = splitStoryTag(item.title);
 	return (
 		<article className="group relative rounded-card border border-border bg-surface p-5 transition-colors duration-150 hover:border-accent sm:p-6">
-			<p className="mb-3 text-xs font-medium uppercase tracking-wider text-accent">
+			<StoryImage url={item.image} variant="lead" />
+			<p className="mb-3 mt-4 text-xs font-medium uppercase tracking-wider text-accent">
 				{FEED_TEXT.topStory}
 			</p>
 			<StoryMeta item={item} tag={tag} />
@@ -283,27 +291,30 @@ function LeadStory({ item, actionLabel }: StoryProps) {
 function StoryRow({ item, actionLabel }: StoryProps) {
 	const { tag, title } = splitStoryTag(item.title);
 	return (
-		<article className="group relative -mx-4 rounded-card px-4 py-4 transition-colors duration-150 hover:bg-surface sm:-mx-5 sm:px-5">
-			<StoryMeta item={item} tag={tag} />
-			<h2
-				className="mt-1.5 line-clamp-2 text-base font-semibold leading-snug text-fg"
-				title={item.title}
-			>
-				{title}
-			</h2>
-			{item.excerpt && (
-				<p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">
-					{item.excerpt}
-				</p>
-			)}
-			<div className="mt-2 flex items-center justify-between gap-4">
-				<StoryStats item={item} />
-				<StoryLink
-					item={item}
-					actionLabel={actionLabel}
-					className={LINK_OVERLAY}
-				/>
+		<article className="group relative -mx-4 flex items-start gap-4 rounded-card px-4 py-4 transition-colors duration-150 hover:bg-surface sm:-mx-5 sm:px-5">
+			<div className="min-w-0 flex-1">
+				<StoryMeta item={item} tag={tag} />
+				<h2
+					className="mt-1.5 line-clamp-2 text-base font-semibold leading-snug text-fg"
+					title={item.title}
+				>
+					{title}
+				</h2>
+				{item.excerpt && (
+					<p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">
+						{item.excerpt}
+					</p>
+				)}
+				<div className="mt-2 flex items-center justify-between gap-4">
+					<StoryStats item={item} />
+					<StoryLink
+						item={item}
+						actionLabel={actionLabel}
+						className={LINK_OVERLAY}
+					/>
+				</div>
 			</div>
+			<StoryImage url={item.image} variant="row" />
 		</article>
 	);
 }
@@ -325,15 +336,37 @@ function FeedSkeleton({ paused }: { paused: boolean }) {
 			<div aria-hidden="true" aria-busy="true" className="animate-pulse">
 				<div className="mb-3 h-3 w-32 rounded bg-surface-2" />
 				<div className="mb-3 h-9 w-56 rounded bg-surface-2" />
-				<div className="mb-10 h-3 w-48 rounded bg-surface-2" />
-				{Array.from({ length: SKELETON_ROWS }, (_, i) => (
-					// biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholder rows
-					<div key={i} className="border-t border-border py-4">
-						<div className="mb-2 h-3 w-40 rounded bg-surface-2" />
-						<div className="mb-2 h-4 w-full rounded bg-surface-2" />
-						<div className="h-4 w-2/3 rounded bg-surface-2" />
-					</div>
-				))}
+				<div className="mb-8 h-3 w-48 rounded bg-surface-2" />
+				{/* The lead card and the row pictures in their real boxes, so nothing moves */}
+				<div
+					data-testid="feed-skeleton-lead"
+					className="rounded-card border border-border p-5 sm:p-6"
+				>
+					<div
+						className={cn(STORY_IMAGE_BOX.lead, "rounded-control bg-surface-2")}
+					/>
+					<div className="mb-3 mt-4 h-3 w-24 rounded bg-surface-2" />
+					<div className="mb-2 h-6 w-full rounded bg-surface-2" />
+					<div className="h-6 w-2/3 rounded bg-surface-2" />
+				</div>
+				<div className="mt-6 divide-y divide-border">
+					{SKELETON_ROW_KEYS.map((key) => (
+						<div key={key} className="flex items-start gap-4 py-4">
+							<div className="min-w-0 flex-1">
+								<div className="mb-2 h-3 w-40 rounded bg-surface-2" />
+								<div className="mb-2 h-4 w-full rounded bg-surface-2" />
+								<div className="h-4 w-2/3 rounded bg-surface-2" />
+							</div>
+							<div
+								data-testid="feed-skeleton-picture"
+								className={cn(
+									STORY_IMAGE_BOX.row,
+									"rounded-control bg-surface-2",
+								)}
+							/>
+						</div>
+					))}
+				</div>
 			</div>
 		</section>
 	);

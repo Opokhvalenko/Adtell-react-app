@@ -3,6 +3,7 @@ import { API_BASE } from "./apiBase";
 import { summarizeFeedContent } from "./feedContent";
 import { firstValidDate } from "./format";
 import { apiFetch } from "./http";
+import { toHttpsImageUrl } from "./url";
 
 /** A failed API call. The UI picks its own text by status; the server's body is never shown. */
 export class ApiRequestError extends Error {
@@ -27,6 +28,7 @@ export async function fetchFeed(): Promise<FeedResponse> {
 		link: it.link,
 		date: firstValidDate(it.pubDate, it.createdAt),
 		...summarizeFeedContent(it.content),
+		image: toHttpsImageUrl(it.image),
 	}));
 
 	return { items, cursor: raw.cursor ?? null, title: raw.title };
