@@ -10,6 +10,8 @@ export const ANALYTICS_STATS = `${API_BASE}/analytics/stats`;
 export const ANALYTICS_STATS_EXPORT = `${ANALYTICS_STATS}/export`;
 /** Public site-wide totals for the Advertise page; no session needed. */
 export const ANALYTICS_SUMMARY = `${API_BASE}/analytics/summary`;
+/** The signed-in account's saved Statistics views (`GET`, `POST`, `PUT /:id`, `DELETE /:id`). */
+export const ANALYTICS_SAVED_VIEWS = `${API_BASE}/analytics/saved-views`;
 /** Days the summary counts, today included (backend `SUMMARY_WINDOW_DAYS`, `analytics/schemas.ts`). */
 export const SUMMARY_WINDOW_DAYS = 7;
 /**

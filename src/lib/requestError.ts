@@ -12,9 +12,11 @@ export class RequestError extends Error {
 	}
 }
 
+export const HTTP_BAD_REQUEST = 400;
 /** The session is gone even after the one refresh `apiFetch` tries. */
 export const HTTP_UNAUTHORIZED = 401;
 export const HTTP_NOT_FOUND = 404;
+export const HTTP_CONFLICT = 409;
 /** Rate limit: the visitor should wait, not retry at once. */
 export const HTTP_TOO_MANY = 429;
 

@@ -1,7 +1,13 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import type { ApiMock } from "./fixtures";
-import { expect, signIn, test } from "./fixtures";
+import {
+	expect,
+	SAVED_VIEWS,
+	SAVED_VIEWS_LIMIT,
+	signIn,
+	test,
+} from "./fixtures";
 
 const STATS = "GET /api/analytics/stats";
 const HTTP_OK = 200;
@@ -326,6 +332,273 @@ test.describe("Stats CSV export", () => {
 			expect(failed?.y).toBe(preparing?.y);
 			const after = await frame(page).boundingBox();
 			expect(after?.y).toBe(before?.y);
+		});
+	}
+});
+
+const LIST_VIEWS = `GET ${SAVED_VIEWS}`;
+const ADD_VIEW = `POST ${SAVED_VIEWS}`;
+const SM_EDGE = { width: 640, height: 800 };
+const TABLET = { width: 768, height: 1024 };
+const LAPTOP = { width: 1024, height: 768 };
+const ALL_METRICS = ["count", "wins", "cpmAvg"];
+const ALL_GROUPS = ["day", "event", "adapter"];
+/** Every text the closed select can show in place of a view name. */
+const VIEW_PLACEHOLDERS = ["Load a view", "Loading views…", "No views yet"];
+
+const savedViews = (page: Page) => page.getByTestId("saved-views");
+const viewSelect = (page: Page) =>
+	savedViews(page).getByRole("combobox", { name: "Saved views" });
+const viewName = (page: Page) =>
+	savedViews(page).getByRole("textbox", { name: "New view name" });
+const saveButton = (page: Page) =>
+	savedViews(page).getByRole("button", { name: "Save", exact: true });
+const deleteButton = (page: Page) =>
+	savedViews(page).getByRole("button", { name: /^Delete view/ });
+const viewsNotice = (page: Page) => savedViews(page).getByRole("status");
+
+const LIMIT_TEXT =
+	"You have reached the limit of saved views. Delete one to add another.";
+/** The longest name the backend takes (60), in the widest letter. */
+const LONGEST_NAME = "W".repeat(60);
+
+/** Statistics with the account's views loaded: until then Save does nothing. */
+async function openViews(page: Page, api: ApiMock): Promise<void> {
+	await openStats(page, api);
+	await expect(viewSelect(page)).toBeEnabled();
+	await expect(saveButton(page)).not.toHaveAttribute("aria-disabled");
+}
+
+/** The table's top in the document, so a scroll does not count as a move. */
+const tableTop = (page: Page) =>
+	frame(page).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+
+test.describe("Stats saved views", () => {
+	test("Save adds a view with the Group by and metrics on screen", async ({
+		page,
+		api,
+	}) => {
+		await openViews(page, api);
+		const group = page.getByRole("group", { name: "Group by" });
+		await group.getByRole("button", { name: "Adapter" }).click();
+		await viewName(page).fill("  Weekly  ");
+		const request = page.waitForRequest(
+			(r) => r.method() === "POST" && r.url().endsWith(SAVED_VIEWS),
+		);
+		await saveButton(page).click();
+
+		expect((await request).postDataJSON()).toEqual({
+			name: "Weekly",
+			groupBy: ["day", "event"],
+			metrics: ALL_METRICS,
+		});
+		await expect(viewsNotice(page)).toHaveText('View "Weekly" saved.');
+		await expect(viewSelect(page)).toHaveValue("view-1");
+		expect(api.savedViews).toHaveLength(1);
+	});
+
+	test("Save with a taken name, case and spaces aside, saves over that view", async ({
+		page,
+		api,
+	}) => {
+		api.addSavedView({ name: "Weekly", groupBy: ["day"], metrics: ["count"] });
+		await openViews(page, api);
+		await viewName(page).fill(" weekly ");
+		await saveButton(page).click();
+
+		await expect(viewsNotice(page)).toHaveText('View "weekly" updated.');
+		expect(api.count(`PUT ${SAVED_VIEWS}/view-1`)).toBe(1);
+		expect(api.count(ADD_VIEW)).toBe(0);
+		expect(api.savedViews).toEqual([
+			expect.objectContaining({
+				id: "view-1",
+				name: "weekly",
+				groupBy: ALL_GROUPS,
+				metrics: ALL_METRICS,
+			}),
+		]);
+	});
+
+	test("Load applies a view, and Delete removes it with no content type", async ({
+		page,
+		api,
+	}) => {
+		api.addSavedView({
+			name: "Days only",
+			groupBy: ["day"],
+			metrics: ["count"],
+		});
+		await openViews(page, api);
+		await viewSelect(page).selectOption({ label: "Days only" });
+		await expect
+			.poll(() => api.calls.filter((c) => c.startsWith(STATS)).at(-1) ?? "")
+			.toContain("groupBy=day&");
+		// The view's columns only: Day, and the count metric
+		await expect(page.getByRole("columnheader")).toHaveText([
+			"Day (UTC)",
+			"Events",
+		]);
+		await expect(viewName(page)).toHaveValue("Days only");
+
+		const remove = deleteButton(page);
+		await expect(remove).toHaveAccessibleName('Delete view "Days only"');
+		const request = page.waitForRequest((r) => r.method() === "DELETE");
+		await remove.click();
+		expect((await request).headers()["content-type"]).toBeUndefined();
+		await expect(viewsNotice(page)).toHaveText('View "Days only" deleted.');
+		expect(api.savedViews).toEqual([]);
+		await expect(viewSelect(page)).toHaveValue("");
+		await expect(viewSelect(page).locator("option")).toHaveText([
+			"No views yet",
+		]);
+	});
+
+	test("at 375 px a tap on Delete with no view loaded says why and sends nothing", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(PHONE);
+		await openViews(page, api);
+		const remove = deleteButton(page);
+		await expect(remove).toHaveAttribute("aria-disabled", "true");
+		// A tap neither hovers nor focuses: only the press itself
+		await remove.dispatchEvent("click");
+		const hint = savedViews(page).getByText("Load a view to delete it.");
+		await expect(hint).toBeInViewport();
+		await expect(remove).toHaveAccessibleDescription(
+			"Load a view to delete it.",
+		);
+		expect(api.calls.some((c) => c.startsWith("DELETE "))).toBe(false);
+	});
+
+	test("at 320 px a full account gets our own limit text, not cut", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(SMALL_PHONE);
+		for (let i = 1; i <= SAVED_VIEWS_LIMIT; i++) {
+			api.addSavedView({ name: `View ${i}`, groupBy: ["day"], metrics: [] });
+		}
+		await openViews(page, api);
+		await viewName(page).fill("One more");
+		await saveButton(page).click();
+		await expect(viewsNotice(page)).toHaveText(LIMIT_TEXT);
+		// The line shows two rows at most: an error must fit them whole
+		const cut = await viewsNotice(page).evaluate(
+			(el) => el.scrollHeight > el.clientHeight,
+		);
+		expect(cut).toBe(false);
+		expect(api.savedViews).toHaveLength(SAVED_VIEWS_LIMIT);
+	});
+
+	test("a failed list says so, and Try again loads the views", async ({
+		page,
+		api,
+	}) => {
+		const list = api.get(LIST_VIEWS);
+		if (!list) throw new Error(`No mock: ${LIST_VIEWS}`);
+		api.set(LIST_VIEWS, { status: 400, body: { error: "Bad Request" } });
+		api.addSavedView({ name: "Weekly", groupBy: ["day"], metrics: ["count"] });
+		await openStats(page, api);
+		await expect(
+			savedViews(page).getByText("Could not load saved views. Try again."),
+		).toBeVisible();
+		await expect(saveButton(page)).toHaveAttribute("aria-disabled", "true");
+
+		api.set(LIST_VIEWS, list);
+		const release = api.hold(LIST_VIEWS);
+		const tryAgain = savedViews(page).getByRole("button", {
+			name: "Try again",
+		});
+		await tryAgain.click();
+		// With no list yet the query is pending again: the select says it is loading
+		await expect(viewSelect(page).locator("option").first()).toHaveText(
+			"Loading views…",
+		);
+		release();
+		await expect(viewSelect(page).locator("option")).toHaveText([
+			"Load a view",
+			"Weekly",
+		]);
+		await expect(tryAgain).toHaveCount(0);
+		await expect(saveButton(page)).not.toHaveAttribute("aria-disabled");
+	});
+
+	for (const size of [SMALL_PHONE, PHONE, TABLET, LAPTOP, DESKTOP]) {
+		test(`at ${size.width} px the select shows its whole placeholder`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openViews(page, api);
+			// Measured in one go: the top ad slot may still move the page between two reads
+			const fit = await viewSelect(page).evaluate((select, texts) => {
+				const style = getComputedStyle(select);
+				const context = document.createElement("canvas").getContext("2d");
+				if (!context) throw new Error("no canvas");
+				context.font = style.font;
+				const room =
+					select.clientWidth -
+					Number.parseFloat(style.paddingLeft) -
+					Number.parseFloat(style.paddingRight);
+				const widest = Math.max(
+					...texts.map((t) => context.measureText(t).width),
+				);
+				return { room, widest };
+			}, VIEW_PLACEHOLDERS);
+			expect(fit.widest).toBeLessThanOrEqual(fit.room);
+		});
+	}
+
+	for (const [size, stacked] of [
+		[SMALL_PHONE, true],
+		[PHONE, true],
+		[SM_EDGE, false],
+		[TABLET, false],
+	] as const) {
+		test(`at ${size.width} px the name field is ${stacked ? "below" : "beside"} the select`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openViews(page, api);
+			const boxes = await savedViews(page).evaluate((block) => {
+				const box = (selector: string) => {
+					const el = block.querySelector(selector);
+					if (!el) throw new Error(`no ${selector}`);
+					const r = el.getBoundingClientRect();
+					return { top: r.top, bottom: r.bottom, right: r.right, left: r.left };
+				};
+				return { select: box("select"), name: box("input") };
+			});
+			if (stacked) {
+				expect(boxes.name.top).toBeGreaterThanOrEqual(boxes.select.bottom);
+			} else {
+				expect(boxes.name.bottom).toBeCloseTo(boxes.select.bottom, 0);
+				expect(boxes.name.left).toBeGreaterThan(boxes.select.right);
+			}
+		});
+	}
+
+	for (const size of [PHONE, SM_EDGE, TABLET, LAPTOP, DESKTOP]) {
+		test(`at ${size.width} px the longest views line does not move the table`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openViews(page, api);
+			const before = await tableTop(page);
+			await viewName(page).fill(LONGEST_NAME);
+			await saveButton(page).click();
+			await expect(viewsNotice(page)).toHaveText(
+				`View "${LONGEST_NAME}" saved.`,
+			);
+			expect(await tableTop(page)).toBe(before);
+			// The name wraps inside the line rather than running past its edge
+			const sideways = await viewsNotice(page).evaluate(
+				(el) => el.scrollWidth - el.clientWidth,
+			);
+			expect(sideways).toBeLessThanOrEqual(0);
 		});
 	}
 });

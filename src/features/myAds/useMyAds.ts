@@ -6,7 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useRef } from "react";
-import { userQueryKey } from "@/lib/query";
+import { userQueryKey, writeQueryList } from "@/lib/query";
 import { retryUnlessClientError } from "@/lib/requestError";
 import { useAuth } from "@/store/auth";
 import { deleteAd, fetchMyAds, isAdGone, isBadShape, setAdActive } from "./api";
@@ -68,22 +68,8 @@ export function useMyAds() {
 		staleTime: 0,
 	});
 
-	/**
-	 * Writes the server's answer into the list. A reload still running would overwrite it, so it
-	 * is cancelled and asked again; `reload` asks again in any case. One reload at most.
-	 */
-	async function writeList(
-		update: (ads: MyAd[]) => MyAd[],
-		reload = false,
-	): Promise<void> {
-		const wasFetching = queryClient.isFetching({ queryKey: key }) > 0;
-		await queryClient.cancelQueries({ queryKey: key });
-		// No list (the account changed meanwhile): nothing is written, nothing is created
-		queryClient.setQueryData<MyAd[]>(key, (ads) => ads && update(ads));
-		if (reload || wasFetching) {
-			void queryClient.invalidateQueries({ queryKey: key });
-		}
-	}
+	const writeList = (update: (ads: MyAd[]) => MyAd[], reload = false) =>
+		writeQueryList(queryClient, key, update, reload);
 
 	const toggle = useMutation({
 		mutationKey: toggleKey,

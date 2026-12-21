@@ -1,5 +1,6 @@
 import { API_BASE } from "@/lib/apiBase";
 import { apiFetch } from "@/lib/http";
+import { isRecord } from "@/lib/isRecord";
 import {
 	HTTP_NOT_FOUND,
 	HTTP_TOO_MANY,
@@ -22,10 +23,6 @@ export class MyAdsRequestError extends RequestError {
 		super(status, "My ads");
 		this.name = "MyAdsRequestError";
 	}
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /**

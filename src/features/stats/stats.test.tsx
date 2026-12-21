@@ -17,7 +17,6 @@ import {
 } from "./api";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { shouldRetry } from "./hooks/useStatsQuery";
-import { useSavedViews } from "./useSavedViews";
 import { rowsToCsv } from "./utils/csv";
 import { addDays, utcToday } from "./utils/dates";
 
@@ -415,36 +414,6 @@ describe("UTC days", () => {
 	it("moves across month and year boundaries", () => {
 		expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
 		expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
-	});
-});
-
-describe("saved views from the browser", () => {
-	beforeEach(() => localStorage.clear());
-
-	it("keep only well-formed views and metrics the server supports", () => {
-		localStorage.setItem(
-			"stats_views",
-			JSON.stringify([
-				{ name: "Old", groupBy: "day", metrics: ["revenue", "count"] },
-				{ name: 42, groupBy: "day", metrics: [] },
-				"garbage",
-			]),
-		);
-		const { result } = renderHook(() => useSavedViews());
-		expect(result.current.views).toEqual([
-			{ name: "Old", groupBy: "day", metrics: ["count"] },
-		]);
-	});
-
-	it("drop repeated metrics and keep the tile order", () => {
-		localStorage.setItem(
-			"stats_views",
-			JSON.stringify([
-				{ name: "Edited", groupBy: "day", metrics: ["wins", "count", "wins"] },
-			]),
-		);
-		const { result } = renderHook(() => useSavedViews());
-		expect(result.current.views[0].metrics).toEqual(["count", "wins"]);
 	});
 });
 
