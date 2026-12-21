@@ -94,13 +94,167 @@ function defaultMocks(): Map<string, MockEntry> {
 		["GET /api/bid", { status: 204 }],
 		["POST /api/analytics/events", { status: 204 }],
 		["GET /api/analytics/summary", { status: 200, body: AUDIENCE_SUMMARY }],
-		// Statistics asks for the account's saved views; none unless a test sets them
-		["GET /api/analytics/saved-views", { status: 200, body: { items: [] } }],
 	]);
 }
 
+/** A saved Statistics view as the backend keeps it: `contracts/saved-views-api.md`. */
+export type SavedViewRecord = {
+	id: string;
+	name: string;
+	groupBy: string[];
+	metrics: string[];
+	createdAt: string;
+	updatedAt: string;
+};
+type SavedViewBody = Pick<SavedViewRecord, "name" | "groupBy" | "metrics">;
+
+export const SAVED_VIEWS = "/api/analytics/saved-views";
+const HTTP_OK = 200;
+const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+const SAVED_VIEW_TIME = "2026-12-21T10:00:00.000Z";
+/** The backend's rules for a body (contract «Body rules»). */
+const GROUP_KEYS = ["day", "event", "adapter"];
+const METRIC_KEYS = ["count", "wins", "cpmAvg"];
+const MAX_KEYS = 3;
+const NAME_MAX = 60;
+/** Control and invisible (format) characters, which the backend refuses. */
+const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}]/u;
+export const SAVED_VIEWS_LIMIT = 20;
+
+const errorAnswer = (status: number, error: string): MockResponse => ({
+	status,
+	body: { error, statusCode: status },
+});
+const NOT_FOUND = errorAnswer(HTTP_NOT_FOUND, "Not Found");
+
+function validKeys(keys: string[], allowed: string[], min: number): boolean {
+	return (
+		keys.length >= min &&
+		keys.length <= MAX_KEYS &&
+		new Set(keys).size === keys.length &&
+		keys.every((k) => allowed.includes(k))
+	);
+}
+
+/**
+ * The three fields the backend keeps. Checked: no other field, a name the app already trimmed and
+ * normalized, 1–60 characters (code points) with no control or format character, and the key
+ * limits. A break fails the test (the backend drops extra fields and answers 400), because the app
+ * must never send such a body. Not checked: the app's full name rules and its name-clash key.
+ */
+function savedViewBody(request: Request): SavedViewBody {
+	const body: unknown = request.postDataJSON();
+	if (typeof body !== "object" || body === null) {
+		throw new Error(`saved view body is not an object: ${request.postData()}`);
+	}
+	const { name, groupBy, metrics, ...rest } = Object.fromEntries(
+		Object.entries(body),
+	);
+	const isKeys = (v: unknown): v is string[] =>
+		Array.isArray(v) && v.every((k) => typeof k === "string");
+	if (typeof name !== "string" || !isKeys(groupBy) || !isKeys(metrics)) {
+		throw new Error(`saved view body has wrong fields: ${request.postData()}`);
+	}
+	if (Object.keys(rest).length > 0) {
+		throw new Error(`saved view body has extra fields: ${request.postData()}`);
+	}
+	const trimmed = name.trim().normalize("NFC");
+	if (trimmed !== name) {
+		throw new Error(
+			`saved view name not trimmed or normalized: ${request.postData()}`,
+		);
+	}
+	// Counted in characters (code points), as the app and the backend count
+	if (
+		trimmed.length === 0 ||
+		[...trimmed].length > NAME_MAX ||
+		HIDDEN_CHARACTER.test(trimmed) ||
+		!validKeys(groupBy, GROUP_KEYS, 1) ||
+		!validKeys(metrics, METRIC_KEYS, 0)
+	) {
+		throw new Error(`saved view body breaks the rules: ${request.postData()}`);
+	}
+	return { name: trimmed, groupBy, metrics };
+}
+
+/** Names are unique per account, case ignored. */
+const nameKey = (name: string) => name.toLowerCase();
+const NAME_TAKEN = errorAnswer(
+	HTTP_CONFLICT,
+	"A saved view with this name already exists",
+);
+const LIMIT_REACHED = errorAnswer(
+	HTTP_CONFLICT,
+	`Limit reached: at most ${SAVED_VIEWS_LIMIT} saved views per account. Delete one to add another.`,
+);
+
 export class ApiMock {
 	private readonly entries = defaultMocks();
+	/**
+	 * The account's saved views, oldest first. GET lists them; POST adds one, PUT and DELETE by id
+	 * change them, the way the backend does. A test seeds it with `addSavedView`.
+	 */
+	readonly savedViews: SavedViewRecord[] = [];
+	private nextSavedViewId = 1;
+
+	constructor() {
+		this.entries.set(`GET ${SAVED_VIEWS}`, () => ({
+			status: HTTP_OK,
+			body: { items: this.savedViews },
+		}));
+		this.entries.set(`POST ${SAVED_VIEWS}`, (request) => {
+			const body = savedViewBody(request);
+			if (this.nameTaken(body.name, null)) return NAME_TAKEN;
+			if (this.savedViews.length >= SAVED_VIEWS_LIMIT) return LIMIT_REACHED;
+			return { status: HTTP_CREATED, body: this.addSavedView(body) };
+		});
+	}
+
+	private nameTaken(name: string, exceptId: string | null): boolean {
+		return this.savedViews.some(
+			(v) => v.id !== exceptId && nameKey(v.name) === nameKey(name),
+		);
+	}
+
+	/** Adds a view to the account and answers PUT / DELETE for its id. */
+	addSavedView(body: SavedViewBody): SavedViewRecord {
+		const view: SavedViewRecord = {
+			id: `view-${this.nextSavedViewId++}`,
+			...body,
+			createdAt: SAVED_VIEW_TIME,
+			updatedAt: SAVED_VIEW_TIME,
+		};
+		this.savedViews.push(view);
+		const path = `${SAVED_VIEWS}/${view.id}`;
+		this.entries.set(`PUT ${path}`, (request) => {
+			const index = this.savedViews.findIndex((v) => v.id === view.id);
+			if (index < 0) return NOT_FOUND;
+			const body = savedViewBody(request);
+			if (this.nameTaken(body.name, view.id)) return NAME_TAKEN;
+			const updated = {
+				...this.savedViews[index],
+				...body,
+				updatedAt: new Date().toISOString(),
+			};
+			this.savedViews[index] = updated;
+			return { status: HTTP_OK, body: updated };
+		});
+		this.entries.set(`DELETE ${path}`, (request) => {
+			// The backend answers 400 to an empty JSON body
+			if (request.headers()["content-type"] !== undefined) {
+				return errorAnswer(HTTP_BAD_REQUEST, "Bad Request");
+			}
+			const index = this.savedViews.findIndex((v) => v.id === view.id);
+			if (index < 0) return NOT_FOUND;
+			this.savedViews.splice(index, 1);
+			return { status: HTTP_NO_CONTENT };
+		});
+		return view;
+	}
 	/** Every backend request the page made, as `METHOD /path?query`. */
 	readonly calls: string[] = [];
 	/** Ad partner requests that were blocked on purpose (see `AD_PARTNER_HOSTS`). */

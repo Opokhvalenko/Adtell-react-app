@@ -104,6 +104,8 @@ function SavedViewsBlock({
 		onLoad(view);
 		setViewName(view.name);
 		setLoadedViewId(view.id);
+		// A tap on the blocked Delete leaves no blur or mouseleave to clear its hint
+		setDeleteHint(false);
 		setNameError(null);
 		setNotice(NO_NOTICE);
 		editsRef.current += 1;
@@ -156,6 +158,8 @@ function SavedViewsBlock({
 			setNotice({ text: outcome.message, error: true });
 			return;
 		}
+		// A pointer still over the button (no blur after a click in Safari) must not bring the hint
+		setDeleteHint(false);
 		if (loadedRef.current === view.id) {
 			setLoadedViewId(null);
 			setViewName("");
@@ -165,9 +169,14 @@ function SavedViewsBlock({
 	}
 
 	return (
-		<div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
-			<div className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
-				<label className="block min-w-0 flex-1 sm:w-36 sm:flex-none">
+		<div
+			data-testid="saved-views"
+			className="flex w-full min-w-0 flex-col gap-1 sm:w-auto"
+		>
+			{/* Phone: the select has its own full-width row, so «Load a view» is never cut; from
+			    `sm` all fields share one row */}
+			<div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
+				<label className="block w-full min-w-0 sm:w-44">
 					<span className={FIELD_LABEL}>{SAVED_VIEWS_TEXT.label}</span>
 					<select
 						className={`${FIELD} pr-8`}
@@ -185,58 +194,68 @@ function SavedViewsBlock({
 						))}
 					</select>
 				</label>
-				<input
-					ref={nameRef}
-					aria-label={SAVED_VIEWS_TEXT.nameLabel}
-					placeholder={SAVED_VIEWS_TEXT.namePlaceholder}
-					className={`${FIELD} min-w-0 flex-1 sm:w-32 sm:flex-none`}
-					value={viewName}
-					aria-invalid={nameError !== null || undefined}
-					aria-describedby={nameError !== null ? nameErrorId : undefined}
-					onChange={(e) => {
-						setViewName(e.target.value);
-						setNameError(null);
-						setNotice(NO_NOTICE);
-						editsRef.current += 1;
-					}}
-				/>
-				<Button
-					size="sm"
-					className="shrink-0"
-					aria-disabled={saveBlocked || undefined}
-					aria-busy={pressed === "save" || undefined}
-					aria-describedby={saveReason !== null ? saveReasonId : undefined}
-					onClick={() => void save()}
-				>
-					{pressed === "save" ? (
-						<LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-					) : (
-						<Save aria-hidden="true" className="size-4" />
-					)}
-					{SAVED_VIEWS_TEXT.save}
-				</Button>
-				<Button
-					size="icon"
-					variant="dangerQuiet"
-					aria-label={deleteLabel}
-					title={deleteLabel}
-					aria-disabled={deleteBlocked || undefined}
-					aria-busy={pressed === "delete" || undefined}
-					aria-describedby={showDeleteHint ? deleteHintId : undefined}
-					onClick={() => void remove()}
-					onFocus={() => setDeleteHint(true)}
-					onBlur={() => setDeleteHint(false)}
-					onMouseEnter={() => setDeleteHint(true)}
-					onMouseLeave={() => setDeleteHint(false)}
-				>
-					{pressed === "delete" ? (
-						<LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-					) : (
-						<Trash2 aria-hidden="true" className="size-4" />
-					)}
-				</Button>
+				<div className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
+					<input
+						ref={nameRef}
+						aria-label={SAVED_VIEWS_TEXT.nameLabel}
+						placeholder={SAVED_VIEWS_TEXT.namePlaceholder}
+						className={`${FIELD} min-w-0 flex-1 sm:w-32 sm:flex-none`}
+						value={viewName}
+						aria-invalid={nameError !== null || undefined}
+						aria-describedby={nameError !== null ? nameErrorId : undefined}
+						onChange={(e) => {
+							setViewName(e.target.value);
+							setNameError(null);
+							setNotice(NO_NOTICE);
+							editsRef.current += 1;
+						}}
+					/>
+					<Button
+						size="sm"
+						className="shrink-0"
+						aria-disabled={saveBlocked || undefined}
+						aria-busy={pressed === "save" || undefined}
+						aria-describedby={saveReason !== null ? saveReasonId : undefined}
+						onClick={() => void save()}
+					>
+						{pressed === "save" ? (
+							<LoaderCircle
+								aria-hidden="true"
+								className="size-4 animate-spin"
+							/>
+						) : (
+							<Save aria-hidden="true" className="size-4" />
+						)}
+						{SAVED_VIEWS_TEXT.save}
+					</Button>
+					<Button
+						size="icon"
+						variant="dangerQuiet"
+						aria-label={deleteLabel}
+						title={deleteLabel}
+						aria-disabled={deleteBlocked || undefined}
+						aria-busy={pressed === "delete" || undefined}
+						aria-describedby={showDeleteHint ? deleteHintId : undefined}
+						onClick={() => void remove()}
+						onFocus={() => setDeleteHint(true)}
+						onBlur={() => setDeleteHint(false)}
+						onMouseEnter={() => setDeleteHint(true)}
+						onMouseLeave={() => setDeleteHint(false)}
+					>
+						{pressed === "delete" ? (
+							<LoaderCircle
+								aria-hidden="true"
+								className="size-4 animate-spin"
+							/>
+						) : (
+							<Trash2 aria-hidden="true" className="size-4" />
+						)}
+					</Button>
+				</div>
 			</div>
-			<div className="min-h-4 text-xs">
+			{/* Two lines kept, and a result shows at most two, so a message never moves the table.
+			    `w-0 min-w-full`: a long name wraps here instead of widening the block */}
+			<div className="min-h-8 w-0 min-w-full text-xs">
 				{nameError !== null && (
 					<p id={nameErrorId} className="text-danger">
 						{nameError}
@@ -252,9 +271,10 @@ function SavedViewsBlock({
 						{SAVED_VIEWS_TEXT.deleteHint}
 					</p>
 				)}
+				{/* Clamped on screen only: a screen reader still reads the whole text */}
 				<p
 					role="status"
-					className={notice.error ? "text-danger" : "text-muted"}
+					className={`line-clamp-2 wrap-anywhere ${notice.error ? "text-danger" : "text-muted"}`}
 				>
 					{notice.text}
 				</p>

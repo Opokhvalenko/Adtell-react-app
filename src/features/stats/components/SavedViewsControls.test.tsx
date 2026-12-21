@@ -460,6 +460,34 @@ describe("SavedViewsControls: a load while a save runs", () => {
 });
 
 describe("SavedViewsControls: delete", () => {
+	it("a tap on the blocked Delete, then a load: the hint does not come back once the filters change", async () => {
+		await renderLoaded([DAILY, BY_ADAPTER]);
+		// A tap sends neither blur nor mouseleave afterwards
+		fireEvent.click(deleteButton());
+		expect(screen.getByText(SAVED_VIEWS_TEXT.deleteHint)).toBeInTheDocument();
+		load(DAILY);
+		fireEvent.click(screen.getByRole("button", { name: "other metrics" }));
+		expect(select()).toHaveValue("");
+		expect(screen.queryByText(SAVED_VIEWS_TEXT.deleteHint)).toBeNull();
+	});
+
+	it("a pointer still over Delete after it deleted the view does not bring the hint", async () => {
+		await renderLoaded([DAILY, BY_ADAPTER]);
+		load(DAILY);
+		// A click with no focus on the button (Safari): no blur clears the hover
+		fireEvent.mouseEnter(deleteButton());
+		fireEvent.click(deleteButton());
+		await answer(
+			"DELETE",
+			itemUrl(DAILY.id),
+			new Response(null, { status: HTTP_NO_CONTENT }),
+		);
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_TEXT.deleted(DAILY.name)),
+		);
+		expect(screen.queryByText(SAVED_VIEWS_TEXT.deleteHint)).toBeNull();
+	});
+
 	it("deletes the shown view, clears the name and moves focus to it", async () => {
 		await renderLoaded([DAILY, BY_ADAPTER]);
 		load(DAILY);
