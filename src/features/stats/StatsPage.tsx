@@ -16,8 +16,8 @@ import { useColumns } from "./hooks/useColumns";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useStatsExport } from "./hooks/useStatsExport";
 import { useStatsQuery } from "./hooks/useStatsQuery";
+import type { SavedView } from "./savedViewsApi";
 import { GROUP_KEYS, METRIC_KEYS, type MetricKey, type StatRow } from "./types";
-import type { SavedView } from "./useSavedViews";
 import { rowsToCsv } from "./utils/csv";
 import { addDays, utcToday } from "./utils/dates";
 import { groupByParam, parseGroupBy } from "./utils/groupBy";
@@ -182,7 +182,7 @@ export default function StatsPage() {
 	}
 	function applyView(v: SavedView) {
 		setSelectedMetrics(v.metrics);
-		setGroupBy(groupByParam(parseGroupBy(v.groupBy)));
+		setGroupBy(groupByParam(v.groupBy));
 	}
 
 	const noMetrics = selectedMetrics.length === 0;

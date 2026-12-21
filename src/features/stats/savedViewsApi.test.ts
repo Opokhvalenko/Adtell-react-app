@@ -6,13 +6,13 @@ import {
 	createSavedView,
 	deleteSavedView,
 	fetchSavedViews,
-	SAVED_VIEWS_ERROR_TEXT,
 	type SavedViewInput,
 	SavedViewsRequestError,
 	savedViewsErrorMessage,
 	toSavedView,
 	updateSavedView,
 } from "./savedViewsApi";
+import { SAVED_VIEWS_ERROR_TEXT } from "./savedViewsText";
 
 vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 

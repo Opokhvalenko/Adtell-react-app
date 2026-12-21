@@ -12,6 +12,8 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
+import { useAuth } from "@/store/auth";
 import {
 	csvBytes,
 	csvResponse,
@@ -31,6 +33,9 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 
 const mockFetch = vi.fn<typeof fetch>();
+
+// Only the saved-views tests sign in; the rest of the page needs no account
+beforeEach(() => useAuth.setState({ userId: null }));
 
 function jsonResponse(status: number, body: unknown): Response {
 	return new Response(JSON.stringify(body), {
@@ -140,8 +145,34 @@ describe("StatsPage", () => {
 
 /** The query the page sent last, decoded. */
 function lastGroupBy(): string | null {
-	const [url] = mockFetch.mock.calls[mockFetch.mock.calls.length - 1];
+	// The saved-views list is not a stats query
+	const stats = mockFetch.mock.calls.filter(
+		([url]) => !String(url).startsWith(ANALYTICS_SAVED_VIEWS),
+	);
+	const [url] = stats[stats.length - 1];
 	return new URL(String(url), "http://x").searchParams.get("groupBy");
+}
+
+const SIGNED_IN = "user-a";
+
+/** Signs a user in and answers the saved-views list with `items`; other requests as before. */
+function answerSavedViews(items: unknown[]): void {
+	useAuth.setState({ userId: SIGNED_IN });
+	const stats = mockFetch.getMockImplementation();
+	mockFetch.mockImplementation(async (input, init) => {
+		if (String(input).startsWith(ANALYTICS_SAVED_VIEWS)) {
+			return jsonResponse(HTTP_OK, { items });
+		}
+		if (!stats) throw new Error("no stats answer");
+		return stats(input, init);
+	});
+}
+
+/** Picks a saved view by its name once the list has arrived. */
+async function loadView(name: string): Promise<void> {
+	const select = screen.getByRole("combobox", { name: "Saved views" });
+	const option = await within(select).findByRole("option", { name });
+	fireEvent.change(select, { target: { value: option.getAttribute("value") } });
 }
 
 function headerNames(): string[] {
@@ -287,19 +318,19 @@ describe("StatsPage group by", () => {
 		expect(await screen.findByRole("dialog")).toBeVisible();
 	});
 
-	it("loads an old free-text view in the backend order", async () => {
-		localStorage.setItem(
-			"stats_views",
-			JSON.stringify([
-				{ name: "Old", groupBy: "event, day,foo", metrics: ["count"] },
-			]),
-		);
+	it("loads a view stored in another order in the backend order", async () => {
 		answerByGrouping();
+		answerSavedViews([
+			{
+				id: "v1",
+				name: "Old",
+				groupBy: ["event", "day", "foo"],
+				metrics: ["count"],
+			},
+		]);
 		renderPage();
 		await within(tableBody()).findAllByText("Bid won");
-		fireEvent.change(screen.getByRole("combobox", { name: "Saved views" }), {
-			target: { value: "Old" },
-		});
+		await loadView("Old");
 		expect(chip("Day")).toHaveAttribute("aria-pressed", "true");
 		expect(chip("Event")).toHaveAttribute("aria-pressed", "true");
 		expect(chip("Adapter")).toHaveAttribute("aria-pressed", "false");
@@ -310,18 +341,18 @@ describe("StatsPage group by", () => {
 	});
 
 	it("keeps CSV enabled when a view has the grouping already shown", async () => {
-		localStorage.setItem(
-			"stats_views",
-			JSON.stringify([
-				{ name: "Same", groupBy: "adapter,event,day", metrics: ["count"] },
-			]),
-		);
 		answerByGrouping();
+		answerSavedViews([
+			{
+				id: "v1",
+				name: "Same",
+				groupBy: ["adapter", "event", "day"],
+				metrics: ["count"],
+			},
+		]);
 		renderPage();
 		await within(tableBody()).findAllByText("Bid won");
-		fireEvent.change(screen.getByRole("combobox", { name: "Saved views" }), {
-			target: { value: "Same" },
-		});
+		await loadView("Same");
 		expect(screen.getByRole("button", { name: "CSV" })).toBeEnabled();
 	});
 });
@@ -1034,17 +1065,15 @@ describe("StatsPage CSV export", () => {
 	});
 
 	it("a saved view with the same metrics and grouping keeps the notice", async () => {
-		localStorage.setItem(
-			"stats_views",
-			JSON.stringify([
-				{
-					name: "Same",
-					groupBy: "day,event,adapter",
-					metrics: ["count", "wins", "cpmAvg"],
-				},
-			]),
-		);
 		answerStatsAnd(async () => csvResponse(FILE));
+		answerSavedViews([
+			{
+				id: "v1",
+				name: "Same",
+				groupBy: ["day", "event", "adapter"],
+				metrics: ["count", "wins", "cpmAvg"],
+			},
+		]);
 		renderPage();
 		await shown();
 		fireEvent.click(csvButton());
@@ -1052,9 +1081,7 @@ describe("StatsPage CSV export", () => {
 			expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done),
 		);
 
-		fireEvent.change(screen.getByRole("combobox", { name: "Saved views" }), {
-			target: { value: "Same" },
-		});
+		await loadView("Same");
 		expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done);
 	});
 

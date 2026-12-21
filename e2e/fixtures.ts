@@ -94,6 +94,8 @@ function defaultMocks(): Map<string, MockEntry> {
 		["GET /api/bid", { status: 204 }],
 		["POST /api/analytics/events", { status: 204 }],
 		["GET /api/analytics/summary", { status: 200, body: AUDIENCE_SUMMARY }],
+		// Statistics asks for the account's saved views; none unless a test sets them
+		["GET /api/analytics/saved-views", { status: 200, body: { items: [] } }],
 	]);
 }
 

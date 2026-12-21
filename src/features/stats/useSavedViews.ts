@@ -1,60 +1,208 @@
-import { useMemo, useState } from "react";
+import {
+	type QueryKey,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { userQueryKey, writeQueryList } from "@/lib/query";
+import { HTTP_NOT_FOUND, retryUnlessClientError } from "@/lib/requestError";
 import { safeLocalStorage } from "@/lib/safe-storage";
-import { METRIC_KEYS, type MetricKey } from "./types";
+import { useAuth } from "@/store/auth";
+import {
+	BAD_SHAPE,
+	createSavedView,
+	deleteSavedView,
+	fetchSavedViews,
+	type SavedView,
+	type SavedViewInput,
+	SavedViewsRequestError,
+	savedViewsErrorMessage,
+	updateSavedView,
+} from "./savedViewsApi";
+import { SAVED_VIEWS_ERROR_TEXT } from "./savedViewsText";
+import { effectiveViewName, viewNameKey } from "./utils/viewName";
 
-export interface SavedView {
-	name: string;
-	metrics: MetricKey[];
-	groupBy: string;
+const SAVED_VIEWS_SCOPE = "savedViews";
+/** Where views lived before they moved to the account (Q1: not imported, removed). */
+const OLD_LOCAL_KEY = "stats_views";
+
+/** Key of the list for one account; exported for tests. */
+export function savedViewsKey(userId: string): QueryKey {
+	return userQueryKey(userId, SAVED_VIEWS_SCOPE);
 }
 
-const LS_KEY = "stats_views";
+/** What a press of Save or Delete view led to. `ignored`: another write was running. */
+export type SaveOutcome =
+	| { kind: "ignored" }
+	| { kind: "saved"; updated: boolean; id: string | null }
+	| { kind: "failed"; message: string };
+export type DeleteOutcome =
+	| { kind: "ignored" }
+	| { kind: "deleted" }
+	| { kind: "failed"; message: string };
 
-/** Views are stored in the browser: keep only well-formed ones and metrics the server knows. */
-function toView(value: unknown): SavedView[] {
-	if (!value || typeof value !== "object") return [];
-	const v = value as Partial<Record<keyof SavedView, unknown>>;
-	if (typeof v.name !== "string" || typeof v.groupBy !== "string") return [];
-	// Known keys only, once each, in tile order (a hand-edited view may repeat one)
-	const stored: unknown[] = Array.isArray(v.metrics) ? v.metrics : [];
-	const metrics = METRIC_KEYS.filter((key) => stored.includes(key));
-	return [{ name: v.name, groupBy: v.groupBy, metrics }];
+type SaveVars = { input: SavedViewInput; targetId: string | null };
+
+function isBadShape(error: unknown): boolean {
+	return error instanceof SavedViewsRequestError && error.status === BAD_SHAPE;
 }
 
-function readViews(): SavedView[] {
-	try {
-		const raw = safeLocalStorage.getItem(LS_KEY);
-		if (!raw) return [];
-		const parsed: unknown = JSON.parse(raw);
-		return Array.isArray(parsed) ? parsed.flatMap(toView) : [];
-	} catch {
-		return [];
-	}
+/** A wrong-shape answer will be the same next time; only 5xx / network errors are retried. */
+function shouldRetry(failures: number, error: unknown): boolean {
+	return !isBadShape(error) && retryUnlessClientError(failures, error);
 }
 
-function persistViews(views: SavedView[]) {
-	safeLocalStorage.setItem(LS_KEY, JSON.stringify(views));
+function findByKey(
+	views: readonly SavedView[] | undefined,
+	name: string,
+): SavedView | undefined {
+	// The name Save would send: an empty field is «Default», spaces around it do not count
+	const key = viewNameKey(effectiveViewName(name));
+	return views?.find((v) => viewNameKey(v.name) === key);
 }
 
+/**
+ * The signed-in account's saved views plus Save and Delete. Every write waits for the server and
+ * then reloads the list (on the demo account a save may drop another visitor's view). One write
+ * at a time: a press while one runs sends nothing and resolves `ignored`.
+ */
 export function useSavedViews() {
-	const [views, setViews] = useState<SavedView[]>(() => readViews());
-	const names = useMemo(() => views.map((v) => v.name), [views]);
+	const userId = useAuth((s) => s.userId);
+	const queryClient = useQueryClient();
+	// Without an account the query stays pending: Statistics sits behind RequireAuth
+	const key = savedViewsKey(userId ?? "");
 
-	function saveView(view: SavedView) {
-		const next = [...views.filter((v) => v.name !== view.name), view];
-		setViews(next);
-		persistViews(next);
+	const query = useQuery<SavedView[]>({
+		queryKey: key,
+		queryFn: async () => {
+			const views = await fetchSavedViews();
+			// Old browser-only views are not imported (Q1); dropped once the account's list is read
+			safeLocalStorage.removeItem(OLD_LOCAL_KEY);
+			return views;
+		},
+		enabled: userId !== null,
+		retry: shouldRetry,
+		// Another tab or demo visitor may change the list
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+	});
+
+	// A failed reload does not throw: the cached list is returned (an override then says «Could
+	// not save», which stays true)
+	const reload = async (): Promise<SavedView[] | undefined> => {
+		await queryClient.invalidateQueries({ queryKey: key });
+		return queryClient.getQueryData<SavedView[]>(key);
+	};
+
+	const save = useMutation({
+		mutationFn: ({ input, targetId }: SaveVars) =>
+			targetId === null
+				? createSavedView(input)
+				: updateSavedView(targetId, input),
+	});
+	const remove = useMutation({
+		mutationFn: (id: string) => deleteSavedView(id),
+	});
+
+	// Pending state reaches the buttons only on the next render; the ref guards the same tick
+	const writingRef = useRef(false);
+	const [writing, setWriting] = useState(false);
+
+	async function oneWrite<T>(run: () => Promise<T>): Promise<T | null> {
+		if (writingRef.current) return null;
+		writingRef.current = true;
+		setWriting(true);
+		try {
+			return await run();
+		} finally {
+			writingRef.current = false;
+			setWriting(false);
+		}
 	}
 
-	function deleteView(name: string) {
-		const next = views.filter((v) => v.name !== name);
-		setViews(next);
-		persistViews(next);
+	const findByName = (name: string) => findByKey(query.data, name);
+
+	/** POST when no listed view has this name key, PUT over the one that has. */
+	async function saveView(input: SavedViewInput): Promise<SaveOutcome> {
+		const outcome = await oneWrite(async (): Promise<SaveOutcome> => {
+			const targetId = findByName(input.name)?.id ?? null;
+			const updated = targetId !== null;
+			try {
+				const view = await save.mutateAsync({ input, targetId });
+				if (view === null) {
+					// Saved, but the answer was unreadable: the reloaded list says which one it is
+					const fresh = await reload();
+					return {
+						kind: "saved",
+						updated,
+						id: targetId ?? findByKey(fresh, input.name)?.id ?? null,
+					};
+				}
+				await writeQueryList<SavedView>(
+					queryClient,
+					key,
+					(views) =>
+						views.some((v) => v.id === view.id)
+							? views.map((v) => (v.id === view.id ? view : v))
+							: [...views, view],
+					true,
+				);
+				return { kind: "saved", updated, id: view.id };
+			} catch (error) {
+				return { kind: "failed", message: await saveFailure(error, input) };
+			}
+		});
+		return outcome ?? { kind: "ignored" };
 	}
 
-	function getView(name: string) {
-		return views.find((v) => v.name === name);
+	async function saveFailure(
+		error: unknown,
+		input: SavedViewInput,
+	): Promise<string> {
+		const message = savedViewsErrorMessage(error, "save");
+		if (!(error instanceof SavedViewsRequestError)) return message;
+		const { conflict, status } = error;
+		if (conflict === null && status !== HTTP_NOT_FOUND) return message;
+		// The list on screen was out of date: show the server's one
+		const fresh = await reload();
+		// «Already exists» only when the reloaded list proves it; otherwise (keys differ between
+		// the page and the server) a second press would hit the same 409 again
+		if (conflict === "nameTaken" && !findByKey(fresh, input.name)) {
+			return SAVED_VIEWS_ERROR_TEXT.saveFailed;
+		}
+		return message;
 	}
 
-	return { views, names, saveView, deleteView, getView };
+	async function deleteView(id: string): Promise<DeleteOutcome> {
+		const outcome = await oneWrite(async (): Promise<DeleteOutcome> => {
+			try {
+				await remove.mutateAsync(id);
+			} catch (error) {
+				return {
+					kind: "failed",
+					message: savedViewsErrorMessage(error, "delete"),
+				};
+			}
+			await writeQueryList<SavedView>(
+				queryClient,
+				key,
+				(views) => views.filter((v) => v.id !== id),
+				true,
+			);
+			return { kind: "deleted" };
+		});
+		return outcome ?? { kind: "ignored" };
+	}
+
+	return {
+		query,
+		views: query.data,
+		findByName,
+		saveView,
+		deleteView,
+		writing,
+		/** True from the press on, before `writing` reaches a render. */
+		isWriting: () => writingRef.current,
+	};
 }

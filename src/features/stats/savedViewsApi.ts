@@ -2,7 +2,6 @@ import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
 import { apiFetch } from "@/lib/http";
 import { isRecord } from "@/lib/isRecord";
 import {
-	BUSY_TEXT,
 	HTTP_BAD_REQUEST,
 	HTTP_CONFLICT,
 	HTTP_NOT_FOUND,
@@ -11,7 +10,7 @@ import {
 	RequestError,
 } from "@/lib/requestError";
 import { reportError } from "@/reporting/errors";
-import { STATS_ERROR_TEXT } from "./api";
+import { SAVED_VIEWS_ERROR_TEXT } from "./savedViewsText";
 import {
 	GROUP_KEYS,
 	type GroupKey,
@@ -183,20 +182,6 @@ export async function deleteSavedView(id: string): Promise<void> {
 	if (res.ok || res.status === HTTP_NOT_FOUND) return;
 	throw new SavedViewsRequestError(res.status);
 }
-
-export const SAVED_VIEWS_ERROR_TEXT = {
-	session: STATS_ERROR_TEXT.session,
-	busy: BUSY_TEXT,
-	loadFailed: "Could not load saved views. Try again.",
-	saveFailed: "Could not save the view. Try again.",
-	deleteFailed: "Could not delete the view. Try again.",
-	notAccepted: "This name is not accepted. Try other characters.",
-	limit:
-		"You have reached the limit of saved views. Delete one to add another.",
-	nameTaken:
-		"A view with this name already exists. Press Save again to replace it.",
-	gone: "This view no longer exists. Press Save to add it again.",
-} as const;
 
 export type SavedViewsAction = "load" | "save" | "delete";
 
