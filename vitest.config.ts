@@ -1,5 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
+import svgr from "vite-plugin-svgr";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -21,7 +22,8 @@ export default defineConfig({
 			),
 		},
 	},
-	plugins: [react()],
+	// svgr as in vite.config.ts, so tests render the real SVG components
+	plugins: [react(), svgr()],
 	test: {
 		environment: "jsdom",
 		// Explicit: the TZ pin in src/test/setup.ts needs a real process per worker
