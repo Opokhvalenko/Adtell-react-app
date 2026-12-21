@@ -72,6 +72,7 @@
 		"vite-plugin-checker": "^0.10.3",
 		"vite-plugin-compression": "^0.5.1",
 		"vite-plugin-inspect": "^12.1.0",
+		"vite-plugin-svgr": "^5.2.0",
 		"vitest": "^5.1.2"
 	},
 	"overrides": {

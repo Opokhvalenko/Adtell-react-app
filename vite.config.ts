@@ -10,6 +10,7 @@ import { defineConfig, loadEnv } from "vite";
 import checker from "vite-plugin-checker";
 import compression from "vite-plugin-compression";
 import inspect from "vite-plugin-inspect";
+import svgr from "vite-plugin-svgr";
 import { TYPE_CHECKER_OPTIONS } from "./config/typeChecker.ts";
 import { isVendorModule } from "./config/vendorChunk.ts";
 import { vercelHeadersPreview } from "./config/vercelHeaders.ts";
@@ -206,6 +207,8 @@ export default defineConfig(({ mode }) => {
 
 		plugins: [
 			tailwindcss(),
+			// `*.svg?react` → React component (the brand mark in `Logo`)
+			svgr(),
 			// The debug page exposes the raw auction log: development builds only
 			adsVirtualConfig(env, isDev),
 			adsModulePlugin(env),

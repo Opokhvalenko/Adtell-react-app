@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="8 8 48 48" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+  <!-- The «A» of public/images/favicon.svg, without its square: Logo draws the square.
+       viewBox = a 48-unit square centred on the glyph (20..44 × 14..50), with room for the 7-unit stroke. -->
+  <path d="M20 50 L32 14 L44 50" />
+  <path d="M24 38 L40 38" />
+</svg>
