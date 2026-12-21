@@ -6,7 +6,8 @@ It is not produced by `npm run build` and does not come from npm: the npm packag
 sources and chunks, not a ready bundle, so the project has no Prebid dependency.
 
 `src/test/prebidBundle.test.ts` compares the committed file with this page. If the file changes and
-this page does not, the unit tests fail.
+this page does not, the unit tests fail. `src/test/pokhvalenkoAdapterBundle.test.ts` runs real auctions
+with our own adapter in the committed file ([adapter doc](POKHVALENKO_ADAPTER.md#tests)).
 
 ## Committed bundle
 
@@ -40,7 +41,7 @@ Then, in this repo:
 
 1. `shasum -a 256 public/prebid/prebid.js` and `wc -c public/prebid/prebid.js`, then update the table and the
    module list above (copy the `Modules:` line from the bundle header).
-2. `npm run test:run` (the bundle test reads the new values) and
+2. `npm run test:run` (the bundle test reads the new values; the adapter test must pass on the new file) and
    `npm run test:e2e:build && npm run test:e2e` (the Ad Demo auction spec).
 3. Check a preview deploy: the ad slots fill and the console has no Prebid errors.
 

@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { BUNDLE_PATH } from "./prebidBundleFile";
 
-const BUNDLE_PATH = resolve(__dirname, "../../public/prebid/prebid.js");
 const DOC_PATH = resolve(__dirname, "../../docs/ads/PREBID_BUNDLE.md");
 const DOC_HINT =
 	"public/prebid/prebid.js changed: update docs/ads/PREBID_BUNDLE.md";
