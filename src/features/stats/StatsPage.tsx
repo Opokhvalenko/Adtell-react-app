@@ -5,6 +5,7 @@ import { STATS_ROW_LIMIT, type StatsQuery, statsErrorMessage } from "./api";
 import { ChartModal } from "./components/ChartModal";
 import { Controls, ExportActions } from "./components/Controls";
 import { MetricTiles } from "./components/MetricTiles";
+import { SavedViewsControls } from "./components/SavedViewsControls";
 import {
 	DEFAULT_PAGE_SIZE,
 	StatsTable,
@@ -16,7 +17,7 @@ import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useStatsExport } from "./hooks/useStatsExport";
 import { useStatsQuery } from "./hooks/useStatsQuery";
 import { GROUP_KEYS, METRIC_KEYS, type MetricKey, type StatRow } from "./types";
-import { useSavedViews } from "./useSavedViews";
+import type { SavedView } from "./useSavedViews";
 import { rowsToCsv } from "./utils/csv";
 import { addDays, utcToday } from "./utils/dates";
 import { groupByParam, parseGroupBy } from "./utils/groupBy";
@@ -30,7 +31,6 @@ const GROUP_BY_DEBOUNCE_MS = 400;
 const PAGE_TEXT = {
 	title: "Statistics",
 	description: "Prebid auction events from this site; days are UTC days.",
-	defaultViewName: "Default",
 } as const;
 
 /** Stable empty list: a new `[]` on every render would re-run the memos below. */
@@ -78,9 +78,6 @@ export default function StatsPage() {
 	const [chartOpen, setChartOpen] = useState(false);
 
 	const debouncedGroupBy = useDebouncedValue(groupBy, GROUP_BY_DEBOUNCE_MS);
-
-	const { names, saveView, getView } = useSavedViews();
-	const [viewName, setViewName] = useState("");
 
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	/**
@@ -183,16 +180,9 @@ export default function StatsPage() {
 	function toggleMetric(m: MetricKey) {
 		setSelectedMetrics((prev) => toggleMetricKey(prev, m));
 	}
-	function onSaveView() {
-		const name = viewName.trim() || PAGE_TEXT.defaultViewName;
-		saveView({ name, metrics: selectedMetrics, groupBy });
-	}
-	function onLoadView(name: string) {
-		const v = getView(name);
-		if (!v) return;
+	function applyView(v: SavedView) {
 		setSelectedMetrics(v.metrics);
 		setGroupBy(groupByParam(parseGroupBy(v.groupBy)));
-		setViewName(v.name);
 	}
 
 	const noMetrics = selectedMetrics.length === 0;
@@ -261,11 +251,13 @@ export default function StatsPage() {
 					setFrom={setFrom}
 					setTo={setTo}
 					setGroupBy={setGroupBy}
-					viewName={viewName}
-					setViewName={setViewName}
-					names={names}
-					onSaveView={onSaveView}
-					onLoadView={onLoadView}
+					savedViews={
+						<SavedViewsControls
+							metrics={selectedMetrics}
+							groupBy={groupBy}
+							onLoad={applyView}
+						/>
+					}
 				/>
 
 				{/* Reserved space above the rows, so both signs are seen where the rows change; two

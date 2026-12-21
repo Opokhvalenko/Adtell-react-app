@@ -7,9 +7,15 @@ import {
 	Copy,
 	Download,
 	LoaderCircle,
-	Save,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Button } from "@/components/ui/Button";
 import { EVENT_RETENTION_DAYS } from "@/config/analytics";
 import {
@@ -22,11 +28,8 @@ import { GROUP_LABELS } from "../constants/eventNames";
 import { GROUP_KEYS, type GroupKey } from "../types";
 import { addDays, utcToday } from "../utils/dates";
 import { groupByParam, parseGroupBy, toggleGroupKey } from "../utils/groupBy";
+import { FIELD, FIELD_LABEL } from "./fieldStyles";
 
-/** One look for every filter field on the page: date button, text input, select. */
-const FIELD =
-	"block h-9 w-full rounded-control border border-border bg-surface px-3 py-0 text-sm text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
-const FIELD_LABEL = "mb-1.5 block text-xs font-medium text-muted";
 const ICON_BUTTON =
 	"flex size-8 items-center justify-center rounded-control text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
@@ -38,11 +41,8 @@ export type ControlsProps = {
 	setTo: (v: string) => void;
 	setGroupBy: (v: string) => void;
 
-	viewName: string;
-	setViewName: (v: string) => void;
-	names: string[];
-	onSaveView: () => void;
-	onLoadView: (name: string) => void;
+	/** The saved-views block; the page owns it, Controls only places it. */
+	savedViews: ReactNode;
 };
 
 export const EXPORT_TEXT = {
@@ -463,19 +463,7 @@ function GroupByChoice({
 }
 
 export function Controls(props: ControlsProps) {
-	const {
-		from,
-		to,
-		groupBy,
-		setFrom,
-		setTo,
-		setGroupBy,
-		viewName,
-		setViewName,
-		names,
-		onSaveView,
-		onLoadView,
-	} = props;
+	const { from, to, groupBy, setFrom, setTo, setGroupBy, savedViews } = props;
 	const retentionId = useId();
 	// Read on each render: a page left open past UTC midnight catches up on the next change
 	const firstFullDay = firstFullDataDay();
@@ -500,38 +488,7 @@ export function Controls(props: ControlsProps) {
 					<GroupByChoice groupBy={groupBy} setGroupBy={setGroupBy} />
 				</div>
 
-				<div className="flex items-end gap-2 lg:ml-auto">
-					<div className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
-						<label className="block min-w-0 flex-1 sm:w-36 sm:flex-none">
-							<span className={FIELD_LABEL}>Saved views</span>
-							<select
-								className={`${FIELD} pr-8`}
-								onChange={(e) => onLoadView(e.target.value)}
-								value=""
-							>
-								<option value="" disabled>
-									{names.length ? "Load a view" : "No views yet"}
-								</option>
-								{names.map((n) => (
-									<option key={n} value={n}>
-										{n}
-									</option>
-								))}
-							</select>
-						</label>
-						<input
-							aria-label="New view name"
-							placeholder="View name"
-							className={`${FIELD} min-w-0 flex-1 sm:w-32 sm:flex-none`}
-							value={viewName}
-							onChange={(e) => setViewName(e.target.value)}
-						/>
-						<Button size="sm" className="shrink-0" onClick={onSaveView}>
-							<Save aria-hidden="true" className="size-4" />
-							Save
-						</Button>
-					</div>
-				</div>
+				<div className="flex items-end gap-2 lg:ml-auto">{savedViews}</div>
 			</div>
 			<p
 				id={retentionId}

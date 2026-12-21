@@ -21,11 +21,7 @@ function setup(
 		setFrom: vi.fn(),
 		setTo: vi.fn(),
 		setGroupBy: vi.fn(),
-		viewName: "",
-		setViewName: vi.fn(),
-		names: [],
-		onSaveView: vi.fn(),
-		onLoadView: vi.fn(),
+		savedViews: null,
 		...range,
 	};
 	render(<Controls {...props} />);

@@ -31,3 +31,22 @@ export function forgetUserQueries(): void {
 	void queryClient.cancelQueries(filters);
 	queryClient.removeQueries(filters);
 }
+
+/**
+ * Writes the server's answer into a cached list. A reload still running would overwrite it, so it
+ * is cancelled and asked again; `reload` asks again in any case. One reload at most.
+ */
+export async function writeQueryList<T>(
+	client: QueryClient,
+	key: QueryKey,
+	update: (items: T[]) => T[],
+	reload = false,
+): Promise<void> {
+	const wasFetching = client.isFetching({ queryKey: key }) > 0;
+	await client.cancelQueries({ queryKey: key });
+	// No list (the account changed meanwhile): nothing is written, nothing is created
+	client.setQueryData<T[]>(key, (items) => items && update(items));
+	if (reload || wasFetching) {
+		void client.invalidateQueries({ queryKey: key });
+	}
+}
