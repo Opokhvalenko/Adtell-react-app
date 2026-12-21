@@ -491,6 +491,32 @@ test.describe("Stats saved views", () => {
 		expect(api.savedViews).toHaveLength(SAVED_VIEWS_LIMIT);
 	});
 
+	test("a full account: Delete keeps the typed name, and Save then adds it", async ({
+		page,
+		api,
+	}) => {
+		for (let i = 1; i <= SAVED_VIEWS_LIMIT; i++) {
+			api.addSavedView({ name: `View ${i}`, groupBy: ["day"], metrics: [] });
+		}
+		const wanted = "Q4 plan";
+		await openViews(page, api);
+		await viewSelect(page).selectOption({ label: "View 1" });
+		await viewName(page).fill(wanted);
+		await saveButton(page).click();
+		await expect(viewsNotice(page)).toHaveText(LIMIT_TEXT);
+
+		await deleteButton(page).click();
+		await expect(viewsNotice(page)).toHaveText('View "View 1" deleted.');
+		// The name typed for the new view survives the delete
+		await expect(viewName(page)).toHaveValue(wanted);
+
+		await saveButton(page).click();
+		await expect(viewsNotice(page)).toHaveText(`View "${wanted}" saved.`);
+		expect(api.savedViews).toHaveLength(SAVED_VIEWS_LIMIT);
+		expect(api.savedViews.map((v) => v.name)).toContain(wanted);
+		expect(api.savedViews.map((v) => v.name)).not.toContain("View 1");
+	});
+
 	test("a failed list says so, and Try again loads the views", async ({
 		page,
 		api,
