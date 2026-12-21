@@ -387,12 +387,14 @@ describe("SavedViewsControls: save", () => {
 		});
 	});
 
-	it("a name of invisible characters: marked, nothing sent", async () => {
+	it("a name of invisible characters: marked, focused, nothing sent", async () => {
 		await renderLoaded([]);
 		typeName("\u200b");
+		saveButton().focus();
 		fireEvent.click(saveButton());
 		expect(nameField()).toHaveAttribute("aria-invalid", "true");
 		expect(nameField()).toHaveAccessibleDescription(VIEW_NAME_TEXT.invisible);
+		expect(nameField()).toHaveFocus();
 		expect(sent("POST", LIST)).toHaveLength(0);
 		typeName("ok");
 		expect(nameField()).not.toHaveAttribute("aria-invalid");
@@ -438,6 +440,224 @@ describe("SavedViewsControls: save", () => {
 		);
 		typeName("Newer");
 		expect(line()).toHaveTextContent("");
+	});
+});
+
+describe("SavedViewsControls: the name field after a refused name, a save and a delete", () => {
+	const TOO_LONG = "W".repeat(61);
+	/** 60 code points (120 UTF-16 units): the longest name that is accepted. */
+	const LONGEST_EMOJI = "😀".repeat(60);
+	const NEW_NAME = "Mon";
+
+	it("a name over 60 characters: nothing sent, the field is marked and focused", async () => {
+		await renderLoaded([DAILY]);
+		typeName(TOO_LONG);
+		saveButton().focus();
+		fireEvent.click(saveButton());
+		expect(nameField()).toHaveAttribute("aria-invalid", "true");
+		expect(nameField()).toHaveAccessibleDescription(VIEW_NAME_TEXT.tooLong);
+		expect(nameField()).toHaveFocus();
+		expect(sent("POST", LIST)).toHaveLength(0);
+	});
+
+	it("60 characters with emoji are sent, and focus stays on Save", async () => {
+		await renderLoaded([DAILY]);
+		typeName(LONGEST_EMOJI);
+		saveButton().focus();
+		fireEvent.click(saveButton());
+		await waitFor(() => expect(sent("POST", LIST)).toHaveLength(1));
+		expect(nameField()).not.toHaveAttribute("aria-invalid");
+		expect(saveButton()).toHaveFocus();
+	});
+
+	it("Save with a bad name while a delete runs: ignored, no mark, focus stays", async () => {
+		await renderLoaded([DAILY, BY_ADAPTER]);
+		load(DAILY);
+		fireEvent.click(deleteButton());
+		await waitFor(() =>
+			expect(sent("DELETE", itemUrl(DAILY.id))).toHaveLength(1),
+		);
+		typeName(TOO_LONG);
+		saveButton().focus();
+		fireEvent.click(saveButton());
+		expect(nameField()).not.toHaveAttribute("aria-invalid");
+		expect(saveButton()).toHaveFocus();
+		expect(sent("POST", LIST)).toHaveLength(0);
+	});
+
+	it("a new view: the field shows the name that was sent", async () => {
+		await renderLoaded([DAILY]);
+		typeName(`  ${NEW_NAME}  `);
+		fireEvent.click(saveButton());
+		await answer(
+			"POST",
+			LIST,
+			json(HTTP_CREATED, { ...DAILY, id: "n1", name: NEW_NAME }),
+		);
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_TEXT.saved(NEW_NAME)),
+		);
+		expect(nameField()).toHaveValue(NEW_NAME);
+		expect(select()).toHaveValue("n1");
+	});
+
+	it("a decomposed name: the field shows the composed (NFC) name that was sent", async () => {
+		await renderLoaded([DAILY]);
+		// «e» + combining acute is sent as one «é»
+		typeName("  daily wins e\u0301  ");
+		fireEvent.click(saveButton());
+		await waitFor(() => expect(sent("POST", LIST)).toHaveLength(1));
+		await answer(
+			"POST",
+			LIST,
+			json(HTTP_CREATED, { ...DAILY, id: "n2", name: "daily wins é" }),
+		);
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_TEXT.saved("daily wins é")),
+		);
+		expect(nameField()).toHaveValue("daily wins é");
+	});
+
+	it("PUT over a view with the same key in another case: the field shows the sent name", async () => {
+		await renderLoaded([DAILY]);
+		typeName("  DAILY wins  ");
+		fireEvent.click(saveButton());
+		await answer(
+			"PUT",
+			itemUrl(DAILY.id),
+			json(HTTP_OK, { ...DAILY, name: "DAILY wins" }),
+		);
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_TEXT.updated("DAILY wins")),
+		);
+		expect(nameField()).toHaveValue("DAILY wins");
+		expect(select()).toHaveValue(DAILY.id);
+	});
+
+	it("a blank field: «Default» is saved and shown in the field", async () => {
+		await renderLoaded([]);
+		typeName("   ");
+		fireEvent.click(saveButton());
+		await answer(
+			"POST",
+			LIST,
+			json(HTTP_CREATED, {
+				...DAILY,
+				id: "n1",
+				name: VIEW_NAME_TEXT.defaultName,
+			}),
+		);
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(
+				SAVED_VIEWS_TEXT.saved(VIEW_NAME_TEXT.defaultName),
+			),
+		);
+		expect(nameField()).toHaveValue(VIEW_NAME_TEXT.defaultName);
+	});
+
+	it("typing while the save runs: the field keeps the new text", async () => {
+		await renderLoaded([DAILY]);
+		typeName(`  ${NEW_NAME}  `);
+		fireEvent.click(saveButton());
+		await waitFor(() => expect(sent("POST", LIST)).toHaveLength(1));
+		typeName("Tue");
+		await answer(
+			"POST",
+			LIST,
+			json(HTTP_CREATED, { ...DAILY, id: "n1", name: NEW_NAME }),
+		);
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_TEXT.saved(NEW_NAME)),
+		);
+		expect(nameField()).toHaveValue("Tue");
+	});
+
+	it("a failed save keeps the field exactly as typed", async () => {
+		await renderLoaded([DAILY]);
+		typeName(`  ${NEW_NAME}  `);
+		fireEvent.click(saveButton());
+		await answer(
+			"POST",
+			LIST,
+			json(HTTP_CONFLICT, { error: "Limit reached: 20" }),
+		);
+		await answer("GET", LIST, json(HTTP_OK, { items: [DAILY] }));
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_ERROR_TEXT.limit),
+		);
+		expect(nameField()).toHaveValue(`  ${NEW_NAME}  `);
+	});
+
+	it("an unreadable answer and no such view after the reload: the field keeps the typed text", async () => {
+		await renderLoaded([DAILY]);
+		typeName(`  ${NEW_NAME}  `);
+		fireEvent.click(saveButton());
+		await answer("POST", LIST, json(HTTP_CREATED, { nope: true }));
+		await answer("GET", LIST, json(HTTP_OK, { items: [DAILY] }));
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_TEXT.saved(NEW_NAME)),
+		);
+		expect(select()).toHaveValue("");
+		expect(nameField()).toHaveValue(`  ${NEW_NAME}  `);
+	});
+
+	it("409 name taken: the field keeps the text; the second Save sends PUT and shows the sent name", async () => {
+		await renderLoaded([DAILY]);
+		typeName(`  ${NEW_NAME}  `);
+		fireEvent.click(saveButton());
+		await answer("POST", LIST, json(HTTP_CONFLICT, { error: "Name taken" }));
+		const taken: SavedView = { ...BY_ADAPTER, id: "n7", name: NEW_NAME };
+		await answer("GET", LIST, json(HTTP_OK, { items: [DAILY, taken] }));
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_ERROR_TEXT.nameTaken),
+		);
+		expect(nameField()).toHaveValue(`  ${NEW_NAME}  `);
+		fireEvent.click(saveButton());
+		await answer(
+			"PUT",
+			itemUrl(taken.id),
+			json(HTTP_OK, { ...taken, groupBy: ["day"], metrics: ["wins"] }),
+		);
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_TEXT.updated(NEW_NAME)),
+		);
+		expect(nameField()).toHaveValue(NEW_NAME);
+	});
+
+	it("Delete keeps a name the user typed, and the next Save sends it", async () => {
+		await renderLoaded([DAILY, BY_ADAPTER]);
+		load(DAILY);
+		typeName(NEW_NAME);
+		fireEvent.click(deleteButton());
+		await answer(
+			"DELETE",
+			itemUrl(DAILY.id),
+			new Response(null, { status: HTTP_NO_CONTENT }),
+		);
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_TEXT.deleted(DAILY.name)),
+		);
+		expect(nameField()).toHaveValue(NEW_NAME);
+		expect(nameField()).toHaveFocus();
+		fireEvent.click(saveButton());
+		await waitFor(() => expect(sent("POST", LIST)).toHaveLength(1));
+		expect(sent("POST", LIST)[0].body).toMatchObject({ name: NEW_NAME });
+	});
+
+	it("Delete clears the field when it still holds the view's name by key", async () => {
+		await renderLoaded([DAILY, BY_ADAPTER]);
+		load(DAILY);
+		typeName(`  ${DAILY.name.toUpperCase()}\u00a0 `);
+		fireEvent.click(deleteButton());
+		await answer(
+			"DELETE",
+			itemUrl(DAILY.id),
+			new Response(null, { status: HTTP_NO_CONTENT }),
+		);
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_TEXT.deleted(DAILY.name)),
+		);
+		expect(nameField()).toHaveValue("");
 	});
 });
 

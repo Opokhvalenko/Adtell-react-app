@@ -1,5 +1,6 @@
 import { LoaderCircle, Save, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/store/auth";
 import { type SavedView, savedViewsErrorMessage } from "../savedViewsApi";
@@ -7,7 +8,11 @@ import { SAVED_VIEWS_TEXT } from "../savedViewsText";
 import { METRIC_KEYS, type MetricKey } from "../types";
 import { useSavedViews } from "../useSavedViews";
 import { parseGroupBy } from "../utils/groupBy";
-import { checkViewName, effectiveViewName } from "../utils/viewName";
+import {
+	checkViewName,
+	effectiveViewName,
+	viewNameKey,
+} from "../utils/viewName";
 import { FIELD, FIELD_LABEL } from "./fieldStyles";
 
 type SavedViewsControlsProps = {
@@ -116,8 +121,13 @@ function SavedViewsBlock({
 		if (saveBlocked || isWriting()) return;
 		const name = effectiveViewName(viewName);
 		const problem = checkViewName(name);
-		setNameError(problem);
-		if (problem) return;
+		if (problem) {
+			// The mark and its text are on the field before focus lands, so a screen reader reads them
+			flushSync(() => setNameError(problem));
+			nameRef.current?.focus();
+			return;
+		}
+		setNameError(null);
 		setNotice(NO_NOTICE);
 		setPressed("save");
 		const edits = editsRef.current;
@@ -132,7 +142,11 @@ function SavedViewsBlock({
 			setNotice({ text: outcome.message, error: true });
 			return;
 		}
-		if (editsRef.current === edits) setLoadedViewId(outcome.id);
+		if (editsRef.current === edits) {
+			setLoadedViewId(outcome.id);
+			// The field shows the name that was sent, as after a load; with no view shown it keeps the text
+			if (outcome.id !== null) setViewName(name);
+		}
 		setNotice({
 			text: outcome.updated
 				? SAVED_VIEWS_TEXT.updated(name)
@@ -162,7 +176,12 @@ function SavedViewsBlock({
 		setDeleteHint(false);
 		if (loadedRef.current === view.id) {
 			setLoadedViewId(null);
-			setViewName("");
+			// Only the deleted view's own name goes: a name typed for the next save stays
+			setViewName((current) =>
+				viewNameKey(effectiveViewName(current)) === viewNameKey(view.name)
+					? ""
+					: current,
+			);
 			nameRef.current?.focus();
 		}
 		setNotice({ text: SAVED_VIEWS_TEXT.deleted(view.name), error: false });
