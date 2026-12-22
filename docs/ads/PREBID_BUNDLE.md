@@ -17,11 +17,14 @@ with our own adapter in the committed file ([adapter doc](POKHVALENKO_ADAPTER.md
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Prebid version             | 10.11.0-pre                                                                                                                                                                                                                                                            |
 | Source                     | fork [`Opokhvalenko/Prebid.js`](https://github.com/Opokhvalenko/Prebid.js) @ [`f8d46ac`](https://github.com/Opokhvalenko/Prebid.js/commit/f8d46acaad9bb6834714d3f66cf2136c9421b5fe) (the merge that added `pokhvalenkoBidAdapter`; `package.json` version 10.11.0-pre) |
-| Build date (bundle header) | 2025-10-18                                                                                                                                                                                                                                                             |
-| Size                       | 271520 bytes                                                                                                                                                                                                                                                           |
-| SHA-256                    | `a9cc263a21b5496c1c258fcfc76948c79738c06ed0aac12e773f16d6192147a0`                                                                                                                                                                                                     |
+| Build date (bundle header) | 2026-12-22                                                                                                                                                                                                                                                             |
+| Size                       | 259685 bytes                                                                                                                                                                                                                                                           |
+| SHA-256                    | `0753ee9e0c8b316483e2669d98806475bc669a87000bfa12e896719c11e9cdde`                                                                                                                                                                                                     |
 
-Modules: adtelligentBidAdapter, bidmaticBidAdapter, pokhvalenkoBidAdapter, prebidServerBidAdapter, appnexusBidAdapter, sizeMappingV2, consentManagementTcf, consentManagementUsp, consentManagementGpp, schain, priceFloors, debugging
+Modules: adtelligentBidAdapter, bidmaticBidAdapter, pokhvalenkoBidAdapter, prebidServerBidAdapter, appnexusBidAdapter, sizeMappingV2, consentManagementTcf, consentManagementUsp, consentManagementGpp, schain, priceFloors
+
+The bundle has no `debugging` module (rebuilt without it on 2026-12-22 with Node 20.20.0; the fork's `.nvmrc` asks for 20.13.1):
+`pbjs.setConfig({ debug })` in `modules/prebid.auction.js` is core config and works without it.
 
 `pokhvalenkoBidAdapter` exists only in the fork ([adapter doc](POKHVALENKO_ADAPTER.md)).
 The other modules are standard Prebid modules.
@@ -53,9 +56,6 @@ this page records the hash of the committed file, not of a reference build.
 ## Known gaps
 
 - The committed bundle is a pre-release (`10.11.0-pre`), not a Prebid release.
-- It includes the `debugging` module, which production does not need. The command above does not list it; confirm on the first rebuild that the
-  new header's `Modules:` line has no `debugging`.
-  `pbjs.setConfig({ debug })` in `modules/prebid.auction.js` is core config and works without that module.
 - `npm audit` and Dependabot cannot see the vendored file, so Prebid advisories must be checked by hand
   against the version above.
 - The Google Publisher Tag loader (`securepubads.g.doubleclick.net`) has no Subresource Integrity hash:
