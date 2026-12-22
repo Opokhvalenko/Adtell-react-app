@@ -1,22 +1,32 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { creativeIn, playAdFrames } from "@/test/adFrame";
+import { REQUEST_TIMEOUT_MS } from "../../../modules/ownAdServer.js";
 import {
 	AD_FRAME_SRC,
+	AUCTION_WATCHDOG_MS,
 	EMPTY_SLOT_TEXT,
 } from "../../../modules/prebid.auction.js";
 import AuctionStats, { AUCTION_TEXT } from "./AuctionStats";
 import {
 	answerAuction,
+	answerAuctionLater,
 	answerWithBids,
 	bidFor,
+	type DelayedAnswer,
+	delayedFetch,
+	FAST_ANSWER_MS,
 	type FakePbjs,
 	fakePbjs,
+	HANGING_MS,
 	lastAuctionId,
+	loadAdFrames,
 	loadModule,
 	mountSlot,
 	ownLineItem,
 	SHORT_MS,
+	SLOW_ANSWER_MS,
+	WATCHDOG_MARGIN_MS,
 	WATCHDOG_MS,
 } from "./adsTestUtils";
 
@@ -44,6 +54,20 @@ function ownAdServer(answer: "line-item" | "none", cpm = 5) {
 				return new Response(JSON.stringify(ownLineItem(cpm)), { status: 200 });
 			return new Response(null, { status: 204 });
 		}),
+	);
+}
+
+/** The box (300×250) and the top banner get their own `/api/bid` answer. */
+function ownAdServerPerSlot(box: DelayedAnswer, banner: DelayedAnswer): void {
+	const boxFetch = delayedFetch(box);
+	const bannerFetch = delayedFetch(banner);
+	vi.stubGlobal(
+		"fetch",
+		vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+			String(url).includes("size=300x250")
+				? boxFetch(url, init)
+				: bannerFetch(url, init),
+		),
 	);
 }
 
@@ -197,6 +221,107 @@ describe("a rendered winner is reported as a win (LIVE-09)", () => {
 			cpm: 1,
 		});
 		expect(winsIn(log)[0].payload.auctionId).toBe(lastAuctionId(pbjs));
+	});
+
+	it("a line item that comes after 1.5 s fills the slot when no bidder bid (AFE-R77)", async () => {
+		vi.stubGlobal(
+			"fetch",
+			delayedFetch({
+				status: 200,
+				body: ownLineItem(),
+				headersMs: SLOW_ANSWER_MS,
+			}),
+		);
+		mountSlot(TOP);
+		const { initAds } = await loadModule();
+		await start(initAds());
+		await answerAuctionLater(pbjs, 0, SLOW_ANSWER_MS);
+
+		expect(frameIn(TOP)).not.toBeNull();
+		expect(document.getElementById(TOP)?.textContent).not.toContain(
+			EMPTY_SLOT_TEXT,
+		);
+		expect(bidWon).toHaveBeenCalledTimes(1);
+		expect(bidWon.mock.calls[0][0]).toMatchObject({ bidder: "adtell" });
+	});
+
+	it("two slots: a slow and a fast line item both show, after the slow one comes", async () => {
+		ownAdServerPerSlot(
+			{ status: 200, body: ownLineItem(), headersMs: SLOW_ANSWER_MS },
+			{ status: 200, body: ownLineItem(), headersMs: FAST_ANSWER_MS },
+		);
+		mountSlot(TOP);
+		mountSlot(SIDE);
+		const { initAds } = await loadModule();
+		await start(initAds());
+		// `/api/bid` went out when the auction started, at fake time 0; `start` moved 400 ms on
+		const handled = pbjs.requestBids.mock.calls[0][0].bidsBackHandler();
+		// Past the fast answer, before the slow one: no slot renders yet (one answer for all)
+		await vi.advanceTimersByTimeAsync(SLOW_ANSWER_MS - SHORT_MS - 1);
+		expect(frameIn(TOP)).toBeNull();
+		expect(frameIn(SIDE)).toBeNull();
+
+		await vi.advanceTimersByTimeAsync(1);
+		await handled;
+		await loadAdFrames();
+		expect(frameIn(TOP)).not.toBeNull();
+		expect(frameIn(SIDE)).not.toBeNull();
+		expect(winsIn(log)).toHaveLength(2);
+	});
+
+	it("two slots: one server answer hangs, the other slot still shows its line item at the limit", async () => {
+		ownAdServerPerSlot(
+			{ status: 200, body: ownLineItem(), headersMs: FAST_ANSWER_MS },
+			{ status: 200, body: ownLineItem(), headersMs: HANGING_MS },
+		);
+		mountSlot(TOP);
+		mountSlot(SIDE);
+		const { initAds } = await loadModule();
+		await start(initAds());
+		await answerAuctionLater(pbjs, 0, REQUEST_TIMEOUT_MS);
+
+		expect(frameIn(SIDE)).not.toBeNull();
+		expect(frameIn(TOP)).toBeNull();
+		expect(document.getElementById(TOP)?.textContent).toContain(
+			EMPTY_SLOT_TEXT,
+		);
+		expect(winsIn(log)).toHaveLength(1);
+	});
+
+	it("a line item 1 ms before the limit renders, and a Refresh queued meanwhile runs once, with no extra auction after it", async () => {
+		vi.stubGlobal(
+			"fetch",
+			delayedFetch({
+				status: 200,
+				body: ownLineItem(),
+				headersMs: REQUEST_TIMEOUT_MS - 1,
+			}),
+		);
+		mountSlot(TOP);
+		const { initAds, refreshAds } = await loadModule();
+		await start(initAds());
+		await start(refreshAds());
+		// `/api/bid` went out when the auction started, at fake time 0; each `start` moved 400 ms on
+		const elapsed = 2 * SHORT_MS;
+		const handled = pbjs.requestBids.mock.calls[0][0].bidsBackHandler();
+		// Just before the answer: the first auction still holds the guard
+		await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 2 - elapsed);
+		expect(pbjs.requestBids).toHaveBeenCalledTimes(1);
+		expect(frameIn(TOP)).toBeNull();
+
+		await vi.advanceTimersByTimeAsync(1);
+		await handled;
+		await loadAdFrames();
+		expect(frameIn(TOP)).not.toBeNull();
+		expect(bidWon.mock.calls[0][0]).toMatchObject({ bidder: "adtell" });
+		expect(pbjs.requestBids).toHaveBeenCalledTimes(2);
+
+		await vi.advanceTimersByTimeAsync(WATCHDOG_MS);
+		expect(pbjs.requestBids).toHaveBeenCalledTimes(2);
+	});
+
+	it("the test clock's watchdog sits just past the module's", () => {
+		expect(WATCHDOG_MS).toBe(AUCTION_WATCHDOG_MS + WATCHDOG_MARGIN_MS);
 	});
 
 	it("a slot that ends as the empty bar is not a win", async () => {

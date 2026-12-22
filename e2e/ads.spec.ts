@@ -12,6 +12,8 @@ import { OWN_AD } from "./mockData";
 const BOX_SIZE = `${OWN_AD.w}x${OWN_AD.h}`;
 /** Longer than the auction (500 ms bidder timeout) plus the slot's 3 s empty-bar fallback. */
 const AUCTION_DONE_MS = 10_000;
+/** Slower than the old 800 ms limit, with 0.7 s to spare under the new 2 s one (AFE-R77). */
+const SLOW_AD_SERVER_MS = 1_300;
 /** The narrowest phone the site supports. */
 const PHONE_VIEWPORT = { width: 375, height: 812 };
 /** An analytics event as the backend receives it: at least a string name. */
@@ -283,6 +285,33 @@ test.describe("ads", () => {
 		const inside = page.frameLocator("#probe-frame");
 		await expect(inside.locator("#one")).toHaveText("one");
 		await expect(inside.locator("#two")).toHaveCount(0);
+	});
+
+	test("a direct-sold ad that the ad server sends after 1.3 s still fills the slot (AFE-R77)", async ({
+		page,
+		api,
+	}) => {
+		// As the real server: a line item for the box, 204 for the banner, both late
+		api.set("GET /api/bid", (request) => ({
+			...boxOnly(request),
+			gate: new Promise<void>((resolve) =>
+				setTimeout(resolve, SLOW_AD_SERVER_MS),
+			),
+		}));
+		await page.goto("/");
+
+		const box = slot(page, "ad-right-bidmatic");
+		await expect(box.getByTitle("Advertisement", { exact: true })).toBeAttached(
+			{ timeout: AUCTION_DONE_MS },
+		);
+		await expect(
+			page
+				.frameLocator("#ad-right-bidmatic iframe")
+				.getByText("Own e2e ad", { exact: true }),
+		).toBeVisible();
+		await expect(box.getByText("No ad right now", { exact: true })).toHaveCount(
+			0,
+		);
 	});
 
 	test("with no ad from any source every slot shows the empty bar", async ({

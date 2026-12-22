@@ -42,8 +42,20 @@ export function mountSlot(id: string): HTMLDivElement {
 	return el;
 }
 
-/** Past the auction watchdog (BIDDER_TIMEOUT + 4500 ms in the module). */
-export const WATCHDOG_MS = 5100;
+/** How far the test clock goes past the module's watchdog. */
+export const WATCHDOG_MARGIN_MS = 100;
+/**
+ * Past the auction watchdog (`AUCTION_WATCHDOG_MS` in the module, 5000 ms). A literal, so this
+ * file never loads the module itself; a test in winTracking pins it to the module's value.
+ */
+export const WATCHDOG_MS = 5000 + WATCHDOG_MARGIN_MS;
+
+/** Slower than the old 800 ms `/api/bid` limit, well inside the new one (AFE-R77). */
+export const SLOW_ANSWER_MS = 1500;
+/** A fast `/api/bid` answer, as most are (prod 22.12: about 0.2 s). */
+export const FAST_ANSWER_MS = 200;
+/** Far past any limit: a server that never answers. */
+export const HANGING_MS = 60_000;
 
 /** Long enough for the late pass (250 ms), well short of the auction watchdog. */
 export const SHORT_MS = 400;
@@ -94,8 +106,101 @@ export async function answerAuction(
 	index: number,
 ): Promise<void> {
 	await pbjs.requestBids.mock.calls[index][0].bidsBackHandler();
-	// Markup frames load and answer as in a browser (jsdom loads no frame)
+	await loadAdFrames();
+}
+
+/** Markup frames load and answer as in a browser (jsdom loads no frame). */
+export async function loadAdFrames(): Promise<void> {
 	playAdFrames();
 	await vi.advanceTimersByTimeAsync(SHORT_MS);
 	playAdFrames();
+}
+
+/** How the own ad server answers one `/api/bid` request in `delayedFetch`. */
+export type DelayedAnswer = {
+	/** HTTP status; 204, 205 and 304 never carry a body. */
+	status: number;
+	/** JSON body, sent when the status allows one. */
+	body?: unknown;
+	/** When the status and headers arrive, from the request. */
+	headersMs: number;
+	/** How much longer the body takes after the headers. */
+	bodyMs?: number;
+};
+
+const NO_BODY_STATUSES = new Set([204, 205, 304]);
+
+const abortError = (): DOMException =>
+	new DOMException("The operation was aborted.", "AbortError");
+
+/**
+ * A `fetch` stand-in that answers later, on the fake clock, and honours `init.signal` like the
+ * browser: an abort before the headers rejects the call, an abort during the body fails `json()`.
+ * One gap: an abort after the whole body arrived but before `json()` read it still succeeds here
+ * (the browser would fail it); the module clears its timer before that can happen.
+ */
+export function delayedFetch(answer: DelayedAnswer) {
+	return vi.fn(
+		(_url: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+			new Promise<Response>((resolve, reject) => {
+				const signal = init?.signal;
+				if (signal?.aborted) {
+					reject(abortError());
+					return;
+				}
+				const text =
+					answer.body === undefined || NO_BODY_STATUSES.has(answer.status)
+						? null
+						: JSON.stringify(answer.body);
+				let bodyDone = false;
+				let bodyFail: (() => void) | undefined;
+				const stream =
+					text === null
+						? null
+						: new ReadableStream<Uint8Array>({
+								start(controller) {
+									const timer = setTimeout(
+										() => {
+											bodyDone = true;
+											controller.enqueue(new TextEncoder().encode(text));
+											controller.close();
+										},
+										answer.headersMs + (answer.bodyMs ?? 0),
+									);
+									bodyFail = () => {
+										clearTimeout(timer);
+										controller.error(abortError());
+									};
+								},
+							});
+				const headers = setTimeout(
+					() => resolve(new Response(stream, { status: answer.status })),
+					answer.headersMs,
+				);
+				signal?.addEventListener(
+					"abort",
+					() => {
+						clearTimeout(headers);
+						reject(abortError());
+						if (!bodyDone) bodyFail?.();
+					},
+					{ once: true },
+				);
+			}),
+	);
+}
+
+/**
+ * Answers the auction number `index` (0-based) while the own ad server may still be answering:
+ * the handler is not awaited first (it waits for `/api/bid`, which only fake time can end).
+ */
+export async function answerAuctionLater(
+	pbjs: FakePbjs,
+	index: number,
+	ms: number,
+): Promise<void> {
+	const handled = pbjs.requestBids.mock.calls[index][0].bidsBackHandler();
+	await vi.advanceTimersByTimeAsync(ms);
+	await handled;
+	await loadAdFrames();
 }

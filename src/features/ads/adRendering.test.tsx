@@ -5,7 +5,10 @@ import {
 	playAdFrames,
 	stubSyncAdFrameChannel,
 } from "@/test/adFrame";
-import { fetchDirectSold } from "../../../modules/ownAdServer.js";
+import {
+	fetchDirectSold,
+	REQUEST_TIMEOUT_MS,
+} from "../../../modules/ownAdServer.js";
 import {
 	AD_DOC_HEAD,
 	AD_FRAME_RENDER_TIMEOUT_MS,
@@ -22,6 +25,13 @@ import {
 	topBannerSizes,
 } from "../../../modules/prebid.auction.js";
 import { renderSafeHtml } from "../news/renderSafeHtml";
+import {
+	type DelayedAnswer,
+	delayedFetch,
+	FAST_ANSWER_MS,
+	ownLineItem,
+	SLOW_ANSWER_MS,
+} from "./adsTestUtils";
 
 const MARKUP = "<script>parent.document.title='pwned'</script><b>ad</b>";
 
@@ -463,6 +473,124 @@ describe("own ad server (direct-sold line items)", () => {
 	it("an ad server failure never breaks the auction", async () => {
 		mockFetch.mockRejectedValueOnce(new Error("offline"));
 		expect(await fetchDirectSold("slot-1", [300, 250])).toBeNull();
+	});
+});
+
+/** 1 ms before the `/api/bid` limit. */
+const JUST_UNDER_LIMIT_MS = REQUEST_TIMEOUT_MS - 1;
+
+describe("own ad server answering slowly (AFE-R77)", () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it("a line item that comes after 1.5 s still becomes the slot's winner", async () => {
+		vi.stubGlobal(
+			"fetch",
+			delayedFetch({
+				status: 200,
+				body: ownLineItem(),
+				headersMs: SLOW_ANSWER_MS,
+			}),
+		);
+		const answer = fetchDirectSold("slot-1", [300, 250]);
+		await vi.advanceTimersByTimeAsync(SLOW_ANSWER_MS);
+
+		expect(await answer).toMatchObject({
+			adUnitCode: "slot-1",
+			bidderCode: OWN_AD_SERVER,
+			creativeId: "li-1",
+		});
+	});
+
+	/** Starts a lookup on a delayed server; `settled()` says whether it has answered yet. */
+	function lookUp(answer: DelayedAnswer) {
+		const fetch = delayedFetch(answer);
+		vi.stubGlobal("fetch", fetch);
+		let done = false;
+		const result = fetchDirectSold("slot-1", [300, 250]).finally(() => {
+			done = true;
+		});
+		const signal = () => fetch.mock.calls[0][1]?.signal;
+		return { result, settled: () => done, signal };
+	}
+
+	it("waits until 1 ms before the limit, and gives up exactly at it", async () => {
+		const call = lookUp({
+			status: 200,
+			body: ownLineItem(),
+			headersMs: REQUEST_TIMEOUT_MS + SLOW_ANSWER_MS,
+		});
+		await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
+		expect(call.settled()).toBe(false);
+		expect(call.signal()?.aborted).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(call.signal()?.aborted).toBe(true);
+		expect(await call.result).toBeNull();
+	});
+
+	it.each<[string, Omit<DelayedAnswer, "headersMs">, number]>([
+		[
+			"204 (no line item) just under the limit",
+			{ status: 204 },
+			JUST_UNDER_LIMIT_MS,
+		],
+		["200 without adm", { status: 200, body: { w: 300 } }, SLOW_ANSWER_MS],
+		[
+			"200 with a body that is not an object",
+			{ status: 200, body: "oops" },
+			SLOW_ANSWER_MS,
+		],
+		["503", { status: 503 }, SLOW_ANSWER_MS],
+	])(
+		"a slow %s gives no winner as soon as it comes, not at the limit",
+		async (_name, answer, ms) => {
+			const call = lookUp({ ...answer, headersMs: ms });
+			await vi.advanceTimersByTimeAsync(ms);
+			expect(call.settled()).toBe(true);
+			expect(await call.result).toBeNull();
+			expect(call.signal()?.aborted).toBe(false);
+		},
+	);
+
+	it("a network error gives no winner at once, with no wait", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+		);
+		let done = false;
+		const result = fetchDirectSold("slot-1", [300, 250]).finally(() => {
+			done = true;
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		expect(done).toBe(true);
+		expect(await result).toBeNull();
+	});
+
+	it("headers in time but a body slower than the limit: aborted, no winner", async () => {
+		const call = lookUp({
+			status: 200,
+			body: ownLineItem(),
+			headersMs: FAST_ANSWER_MS,
+			bodyMs: REQUEST_TIMEOUT_MS,
+		});
+		await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+		expect(call.signal()?.aborted).toBe(true);
+		expect(await call.result).toBeNull();
+	});
+
+	it("a fast line item is the winner as soon as it comes", async () => {
+		const call = lookUp({
+			status: 200,
+			body: ownLineItem(),
+			headersMs: FAST_ANSWER_MS,
+		});
+		await vi.advanceTimersByTimeAsync(FAST_ANSWER_MS);
+		expect(call.settled()).toBe(true);
+		expect(await call.result).toMatchObject({ creativeId: "li-1" });
 	});
 });
 
