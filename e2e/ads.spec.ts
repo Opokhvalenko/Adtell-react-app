@@ -47,6 +47,57 @@ function statTile(page: Page, label: string) {
 		.first();
 }
 
+/** Our Prebid build: index.html no longer loads it, only `ensurePrebid` on a page with ad slots. */
+const PREBID_PATH = "/prebid/prebid.js";
+/** The ad module chunk (`virtual:ads-module`), built by Vite as `virtual_ads-module-<hash>.js`. */
+const AD_MODULE_CHUNK = /\/virtual_ads-module-[^/]+\.js$/;
+
+/** Counts this page's requests for the Prebid file, from the first navigation on. */
+function countPrebidRequests(page: Page): () => number {
+	let count = 0;
+	page.on("request", (request) => {
+		if (new URL(request.url()).pathname === PREBID_PATH) count += 1;
+	});
+	return () => count;
+}
+
+/** What these specs read on the page: the bridge's ad API and Prebid's own global. */
+type AdsWindow = Window & {
+	__ads?: { initAds?: () => Promise<void> };
+	pbjs?: { libLoaded?: boolean };
+};
+
+/**
+ * Opens `path` and waits until the ad boot has had its say: the ad module is loaded, and one more
+ * `initAds` (through the bridge) has returned, which only happens after it waited for slots or,
+ * with slots, after the auction. No fixed wait: a load started by the boot or by a slot on the
+ * page is caught; a load that something else starts much later would not be.
+ */
+async function openAndSettleAds(page: Page, path: string): Promise<void> {
+	await Promise.all([
+		page.waitForResponse((response) =>
+			AD_MODULE_CHUNK.test(new URL(response.url()).pathname),
+		),
+		page.goto(path),
+	]);
+	await settleAds(page);
+}
+
+/** The bridge (imported by main.tsx) binds `__ads.initAds`; a missing one must fail, not pass. */
+async function settleAds(page: Page): Promise<void> {
+	await page.waitForFunction(
+		() => typeof (window as AdsWindow).__ads?.initAds === "function",
+	);
+	await page.evaluate(async () => {
+		const initAds = (window as AdsWindow).__ads?.initAds;
+		if (!initAds) throw new Error("the ad bridge has no initAds");
+		await initAds();
+	});
+}
+
+const prebidLoaded = (page: Page): Promise<boolean> =>
+	page.evaluate(() => (window as AdsWindow).pbjs?.libLoaded === true);
+
 async function openAdDemo(page: Page, api: ApiMock): Promise<void> {
 	await signIn(page, api);
 	await page.goto("/ads/demo");
@@ -243,6 +294,81 @@ test.describe("ads", () => {
 		await expect(
 			slot(page, "ad-top-adtelligent").getByTitle("Advertisement"),
 		).toHaveCount(0);
+	});
+
+	for (const path of ["/login", "/advertise", "/no-such-page"]) {
+		test(`a guest on ${path} never downloads Prebid`, async ({ page }) => {
+			const prebidRequests = countPrebidRequests(page);
+			await openAndSettleAds(page, path);
+			expect(prebidRequests()).toBe(0);
+			expect(await prebidLoaded(page)).toBe(false);
+		});
+	}
+
+	test("a signed-in user on /stats never downloads Prebid", async ({
+		page,
+		api,
+	}) => {
+		await signIn(page, api);
+		const prebidRequests = countPrebidRequests(page);
+		await openAndSettleAds(page, "/stats");
+		expect(prebidRequests()).toBe(0);
+		expect(await prebidLoaded(page)).toBe(false);
+	});
+
+	test("the feed downloads Prebid exactly once", async ({ page }) => {
+		const prebidRequests = countPrebidRequests(page);
+		await openAndSettleAds(page, "/");
+		expect(prebidRequests()).toBe(1);
+		expect(await prebidLoaded(page)).toBe(true);
+	});
+
+	test("a cold Ad Demo downloads Prebid once on open, and Start auction runs", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/bid", boxOnly);
+		const prebidRequests = countPrebidRequests(page);
+		await openAdDemo(page, api);
+		const start = page.getByRole("button", { name: "Start auction" });
+		await expect(start).toBeEnabled({ timeout: AUCTION_DONE_MS });
+		expect(prebidRequests()).toBe(1);
+		expect(await prebidLoaded(page)).toBe(true);
+
+		await start.click();
+		// The run is over when the button is back; it must not have failed, nor fetched the file again
+		await expect(start).toBeEnabled({ timeout: AUCTION_DONE_MS });
+		await expect(
+			page.getByText("The auction did not finish. Try again."),
+		).toHaveCount(0);
+		await expect(
+			slot(page, "ad-right-bidmatic").getByTitle("Advertisement", {
+				exact: true,
+			}),
+		).toBeAttached({ timeout: AUCTION_DONE_MS });
+		expect(prebidRequests()).toBe(1);
+	});
+
+	test("from /login to the feed in the app, Prebid is downloaded then, once", async ({
+		page,
+	}) => {
+		const prebidRequests = countPrebidRequests(page);
+		await openAndSettleAds(page, "/login");
+		expect(prebidRequests()).toBe(0);
+
+		// The desktop menu: the project viewport is wider than the `lg` breakpoint
+		await page
+			.getByRole("navigation", { name: "Main", exact: true })
+			.getByRole("link", { name: "News", exact: true })
+			.click();
+		await expect(page).toHaveURL("/");
+		// The navigation itself must start the download, before any manual initAds below: either the
+		// boot's own initAds is still waiting for slots and finds the feed's, or boot is over and
+		// useAuctionForSlots asks for the auction
+		await expect.poll(prebidRequests, { timeout: AUCTION_DONE_MS }).toBe(1);
+		await settleAds(page);
+		expect(prebidRequests()).toBe(1);
+		expect(await prebidLoaded(page)).toBe(true);
 	});
 
 	test("page analytics reach the site's own /api as a JSON batch", async ({

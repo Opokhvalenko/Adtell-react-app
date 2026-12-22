@@ -82,20 +82,28 @@ function AuthShell() {
 	);
 }
 
-/** The reader shell: feed, articles, sign-in pages. The only shell with ad slots. */
-export default function ReaderLayout() {
+type ReaderLayoutProps = {
+	/** False for pages that sell or explain the slots (Advertise, 404): no slots, no auction, no Prebid download. */
+	ads?: boolean;
+};
+
+/** The reader shell: feed, articles, sign-in pages, Advertise and 404. The only shell with ad slots. */
+export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 	const { pathname } = useLocation();
 	const onAuthPage = pathname === "/login" || pathname === "/register";
-	const hasRightAd = useMediaQuery(SIDEBARS_QUERY);
-	const hasLeftAd = useMediaQuery(LEFT_SIDEBAR_QUERY);
+	const wideForRightAd = useMediaQuery(SIDEBARS_QUERY);
+	const wideForLeftAd = useMediaQuery(LEFT_SIDEBAR_QUERY);
+	// Without ads the page keeps the narrow column at every width: no side columns to make room for
+	const hasRightAd = ads && wideForRightAd;
+	const hasLeftAd = ads && wideForLeftAd;
 	// Chosen once: a new size on resize would empty the slot, and nothing re-runs the auction
 	const [bannerSizes] = useState(() =>
 		bannerSizesFor(typeof window === "undefined" ? 0 : window.innerWidth),
 	);
 
-	const hasInlineSlot = !hasRightAd && pathname !== "/";
+	const hasInlineSlot = ads && !hasRightAd && pathname !== "/";
 	useAuctionForSlots(
-		onAuthPage
+		onAuthPage || !ads
 			? ""
 			: [
 					TOP_SLOT_ID,
@@ -116,17 +124,19 @@ export default function ReaderLayout() {
 			<Header />
 
 			{/* Its own landmark: between <header> and <main> the ad would sit outside any */}
-			<aside
-				aria-label={AD_REGION_TEXT.top}
-				className="flex justify-center px-4 pt-6"
-			>
-				<AdSlot
-					id={TOP_SLOT_ID}
-					sizes={bannerSizes}
-					type="banner"
-					label="Adtelligent"
-				/>
-			</aside>
+			{ads && (
+				<aside
+					aria-label={AD_REGION_TEXT.top}
+					className="flex justify-center px-4 pt-6"
+				>
+					<AdSlot
+						id={TOP_SLOT_ID}
+						sizes={bannerSizes}
+						type="banner"
+						label="Adtelligent"
+					/>
+				</aside>
+			)}
 
 			<div
 				className={cn(

@@ -68,7 +68,7 @@ To look around without registering, open **Login** and press **Try the demo acco
 
 - **Header Bidding** — Prebid.js auction with multiple demand partners (Adtelligent, Bidmatic, custom adapters)
 - **Virtual Modules** — Vite virtual modules for dynamic ad system loading (`virtual:ads-config`, `virtual:ads-module`, `virtual:ads-analytics`, `virtual:ads-bridge`)
-- **Ad Slot Management** — responsive ad slots (top banner, sidebars, mobile); manual refresh on Ad Demo (`/ads/demo`), no timer
+- **Ad Slot Management** — responsive ad slots (top banner, sidebars, mobile) on the feed and article pages only (none on Advertise, 404 or sign-in, which then never download Prebid); manual refresh on Ad Demo (`/ads/demo`), no timer
 - **Ad Demo** — run an auction on demand and see bids, wins and average CPM
 - **Auction Debug Page** (development builds only) — real-time auction logs, bid responses, CPM tracking
 - **Stats Dashboard** — table, metric tiles, chart (Recharts), CSV export and saved views

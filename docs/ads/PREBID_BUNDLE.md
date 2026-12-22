@@ -1,6 +1,8 @@
 # Prebid.js bundle
 
-The site loads Prebid.js first-party from `/prebid/prebid.js` (`index.html`, `modules/prebid.auction.js`).
+The site loads Prebid.js first-party from `/prebid/prebid.js`, only on pages with ad slots: `ensurePrebid`
+in `modules/prebid.auction.js` adds the script tag when the first auction needs it (`index.html` does not
+include it, so sign-in, Advertise, 404 and the advertiser pages never download it).
 That file is a committed build artifact, [`public/prebid/prebid.js`](../../public/prebid/prebid.js).
 It is not produced by `npm run build` and does not come from npm: the npm package `prebid.js` ships
 sources and chunks, not a ready bundle, so the project has no Prebid dependency.

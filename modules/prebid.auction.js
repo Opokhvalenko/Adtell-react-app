@@ -18,7 +18,8 @@ import {
 const PORTFOLIO_MODE = !(window.__ads?.enablePrebid ?? true);
 /**
  * Our own Prebid build (with the Adtelligent, Bidmatic and pokhvalenko adapters), served from
- * this origin and already included by index.html. No CDN copy: a second, generic Prebid
+ * this origin and loaded by `ensurePrebid` only when a page has ad slots (index.html does not
+ * include it, so pages without ads never download it). No CDN copy: a second, generic Prebid
  * replaced `pbjs` with a build that lacks our adapters, and came without integrity checks.
  */
 const PREBID_SRC = "/prebid/prebid.js";

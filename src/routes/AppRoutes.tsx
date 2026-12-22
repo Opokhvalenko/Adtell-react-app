@@ -131,10 +131,9 @@ export function RouteError() {
 	);
 }
 
-const readerPages: RouteObject[] = [
+/** Reader pages with ad slots (sign-in pages use the slot-free form shell inside the same layout). */
+const adPages: RouteObject[] = [
 	{ index: true, element: <Feed /> },
-	// Public: the page sells the slots, so a guest must see it without signing in
-	{ path: "advertise", element: <AdvertisePage /> },
 	{
 		path: "login",
 		element: (
@@ -156,6 +155,12 @@ const readerPages: RouteObject[] = [
 		path: "news/:id",
 		element: <ArticlePage />,
 	},
+];
+
+/** Reader pages without ad slots: no auction runs and the Prebid file is not downloaded. */
+const noAdPages: RouteObject[] = [
+	// Public: the page sells the slots, so a guest must see it without signing in
+	{ path: "advertise", element: <AdvertisePage /> },
 	// Inside the frame: the header stays, so the visitor still has every way out
 	{ path: "*", element: <NotFound /> },
 ];
@@ -175,7 +180,8 @@ export const routes = [
 		element: <AuthBootstrap />,
 		errorElement: <RouteError />,
 		children: [
-			{ element: <ReaderLayout />, children: readerPages },
+			{ element: <ReaderLayout />, children: adPages },
+			{ element: <ReaderLayout ads={false} />, children: noAdPages },
 			{
 				element: <AdvertiserLayout />,
 				children: [
