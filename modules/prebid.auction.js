@@ -12,6 +12,7 @@ import { ADS_DEBUG_LOG_MAX, ADS_LOG_MAX, pushAdsLog } from "/modules/adsLog.js";
 import {
 	fetchDirectSoldForSlots,
 	OWN_AD_SERVER,
+	REQUEST_TIMEOUT_MS,
 } from "/modules/ownAdServer.js";
 
 /* ───────────────────────── config & constants ─────────────────────────── */
@@ -1207,13 +1208,20 @@ let _rerunFull = false;
 let _auctionWatchdog;
 /** Each auction's id: a late answer from an older auction must not end the current one. */
 let _auctionSeq = 0;
-/**
- * Bidder timeout + own ad server request + late pass + GPT delay, with room to spare. If the
- * auction never reports back (Prebid threw inside its queue), the guard still opens.
- */
-const AUCTION_WATCHDOG_MS = BIDDER_TIMEOUT + 4500;
 /** Programmatic bids that arrive just after the first pass still get a chance. */
 const LATE_PASS_MS = 250;
+/** Room for a Prebid queue that runs `requestBids` late (up to about 4 s) or a slow device. */
+const WATCHDOG_SPARE_MS = 2450;
+/**
+ * If the auction never reports back (Prebid threw inside its queue), the guard still opens.
+ * The bidders and the own ad server request run at the same time, so the longer of the two,
+ * then the GPT delay and the late pass, plus room to spare: an upper bound, not a sum of waits.
+ */
+export const AUCTION_WATCHDOG_MS =
+	Math.max(BIDDER_TIMEOUT, REQUEST_TIMEOUT_MS) +
+	GPT_SAFE_FALLBACK_DELAY +
+	LATE_PASS_MS +
+	WATCHDOG_SPARE_MS;
 
 /** Prebid's auction ids are UUIDs (bidders see them); the sequence number is only a fallback. */
 function newAuctionId(seq) {

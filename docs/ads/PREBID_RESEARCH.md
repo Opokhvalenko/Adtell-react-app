@@ -15,6 +15,11 @@ Short name for that source below: **Prebid `src/…`**.
 3. `chooseWinners` mixes in the direct-sold line item from our own ad server (`/api/bid`,
    [`modules/ownAdServer.js`](../../modules/ownAdServer.js)) and `pickWinner` picks one bid per slot:
    own ad server first, then the slot's preferred bidder, then Adtelligent, then the highest CPM.
+   The request starts with the auction and runs beside the bidders; the handler waits for it, up to
+   `REQUEST_TIMEOUT_MS` (2 s). There is one request per slot, joined by `Promise.all`, so the slowest
+   slot's request holds every slot of the auction. 2 s is about twice the slowest answer measured on prod (22.12.2026, AFE-R77: at 800 ms,
+   line items the server sent a little later were lost and slots stayed empty). A server asleep on
+   Render (about 40 s) is past the limit: the slot falls back to a bidder's bid, or the empty bar.
 4. `renderWinners` → `renderDirect` → `createAdFrame` loads `/ad-frame.html` in a sandboxed iframe
    (no `allow-same-origin`), and `connectAdFrame` hands it `winner.ad` through a `MessagePort`
    (until 14.12.2026 it was `srcdoc`; see "Рамка креативу" in [README](README.md)).
@@ -107,7 +112,7 @@ one on every bid and on `auctionInit` / `bidResponse` / `auctionEnd`.
   slot's preferred demo bidder, then Adtelligent, then CPM. `getHighestCpmBids` would hide the bids
   it needs, and does not know about the direct-sold bid from `/api/bid`.
 - The snapshot is taken before any `await`, because a refresh can start the next auction while the
-  handler waits for `/api/bid`.
+  handler waits for `/api/bid` (up to `REQUEST_TIMEOUT_MS`, step 3 above).
 - `onEvent` (including `bidResponse`) is only used for the debug log and analytics, which is the right use.
 - `getHighestCpmBids` appears only in the debug status of
   [`modules/analytics.module.js`](../../modules/analytics.module.js) (`prebidStatus`).
