@@ -47,7 +47,10 @@ function statTile(page: Page, label: string) {
 		.first();
 }
 
-/** Our Prebid build: index.html no longer loads it, only `ensurePrebid` on a page with ad slots. */
+/**
+ * Our Prebid build: index.html does not load it. main.tsx preloads it on a first page with ad slots
+ * (`src/lib/ads/preload.ts`), and `ensurePrebid` runs it on any page with slots.
+ */
 const PREBID_PATH = "/prebid/prebid.js";
 /** The ad module chunk (`virtual:ads-module`), built by Vite as `virtual_ads-module-<hash>.js`. */
 const AD_MODULE_CHUNK = /\/virtual_ads-module-[^/]+\.js$/;
@@ -296,7 +299,7 @@ test.describe("ads", () => {
 		).toHaveCount(0);
 	});
 
-	for (const path of ["/login", "/advertise", "/no-such-page"]) {
+	for (const path of ["/login", "/advertise", "/no-such-page", "/news"]) {
 		test(`a guest on ${path} never downloads Prebid`, async ({ page }) => {
 			const prebidRequests = countPrebidRequests(page);
 			await openAndSettleAds(page, path);
@@ -321,6 +324,57 @@ test.describe("ads", () => {
 		await openAndSettleAds(page, "/");
 		expect(prebidRequests()).toBe(1);
 		expect(await prebidLoaded(page)).toBe(true);
+	});
+
+	for (const path of ["/", "/news/e2e-1"]) {
+		test(`a first load of ${path} starts the Prebid download before the ad module, once`, async ({
+			page,
+			api,
+		}) => {
+			// Only the article page asks for it; harmless on the feed
+			api.set("GET /api/article/e2e-1", {
+				status: 200,
+				body: { url: "https://news.example/1", html: "<p>Article body</p>" },
+			});
+			const requests: string[] = [];
+			page.on("request", (request) => {
+				const { pathname } = new URL(request.url());
+				if (pathname === PREBID_PATH) requests.push("prebid");
+				else if (AD_MODULE_CHUNK.test(pathname)) requests.push("ad module");
+			});
+			await openAndSettleAds(page, path);
+
+			// Without the preload the ad module asks for the file, so it would come second; a second
+			// "prebid" would be the later <script> not reusing the preloaded response
+			expect(requests).toEqual(["prebid", "ad module"]);
+			await expect(
+				page.locator(`link[rel="preload"][href="${PREBID_PATH}"]`),
+			).toHaveCount(1);
+			expect(await prebidLoaded(page)).toBe(true);
+		});
+	}
+
+	test("leaving the feed for /login right after the first load keeps one Prebid download and no page error", async ({
+		page,
+	}) => {
+		const pageErrors: Error[] = [];
+		page.on("pageerror", (error) => pageErrors.push(error));
+		const prebidRequests = countPrebidRequests(page);
+		await page.goto("/");
+		await page
+			.getByRole("banner")
+			.getByRole("link", { name: "Sign in", exact: true })
+			.click();
+		await expect(page).toHaveURL("/login");
+		await settleAds(page);
+		await expect(
+			page
+				.getByRole("main")
+				.getByRole("heading", { name: "Sign in", exact: true }),
+		).toBeVisible();
+		// The preloaded file is the only download, whether or not the boot found the feed's slots
+		expect(prebidRequests()).toBe(1);
+		expect(pageErrors).toEqual([]);
 	});
 
 	test("a cold Ad Demo downloads Prebid once on open, and Start auction runs", async ({

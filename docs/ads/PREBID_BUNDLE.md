@@ -3,6 +3,10 @@
 The site loads Prebid.js first-party from `/prebid/prebid.js`, only on pages with ad slots: `ensurePrebid`
 in `modules/prebid.auction.js` adds the script tag when the first auction needs it (`index.html` does not
 include it, so sign-in, Advertise, 404 and the advertiser pages never download it).
+When the first page is the feed or an article, `src/main.tsx` starts the download early with a
+`<link rel="preload" as="script">` (`src/lib/ads/preload.ts`), so the file is ready when the ad boot
+adds its tag. It is added after the main bundle has run: a preload sent with the HTML competed with that
+bundle and delayed the first screen on slow networks.
 That file is a committed build artifact, [`public/prebid/prebid.js`](../../public/prebid/prebid.js).
 It is not produced by `npm run build` and does not come from npm: the npm package `prebid.js` ships
 sources and chunks, not a ready bundle, so the project has no Prebid dependency.
