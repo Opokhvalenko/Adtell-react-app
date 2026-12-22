@@ -2,6 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it } from "vitest";
 import { RIGHT_SLOT_ID } from "@/components/ads/placements";
+import { ADS_LOG_MAX, pushAdsLog } from "../../../modules/adsLog.js";
 import AuctionStats, { AUCTION_TEXT } from "./AuctionStats";
 import { OWN_AD_SERVER_BIDDER } from "./auctionNames";
 
@@ -329,6 +330,26 @@ describe("AuctionStats", () => {
 			).toBeInTheDocument();
 			const wins = screen.getByText(AUCTION_TEXT.wins).parentElement;
 			expect(wins && within(wins).getByText("1")).toBeInTheDocument();
+		} finally {
+			Object.assign(window, { __adslog: undefined });
+		}
+	});
+	it("after the log is trimmed it shows the newest bids and forgets the oldest", () => {
+		const at = (type: string, bidder?: string) => ({
+			ts: 1,
+			type,
+			payload: bidder ? { adUnitCode: "ad-top", bidder, cpm: 1 } : {},
+		});
+		// A long session, logged through the module's own cap
+		Object.assign(window, { __adslog: [] });
+		pushAdsLog(at("hb:bidResponse", "oldest"), ADS_LOG_MAX);
+		for (let i = 0; i < ADS_LOG_MAX - 1; i++)
+			pushAdsLog(at("hb:auctionInit"), ADS_LOG_MAX);
+		pushAdsLog(at("hb:bidResponse", "newest"), ADS_LOG_MAX);
+		try {
+			render(<AuctionStats />);
+			expect(firstBidder()).toBe("newest");
+			expect(screen.queryByRole("rowheader", { name: "oldest" })).toBeNull();
 		} finally {
 			Object.assign(window, { __adslog: undefined });
 		}

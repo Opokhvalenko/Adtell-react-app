@@ -8,7 +8,7 @@ const DOC_PATH = resolve(__dirname, "../../docs/ads/PREBID_BUNDLE.md");
 const DOC_HINT =
 	"public/prebid/prebid.js changed: update docs/ads/PREBID_BUNDLE.md";
 
-/** Upper bound for the vendored bundle; the committed one is about 265 kB. */
+/** Upper bound for the vendored bundle; the committed one is about 254 kB. */
 const MAX_BUNDLE_BYTES = 400 * 1024;
 /** Prebid writes its header comment at the very start of the file. */
 const HEADER_SCAN_CHARS = 2000;
@@ -16,6 +16,16 @@ const CUSTOM_ADAPTERS = [
 	"adtelligentBidAdapter",
 	"bidmaticBidAdapter",
 	"pokhvalenkoBidAdapter",
+] as const;
+/**
+ * Log messages of the fork's modules/debugging/debugging.js. Minification renames identifiers
+ * (such as bidInterceptor) but keeps strings, so these show whether the module's code is in the
+ * bundle. Two of them, so one reworded message in a fork update does not hide the module; after a
+ * fork update check that both are still in debugging.js.
+ */
+const DEBUGGING_MODULE_MARKERS = [
+	"Debug overrides",
+	"debugging configuration will not persist",
 ] as const;
 
 type BundleHeader = {
@@ -158,6 +168,17 @@ describe("committed Prebid bundle (public/prebid/prebid.js)", () => {
 		expect(header?.modules, DOC_HINT).toEqual(doc.modules);
 	});
 
-	// Rebuild from a Prebid release without `debugging` (docs/ads/PREBID_BUNDLE.md), then turn this on.
-	it.todo("does not ship the debugging module");
+	// Production does not need it: it swaps real bids for fake ones by rules from
+	// `pbjs.setConfig({ debugging })`, kept in sessionStorage across pages. The banner lists only
+	// the modules the build was asked for, and code pulled in another way would not show there,
+	// so the code is checked too, by DEBUGGING_MODULE_MARKERS
+	it("does not ship the debugging module", () => {
+		expect(header?.modules, "banner lists debugging").not.toContain(
+			"debugging",
+		);
+		// Booleans, so a failure does not print the whole bundle
+		for (const marker of DEBUGGING_MODULE_MARKERS) {
+			expect(bundle.includes(marker), `bundle has "${marker}"`).toBe(false);
+		}
+	});
 });

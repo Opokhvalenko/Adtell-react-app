@@ -32,6 +32,11 @@ function renderShell(shell: ReactElement, path: string) {
 const SHELLS = [
 	{ name: "reader shell", shell: <ReaderLayout />, path: "/" },
 	{ name: "auth shell", shell: <ReaderLayout />, path: "/login" },
+	{
+		name: "reader shell without ads",
+		shell: <ReaderLayout ads={false} />,
+		path: "/advertise",
+	},
 	{ name: "advertiser shell", shell: <AdvertiserLayout />, path: "/stats" },
 ] as const;
 

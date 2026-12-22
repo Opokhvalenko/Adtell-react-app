@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-/** The Prebid bundle the site ships (`<script src="/prebid/prebid.js">` in index.html). */
+/** The Prebid bundle the site ships (`/prebid/prebid.js`, loaded by `ensurePrebid` on pages with ad slots). */
 export const BUNDLE_PATH = resolve(__dirname, "../../public/prebid/prebid.js");
 
 let cachedSource: string | undefined;

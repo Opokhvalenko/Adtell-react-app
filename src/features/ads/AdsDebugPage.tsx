@@ -84,7 +84,9 @@ export default function AdsDebugPage() {
 	const idPrefix = React.useId();
 	const nextSeq = React.useRef(0);
 	const [rows, setRows] = React.useState<Row[]>(() => {
-		// Newest first, as the modules `unshift`: the oldest gets the smallest number
+		// Newest first, as the modules `unshift`: the oldest gets the smallest number.
+		// The log is capped (modules/adsLog.js), so in a long session the numbers start again
+		// from the cap on each visit: they order the rows on screen, not count every event.
 		const raw = readLog();
 		nextSeq.current = raw.length;
 		return raw

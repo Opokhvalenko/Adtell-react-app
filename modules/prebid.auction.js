@@ -8,6 +8,7 @@ import {
 } from "virtual:ads-config";
 import "/modules/ads.css";
 import "/modules/prebid.ads.css";
+import { ADS_DEBUG_LOG_MAX, ADS_LOG_MAX, pushAdsLog } from "/modules/adsLog.js";
 import {
 	fetchDirectSoldForSlots,
 	OWN_AD_SERVER,
@@ -18,7 +19,8 @@ import {
 const PORTFOLIO_MODE = !(window.__ads?.enablePrebid ?? true);
 /**
  * Our own Prebid build (with the Adtelligent, Bidmatic and pokhvalenko adapters), served from
- * this origin and already included by index.html. No CDN copy: a second, generic Prebid
+ * this origin and loaded by `ensurePrebid` only when a page has ad slots (index.html does not
+ * include it, so pages without ads never download it). No CDN copy: a second, generic Prebid
  * replaced `pbjs` with a build that lacks our adapters, and came without integrity checks.
  */
 const PREBID_SRC = "/prebid/prebid.js";
@@ -56,6 +58,9 @@ const BIDMATIC_ALLOWED = [
 
 const BIDMATIC_ALIAS = "bidmatic_local";
 const POKH_ALIAS = "pokhvalenko_local";
+
+/** How many entries `window.__adslog` keeps (see modules/adsLog.js). */
+const LOG_MAX = ADS_DEBUG ? ADS_DEBUG_LOG_MAX : ADS_LOG_MAX;
 
 /* ─────────────────────────── globals & helpers ────────────────────────── */
 
@@ -120,7 +125,7 @@ export function setSlotSize(el, [W, H]) {
 
 function logEvent(type, payload) {
 	const item = { ts: Date.now(), type, payload };
-	w.__adslog.unshift(item);
+	pushAdsLog(item, LOG_MAX);
 	w.dispatchEvent(new CustomEvent("ads:prebid", { detail: item }));
 	if (ADS_DEBUG) console.log("[ads]", type, payload);
 }

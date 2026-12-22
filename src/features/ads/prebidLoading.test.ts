@@ -26,7 +26,7 @@ describe("Prebid loading", () => {
 		Reflect.deleteProperty(window, "pbjs");
 	});
 
-	it("uses the build index.html already loaded instead of fetching another copy", async () => {
+	it("uses the build already loaded (by an earlier ad page) instead of fetching another copy", async () => {
 		Object.assign(window, { pbjs: fakePbjs(true) });
 		const { ensurePrebid } = await loadModule();
 		await ensurePrebid();
@@ -42,6 +42,37 @@ describe("Prebid loading", () => {
 		expect(new URL(script.src).origin).toBe(location.origin);
 		script.dispatchEvent(new Event("load"));
 		await ready;
+		expect(prebidScripts()).toHaveLength(1);
+	});
+
+	it("still loads the file when only a queue stub exists (analytics pushes to pbjs.que first)", async () => {
+		Object.assign(window, { pbjs: { que: [] } });
+		const { ensurePrebid } = await loadModule();
+		const ready = ensurePrebid();
+		const [script] = prebidScripts();
+		expect(new URL(script.src).pathname).toBe("/prebid/prebid.js");
+		// What the real file does when it runs: takes over pbjs and runs the queue
+		Object.assign(window, { pbjs: fakePbjs(true) });
+		script.dispatchEvent(new Event("load"));
+		await ready;
+	});
+
+	it("a failed load rejects, removes the tag, and the next call loads again", async () => {
+		Object.assign(window, { pbjs: fakePbjs(false) });
+		const { ensurePrebid } = await loadModule();
+
+		const first = ensurePrebid();
+		const [failed] = prebidScripts();
+		failed.dispatchEvent(new Event("error"));
+		await expect(first).rejects.toBeDefined();
+		expect(prebidScripts()).toHaveLength(0);
+
+		const second = ensurePrebid();
+		const [retry] = prebidScripts();
+		expect(retry).toBeDefined();
+		expect(retry).not.toBe(failed);
+		retry.dispatchEvent(new Event("load"));
+		await second;
 		expect(prebidScripts()).toHaveLength(1);
 	});
 });
