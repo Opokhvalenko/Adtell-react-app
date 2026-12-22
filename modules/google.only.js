@@ -1,8 +1,10 @@
 import { ADS_DEBUG, ENABLE_GAM, GAM_NETWORK_CALLS } from "virtual:ads-config";
 import "/modules/ads.css";
+import { ADS_DEBUG_LOG_MAX, ADS_LOG_MAX, pushAdsLog } from "/modules/adsLog.js";
 
 const GPT_SRC = "https://securepubads.g.doubleclick.net/tag/js/gpt.js";
 const USE_GAM = ENABLE_GAM && !!GAM_NETWORK_CALLS;
+const LOG_MAX = ADS_DEBUG ? ADS_DEBUG_LOG_MAX : ADS_LOG_MAX;
 
 const TOP_SIZES = [
 	[970, 90],
@@ -64,7 +66,7 @@ function ensurePlaceholder(id, text, size) {
 }
 function pushLog(type, payload) {
 	const item = { ts: Date.now(), type, payload };
-	w.__adslog.unshift(item);
+	pushAdsLog(item, LOG_MAX);
 	w.dispatchEvent(new CustomEvent("ads:gpt", { detail: item }));
 	if (ADS_DEBUG) console.log("[GAM]", type, payload);
 }
@@ -85,7 +87,7 @@ function emitEmpty(id) {
 			lineItemId: null,
 		},
 	};
-	w.__adslog.unshift(item);
+	pushAdsLog(item, LOG_MAX);
 	w.dispatchEvent(new CustomEvent("ads:gpt", { detail: item }));
 }
 

@@ -8,6 +8,7 @@ import {
 } from "virtual:ads-config";
 import "/modules/ads.css";
 import "/modules/prebid.ads.css";
+import { ADS_DEBUG_LOG_MAX, ADS_LOG_MAX, pushAdsLog } from "/modules/adsLog.js";
 import {
 	fetchDirectSoldForSlots,
 	OWN_AD_SERVER,
@@ -57,6 +58,9 @@ const BIDMATIC_ALLOWED = [
 
 const BIDMATIC_ALIAS = "bidmatic_local";
 const POKH_ALIAS = "pokhvalenko_local";
+
+/** How many entries `window.__adslog` keeps (see modules/adsLog.js). */
+const LOG_MAX = ADS_DEBUG ? ADS_DEBUG_LOG_MAX : ADS_LOG_MAX;
 
 /* ─────────────────────────── globals & helpers ────────────────────────── */
 
@@ -121,7 +125,7 @@ export function setSlotSize(el, [W, H]) {
 
 function logEvent(type, payload) {
 	const item = { ts: Date.now(), type, payload };
-	w.__adslog.unshift(item);
+	pushAdsLog(item, LOG_MAX);
 	w.dispatchEvent(new CustomEvent("ads:prebid", { detail: item }));
 	if (ADS_DEBUG) console.log("[ads]", type, payload);
 }
