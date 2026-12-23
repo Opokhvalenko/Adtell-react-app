@@ -17,7 +17,6 @@ import {
 
 /* ───────────────────────── config & constants ─────────────────────────── */
 
-const PORTFOLIO_MODE = !(window.__ads?.enablePrebid ?? true);
 /**
  * Our own Prebid build (with the Adtelligent, Bidmatic and pokhvalenko adapters), served from
  * this origin and loaded by `ensurePrebid` only when a page has ad slots (index.html does not
@@ -27,7 +26,9 @@ const PORTFOLIO_MODE = !(window.__ads?.enablePrebid ?? true);
 const PREBID_SRC = "/prebid/prebid.js";
 
 const GPT_SRC = "https://securepubads.g.doubleclick.net/tag/js/gpt.js";
-const USE_GAM = !PORTFOLIO_MODE && ENABLE_GAM && !!GAM_NETWORK_CALLS;
+/** The Adtelligent test account; the Bidmatic and pokhvalenko aliases send it too. */
+const ADTELLIGENT_AID = 350975;
+const USE_GAM = ENABLE_GAM && !!GAM_NETWORK_CALLS;
 
 /**
  * One top-banner size per breakpoint, widest first: the same table as `bannerSizesFor` in
@@ -444,7 +445,7 @@ export async function ensurePrebid() {
 					[BIDMATIC_ALIAS]: { bidCpmAdjustment: (c) => c + 0.6 },
 					[POKH_ALIAS]: { bidCpmAdjustment: (c) => c + 0.7 },
 				},
-				floors: w.__ads?.config?.floors ?? {
+				floors: {
 					enforcement: { enforceFloors: true },
 					data: {
 						currency: "USD",
@@ -740,13 +741,12 @@ function biddersForUnit(sizes, _unitId) {
 	const want = ["adtelligent"];
 
 	function paramsFor(code) {
-		const ADTELLIGENT_AID = w.__ads?.config?.ADTELLIGENT_AID ?? 350975;
 		if (
 			code === "adtelligent" ||
 			code === BIDMATIC_ALIAS ||
 			code === POKH_ALIAS
 		) {
-			const p = { aid: Number(ADTELLIGENT_AID) };
+			const p = { aid: ADTELLIGENT_AID };
 			if (code === BIDMATIC_ALIAS) {
 				if (Number(BIDMATIC_SOURCE)) p.source = Number(BIDMATIC_SOURCE);
 				if (BIDMATIC_SPN) p.spn = BIDMATIC_SPN;

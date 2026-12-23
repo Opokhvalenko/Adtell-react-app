@@ -38,7 +38,7 @@ export default defineConfig({
 			reportsDirectory: "coverage",
 			include: ["src/**/*.{ts,tsx}", "modules/**/*.js"],
 			exclude: [
-				// The GAM-only ad module: GAM is off in portfolio mode
+				// The GAM-only ad module: this build uses the Prebid one (VITE_ADS_MODULE=prebid)
 				"modules/google.only.js",
 				// Bootstrap: covered by the e2e suite
 				"src/main.tsx",
@@ -48,9 +48,9 @@ export default defineConfig({
 				// Test helper, not app code
 				"src/features/ads/adsTestUtils.ts",
 			],
-			// A ratchet, not a goal: 5 points under the 09.12.2026 result (statements 80.72,
-			// branches 71.32, functions 74.75, lines 82.54). Raise it when coverage grows.
-			thresholds: { statements: 75, branches: 66, functions: 69, lines: 77 },
+			// A ratchet, not a goal: about 5 points under the 23.12.2026 result (statements 94.07,
+			// branches 88.71, functions 95.22, lines 95.40). Raise it when coverage grows.
+			thresholds: { statements: 88, branches: 83, functions: 90, lines: 90 },
 		},
 		watch: false,
 		reporters: "dot",

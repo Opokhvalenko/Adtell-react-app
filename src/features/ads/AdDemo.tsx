@@ -47,8 +47,9 @@ export default function AdDemo() {
 		try {
 			const ads = await import("virtual:ads-module");
 			await ads[action]?.();
-		} catch {
-			// Shown in the page instead of an unhandled rejection
+		} catch (e: unknown) {
+			// Shown in the page instead of an unhandled rejection, and reported like a failed load
+			reportError(e, { where: "AdDemo:run" });
 			setError(AD_DEMO_TEXT.runFailed);
 		} finally {
 			setBusy(false);

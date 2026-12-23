@@ -10,6 +10,9 @@ import {
 	WATCHDOG_MS,
 } from "./adsTestUtils";
 
+/** The Adtelligent test account the demo bids with (modules/prebid.auction.js). */
+const ADTELLIGENT_TEST_AID = 350975;
+
 /** The module's analytics state (not part of the typed AdsModule surface). */
 const analyticsState = (): unknown =>
 	(window.__ads as { analytics?: unknown } | undefined)?.analytics;
@@ -54,6 +57,22 @@ describe("initAds", () => {
 		expect(pbjs.requestBids).toHaveBeenCalledTimes(1);
 		expect(pbjs.requestBids.mock.calls[0][0].adUnitCodes).toEqual([
 			"ad-right-bidmatic",
+		]);
+	});
+
+	it("asks Adtelligent with the demo's test account", async () => {
+		mountSlot("ad-top-adtelligent");
+		const { initAds } = await loadModule();
+
+		await settle(initAds());
+
+		expect(pbjs.addAdUnits).toHaveBeenCalledWith([
+			expect.objectContaining({
+				code: "ad-top-adtelligent",
+				bids: [
+					{ bidder: "adtelligent", params: { aid: ADTELLIGENT_TEST_AID } },
+				],
+			}),
 		]);
 	});
 

@@ -28,14 +28,11 @@ function adsVirtualConfig(
 			const b = (v?: string) => String(v) === "true";
 			const n = (v?: string, d = 0) => Number(v ?? d);
 			return `
-        export const ENABLE_PREBID = ${b(env.VITE_ENABLE_PREBID)};
         export const ENABLE_GAM = ${b(env.VITE_ENABLE_GAM)};
         export const ADS_DEBUG = ${isDev && b(env.VITE_ADS_DEBUG)};
         export const ENABLE_BIDMATIC = ${b(env.VITE_ENABLE_BIDMATIC)};
         export const BIDMATIC_SOURCE = ${n(env.VITE_BIDMATIC_SOURCE)};
         export const BIDMATIC_SPN = ${JSON.stringify(env.VITE_BIDMATIC_SPN ?? "")};
-        export const ENABLE_ADTELLIGENT = ${b(env.VITE_ENABLE_ADTELLIGENT)};
-        export const ADTELLIGENT_AID = ${n(env.VITE_ADTELLIGENT_AID)};
         export const GAM_NETWORK_CALLS = ${b(env.VITE_GAM_NETWORK)};
         export const ENABLE_REPORTING = ${b(env.VITE_ENABLE_REPORTING)};
       `.trim();

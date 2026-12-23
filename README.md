@@ -155,6 +155,8 @@ In production the app calls `/api` on its own domain, and Vercel rewrites it to 
 
 See `.env.example` for all options (ad adapters, analytics, Sentry source maps).
 
+`VITE_ENABLE_PREBID`, `VITE_ENABLE_ADTELLIGENT` and `VITE_ADTELLIGENT_AID` are gone: the app never used them. If your `.env` or the Vercel project still sets them, you can delete them.
+
 ## Scripts
 
 Main scripts; all of them are in `package.json`.
@@ -170,6 +172,7 @@ npm run test:e2e:build      # Production build for e2e
 npm run test:e2e            # Playwright e2e (after test:e2e:build)
 npm run check               # Type check + Biome
 npm run check:build         # Checks the built dist/ (CSP hashes and more)
+BASE_URL=https://<site> npm run check:headers  # Checks a deployed site's headers against vercel.json
 npm run lint                # Biome lint
 npm run format              # Biome format
 npm run type-check          # TypeScript check

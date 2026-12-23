@@ -351,6 +351,8 @@ export function renderArticleBody(
 			props.alt = el.getAttribute("alt") ?? "";
 			props.loading = "lazy";
 			props.decoding = "async";
+			// The image host learns nothing about the reader's page
+			props.referrerPolicy = "no-referrer";
 			props.style = { maxWidth: "100%", height: "auto", borderRadius: "8px" };
 			hasContent = true;
 		}

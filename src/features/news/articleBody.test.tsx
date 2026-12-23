@@ -419,6 +419,7 @@ describe("renderArticleBody — heading levels", () => {
 			"alt",
 			"decoding",
 			"loading",
+			"referrerpolicy",
 			"src",
 			"style",
 		]);

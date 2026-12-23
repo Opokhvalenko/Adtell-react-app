@@ -34,10 +34,10 @@ tmp
 out
 build
 
-# Env files 
+# Env files: every .env file except the committed example
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # OS/Editor extras (доповнення) 
 *.orig
@@ -49,6 +49,9 @@ test-results/
 
 screenshots/deployed-*
 screenshots/auction-*
+
+# Bundle treemap (ANALYZE=true)
+/stats.html
 
 # Playwright
 playwright-report/

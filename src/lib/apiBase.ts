@@ -5,10 +5,7 @@
  * point the dev build at another backend.
  */
 const ORIGIN = import.meta.env.DEV
-	? ((import.meta.env.VITE_DEV_API_ORIGIN as string | undefined) ?? "").replace(
-			/\/$/,
-			"",
-		)
+	? (import.meta.env.VITE_DEV_API_ORIGIN ?? "").replace(/\/$/, "")
 	: "";
 
 export const API_ORIGIN = ORIGIN;

@@ -21,7 +21,7 @@ const ENABLE_REPORTING = import.meta.env.VITE_ENABLE_REPORTING === "true";
 const ENABLE_ADS = (import.meta.env.VITE_ENABLE_ADS ?? "true") === "true";
 /** The ad module of this build is the Prebid one (vite.config.ts, `virtual:ads-module`). */
 const USES_PREBID =
-	String(import.meta.env.VITE_ADS_MODULE ?? "").toLowerCase() === "prebid";
+	(import.meta.env.VITE_ADS_MODULE ?? "").toLowerCase() === "prebid";
 
 function scheduleIdle(fn: () => void, timeout = 1500) {
 	if ("requestIdleCallback" in window) {
