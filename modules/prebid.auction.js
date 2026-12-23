@@ -1330,8 +1330,32 @@ function resetRenderFlags(codes) {
 	});
 }
 
-function renderWinners(winners) {
-	for (const wb of winners) renderDirect(wb);
+/**
+ * One auction's renderer: draws each slot at most once, whichever pass reaches it first (our own
+ * line item as soon as it is in, then the bids, then the late pass), so a slot is drawn and
+ * counted as a win once per auction. `drawn` holds this auction's codes that already got a winner.
+ * A draw that throws leaves its slot as the empty bar (never a blank box) and the others still draw.
+ * Returns the codes drawn without an error.
+ */
+function drawOncePer(drawn) {
+	return (winners) => {
+		const done = [];
+		for (const wb of winners) {
+			const code = String(wb.adUnitCode || "");
+			if (drawn.has(code)) continue;
+			drawn.add(code);
+			try {
+				renderDirect(wb);
+				done.push(code);
+			} catch (err) {
+				logAuctionError(err);
+				// The creative never showed: another slot may still use it
+				if (wb.adId) w.__ads.renderedByAdId.delete(wb.adId);
+				renderEmptySlot(code);
+			}
+		}
+		return done;
+	};
 }
 
 /**
@@ -1435,15 +1459,43 @@ async function runAuction({
 
 		// The boot's early answer is taken only here, past the guard: a queued call drops it
 		const directSold = directSoldFor(units, early);
+		const drawn = new Set();
+		const drawOnce = drawOncePer(drawn);
+		// Prebid answered after the watchdog and a newer auction already runs: its slots are not ours
+		const isSuperseded = () => id !== _auctionSeq;
+
+		// Our own line item always wins its slot (`pickWinner`), so it is drawn as soon as it is in,
+		// not after the bidders' timeout. With GAM, GPT's refresh goes first, so the bids path draws.
+		if (!USE_GAM) {
+			directSold
+				.then((sold) => {
+					// A failed or timed-out auction's answer must not draw over a newer one
+					if (id !== _auctionSeq || !_auctionInFlight) return;
+					const own = codes.map((code) => sold.get(code)).filter(Boolean);
+					if (!own.length) return;
+					const shown = drawOnce(own);
+					if (shown.length)
+						logEvent("hb:directSold:shown", { adUnitCodes: shown });
+				})
+				.catch(logAuctionError);
+		}
 
 		const onBids = async () => {
 			const bidsByCode = snapshotBids(codes, auctionId);
-			const winners = chooseWinners(codes, await directSold, bidsByCode);
+			const sold = await directSold;
+			if (isSuperseded()) return;
+			// Slots our own line item already filled are done; the bids decide only the rest
+			const rest = codes.filter((code) => !drawn.has(code));
+			if (!rest.length) {
+				finishAuction(id);
+				return;
+			}
+			const winners = chooseWinners(rest, sold, bidsByCode);
 			// Slots still without a winner (programmatic bids often arrive a moment later)
-			const pending = slotsWithoutWinner(codes, winners);
+			const pending = slotsWithoutWinner(rest, winners);
 
 			if (winners.length) {
-				logEvent("hb:bidsBackHandler", { adUnitCodes: codes, winners });
+				logEvent("hb:bidsBackHandler", { adUnitCodes: rest, winners });
 				if (USE_GAM && w.googletag?.apiReady) {
 					w.pbjs.setTargetingForGPTAsync?.(codes);
 					w.googletag.cmd.push(() => {
@@ -1453,7 +1505,8 @@ async function runAuction({
 					});
 					setTimeout(() => {
 						try {
-							renderWinners(winners);
+							if (isSuperseded()) return;
+							drawOnce(winners);
 						} catch (err) {
 							logAuctionError(err);
 						} finally {
@@ -1461,7 +1514,7 @@ async function runAuction({
 						}
 					}, GPT_SAFE_FALLBACK_DELAY);
 				} else {
-					renderWinners(winners);
+					drawOnce(winners);
 					if (!pending.length) finishAuction(id);
 				}
 				if (!pending.length) return;
@@ -1469,6 +1522,7 @@ async function runAuction({
 
 			setTimeout(async () => {
 				try {
+					if (isSuperseded()) return;
 					const late = uniqueByAdId(
 						chooseWinners(
 							pending,
@@ -1481,7 +1535,7 @@ async function runAuction({
 							adUnitCodes: pending,
 							winners: late,
 						});
-						renderWinners(late);
+						drawOnce(late);
 					} else {
 						logEvent("hb:bidsBackHandler:none", { adUnitCodes: pending });
 					}

@@ -20,7 +20,11 @@ Short name for that source below: **Prebid `src/…`**.
    slot's request holds every slot of the auction. 2 s is about twice the slowest answer measured on prod (22.12.2026, AFE-R77: at 800 ms,
    line items the server sent a little later were lost and slots stayed empty). A server asleep on
    Render (about 40 s) is past the limit: the slot falls back to a bidder's bid, or the empty bar.
-4. `renderWinners` → `renderDirect` → `createAdFrame` loads `/ad-frame.html` in a sandboxed iframe
+   Because that line item always wins, it is drawn as soon as the answer is in, without waiting
+   for the bidders' timeout (`hb:directSold:shown`; not with GAM). The handler then decides only
+   the slots it did not fill, and ends the auction at once when there are none.
+4. `drawOnce` (one per auction: each slot is drawn and counted once, whichever pass comes first)
+   → `renderDirect` → `createAdFrame` loads `/ad-frame.html` in a sandboxed iframe
    (no `allow-same-origin`), and `connectAdFrame` hands it `winner.ad` through a `MessagePort`
    (until 14.12.2026 it was `srcdoc`; see "Рамка креативу" in [README](README.md)).
 5. Slots still empty get one more pass after `LATE_PASS_MS`, then `finishWithoutWinner`
