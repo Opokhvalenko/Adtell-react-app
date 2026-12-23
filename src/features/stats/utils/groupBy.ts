@@ -7,9 +7,10 @@ function isGroupKey(value: string): value is GroupKey {
 }
 
 /**
- * Group keys from comma text, by the backend's rules: trimmed, case-sensitive, unknown and
- * repeated keys dropped, nothing left → `day`. Always in `GROUP_KEYS` order, so the same choice
- * gives the same request whatever order it was clicked or saved in.
+ * Group keys from comma text (a link, a saved view): trimmed, case-sensitive, unknown and
+ * repeated keys dropped, nothing left → `day`. Dropping is this app's own rule: the backend
+ * rejects an unknown key, so the app never sends one. Always in `GROUP_KEYS` order, so the same
+ * choice gives the same request whatever order it was clicked or saved in.
  */
 export function parseGroupBy(text: string): GroupKey[] {
 	const picked = new Set(

@@ -34,8 +34,28 @@ export const AD_SLOT_TEXT = {
 	empty: "No ad right now",
 } as const;
 
-/** Long enough for a normal auction (Prebid load + bidder timeout + late retry). */
-const DEFAULT_FALLBACK_MS = 3000;
+/**
+ * From the slot showing until the module starts its auction on a cold, slow (Slow 4G) load:
+ * the ad chunk and Prebid still download (23.12: about 1.6 s locally, more on prod).
+ */
+const SLOW_BOOT_ALLOWANCE_MS = 3500;
+/**
+ * The module's auction timings, as literals so this file never loads the ad module (it is the ad
+ * chunk); a test pins them to the module: the slower of the bidders (`BIDDER_TIMEOUT`, 500 ms)
+ * and the own ad server (`REQUEST_TIMEOUT_MS`), then the late pass (`LATE_PASS_MS`). No GPT
+ * delay: it applies only when there is a winner, and then no empty bar is drawn.
+ */
+const AUCTION_SLOWEST_SOURCE_MS = 2000;
+const AUCTION_LATE_PASS_MS = 250;
+/** When an auction without a winner ends and the module draws the empty bar itself. */
+export const AUCTION_NO_WINNER_END_MS =
+	AUCTION_SLOWEST_SOURCE_MS + AUCTION_LATE_PASS_MS;
+/**
+ * The empty bar for a slot the module never reached (chunk or Prebid failed or hung). Shorter
+ * would draw the bar over an ad that is still on its way, which then replaces it (AFE-R76 flash).
+ */
+export const DEFAULT_FALLBACK_MS =
+	SLOW_BOOT_ALLOWANCE_MS + AUCTION_NO_WINNER_END_MS;
 
 /** An empty slot shrinks to a slim bar instead of keeping a big grey box. */
 export const EMPTY_SLOT_HEIGHT_PX = 36;

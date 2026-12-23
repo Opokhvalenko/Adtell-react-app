@@ -3,15 +3,23 @@ import { resolve } from "node:path";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportError } from "@/reporting/errors";
+import { REQUEST_TIMEOUT_MS } from "../../../modules/ownAdServer.js";
 import {
+	BIDDER_TIMEOUT,
 	EMPTY_SLOT_TEXT,
 	finishWithoutWinner,
+	LATE_PASS_MS,
 	EMPTY_SLOT_HEIGHT_PX as MODULE_EMPTY_HEIGHT,
 	renderEmptySlot,
 	SIDE_SIZES,
 	setSlotSize,
 } from "../../../modules/prebid.auction.js";
-import AdSlot, { AD_SLOT_TEXT, EMPTY_SLOT_HEIGHT_PX } from "./AdSlot";
+import AdSlot, {
+	AD_SLOT_TEXT,
+	AUCTION_NO_WINNER_END_MS,
+	DEFAULT_FALLBACK_MS,
+	EMPTY_SLOT_HEIGHT_PX,
+} from "./AdSlot";
 import { RECTANGLE_SIZES } from "./placements";
 
 vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
@@ -77,6 +85,36 @@ describe("AdSlot leaving the page", () => {
 			});
 		},
 	);
+});
+
+/** The empty bar the old 3 s timer drew over an ad still on its way on Slow 4G (AFE-R76). */
+const OLD_FALLBACK_MS = 3000;
+
+describe("AdSlot fallback timing (AFE-R76)", () => {
+	it("knows when the module ends an auction without a winner", () => {
+		expect(AUCTION_NO_WINNER_END_MS).toBe(
+			Math.max(BIDDER_TIMEOUT, REQUEST_TIMEOUT_MS) + LATE_PASS_MS,
+		);
+	});
+
+	it("leaves a slow boot room for a whole auction before drawing the bar", () => {
+		expect(DEFAULT_FALLBACK_MS).toBeGreaterThan(
+			OLD_FALLBACK_MS + AUCTION_NO_WINNER_END_MS,
+		);
+	});
+
+	it("draws no bar at the old 3 s mark, and the bar once its own time has passed", async () => {
+		render(<AdSlot id={SLOT_ID} sizes={["728x90"]} />);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(OLD_FALLBACK_MS + 1);
+		});
+		expect(screen.queryByText(AD_SLOT_TEXT.empty)).toBeNull();
+
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(DEFAULT_FALLBACK_MS - OLD_FALLBACK_MS);
+		});
+		expect(screen.getByText(AD_SLOT_TEXT.empty)).toBeInTheDocument();
+	});
 });
 
 describe("AdSlot", () => {
