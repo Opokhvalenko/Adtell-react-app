@@ -68,14 +68,15 @@ To look around without registering, open **Login** and press **Try the demo acco
 
 - **Header Bidding** — Prebid.js auction with multiple demand partners (Adtelligent, Bidmatic, custom adapters)
 - **Virtual Modules** — Vite virtual modules for dynamic ad system loading (`virtual:ads-config`, `virtual:ads-module`, `virtual:ads-analytics`, `virtual:ads-bridge`)
-- **Ad Slot Management** — responsive ad slots (top banner, sidebars, mobile) on the feed and article pages only (none on Advertise, 404 or sign-in, which then never download Prebid); manual refresh on Ad Demo (`/ads/demo`), no timer
-- **Ad Demo** — run an auction on demand and see bids, wins and average CPM
+- **Ad Slot Management** — responsive ad slots (top banner, sidebars, mobile) on the feed and article pages only (none on Advertise, About, Privacy, 404 or sign-in, which then never download Prebid); manual refresh on Ad Demo (`/ads/demo`), no timer
+- **Ad Demo** — run an auction on demand and see bids, wins and the average programmatic CPM; AdTell's own direct-sold wins are marked «Direct» and left out of the average
 - **Auction Debug Page** (development builds only) — real-time auction logs, bid responses, CPM tracking
 - **Stats Dashboard** — table, metric tiles, chart (Recharts), CSV export and saved views
 - **Create ad** and **My ads** — create a line item, then list, pause, resume or delete your own ads
 - **Advertise page** — public page with the ad formats and audience totals
 - **Authentication** — login/register, session in httpOnly cookies refreshed once on 401, protected routes, auth state hydration
-- **Who can open what** — public: feed, Advertise, login, register; sign-in needed: article pages (`/news/:id`), Create ad, My ads, Ad Demo, Stats
+- **Who can open what** — public: feed, article pages (`/news/:id`), Advertise, About, Privacy, login, register; sign-in needed: Create ad, My ads, Ad Demo, Stats
+- **Privacy** — `/privacy` lists what the app stores and shares. The demo has no real consent management: a stub tells ad partners that GDPR does not apply; a production site needs a real CMP
 - **News Feed** — article list and full article pages
 - **Dark/Light Theme** — toggle with Tailwind CSS class-based dark mode
 - **Error Monitoring** — Sentry with error boundaries and PII scrubbing; off when `VITE_SENTRY_DSN` is empty

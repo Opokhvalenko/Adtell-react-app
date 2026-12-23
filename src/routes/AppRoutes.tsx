@@ -34,6 +34,8 @@ const AdvertisePage = lazy(() => import("@/features/advertise/AdvertisePage"));
 // Lazy like the rest: the charts and table library stay out of the first download
 const MyAdsPage = lazy(() => import("@/features/myAds/MyAdsPage"));
 const StatsPage = lazy(() => import("@/features/stats/StatsPage"));
+const AboutPage = lazy(() => import("@/features/info/AboutPage"));
+const PrivacyPage = lazy(() => import("@/features/info/PrivacyPage"));
 
 const SESSION_CHECK_LABEL = "Checking your session...";
 
@@ -145,6 +147,9 @@ const adPages: RouteObject[] = [
 const noAdPages: RouteObject[] = [
 	// Public: the page sells the slots, so a guest must see it without signing in
 	{ path: "advertise", element: <AdvertisePage /> },
+	// Static pages: nothing to sell next to them, and the privacy page must not start an auction
+	{ path: "about", element: <AboutPage /> },
+	{ path: "privacy", element: <PrivacyPage /> },
 	// Inside the frame: the header stays, so the visitor still has every way out
 	{ path: "*", element: <NotFound /> },
 ];

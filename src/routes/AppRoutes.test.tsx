@@ -23,25 +23,32 @@ import {
 	RIGHT_SLOT_ID,
 	TOP_SLOT_ID,
 } from "@/components/ads/placements";
+import { FOOTER_TEXT } from "@/components/Footer";
 import { BRAND_NAME } from "@/components/Logo";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { AD_REGION_TEXT, AUTH_TEXT } from "@/components/ReaderLayout";
 import { AD_DEMO_TEXT } from "@/features/ads/AdDemo";
 import { ADVERTISE_TEXT } from "@/features/advertise/text";
 import { LOGIN_TEXT } from "@/features/auth/AuthForm";
+import { ABOUT_TEXT, PRIVACY_TEXT } from "@/features/info/infoText";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
 import { useAuth } from "@/store/auth";
 import { routes } from "./AppRoutes";
 import { NOT_FOUND_TEXT } from "./NotFound";
+import { PATHS } from "./paths";
 
 // The route is what is tested here, not the stats page (it has its own tests)
 vi.mock("@/features/stats/StatsPage", () => ({
 	default: () => <h1>Stats page</h1>,
 }));
 
-vi.mock("@/lib/leavePage", () => ({
+vi.mock("@/lib/leavePage", async () => ({
+	// The key is real: the Privacy page names it
+	LAST_HOP_KEY: (
+		await vi.importActual<typeof import("@/lib/leavePage")>("@/lib/leavePage")
+	).LAST_HOP_KEY,
 	leavePage: vi.fn(),
 	justLeftFor: vi.fn(() => false),
 	forgetServerPageTrip: vi.fn(),
@@ -188,6 +195,33 @@ describe("page frame", () => {
 		expect(urls.some((u) => u.endsWith("/analytics/summary"))).toBe(true);
 		expect(urls.some((u) => u.includes("/analytics/stats"))).toBe(false);
 	});
+
+	it.each([
+		["/about", ABOUT_TEXT],
+		["/privacy", PRIVACY_TEXT],
+	])(
+		"%s is a static reader page: one h1, its own tab title, no ad slot, linked from the footer",
+		async (path, text) => {
+			useAuth.setState({ isLoggedIn: false, isLoading: false });
+			renderAt(path);
+
+			expect(
+				await screen.findByRole("heading", { level: 1, name: text.title }),
+			).toBeInTheDocument();
+			expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+			expect(document.title).toBe(text.documentTitle);
+			for (const id of AD_SLOT_IDS) {
+				expect(document.getElementById(id)).toBeNull();
+			}
+			const footer = screen.getByRole("contentinfo");
+			expect(
+				within(footer).getByRole("link", { name: FOOTER_TEXT.about }),
+			).toHaveAttribute("href", PATHS.about);
+			expect(
+				within(footer).getByRole("link", { name: FOOTER_TEXT.privacy }),
+			).toHaveAttribute("href", PATHS.privacy);
+		},
+	);
 
 	it("the removed /news/:id/modal preview shows the 404 page, not the article", async () => {
 		useAuth.setState({ isLoggedIn: false, isLoading: false });

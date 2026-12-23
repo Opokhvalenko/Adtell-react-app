@@ -13,10 +13,6 @@ import {
 /** The Adtelligent test account the demo bids with (modules/prebid.auction.js). */
 const ADTELLIGENT_TEST_AID = 350975;
 
-/** The module's analytics state (not part of the typed AdsModule surface). */
-const analyticsState = (): unknown =>
-	(window.__ads as { analytics?: unknown } | undefined)?.analytics;
-
 describe("initAds", () => {
 	let pbjs: ReturnType<typeof fakePbjs>;
 
@@ -81,14 +77,11 @@ describe("initAds", () => {
 		const { initAds } = await loadModule();
 
 		await settle(initAds());
-		const analytics = analyticsState();
-		expect(analytics).toBeDefined();
 		const hooks = pbjs.onEvent.mock.calls.length;
 
 		await settle(initAds());
 
-		// The setup's own work: analytics state kept, one Prebid config, events hooked once
-		expect(analyticsState()).toBe(analytics);
+		// The setup's own work: one Prebid config, events hooked once
 		expect(pbjs.setConfig).toHaveBeenCalledTimes(1);
 		expect(pbjs.onEvent).toHaveBeenCalledTimes(hooks);
 		expect(pbjs.requestBids).toHaveBeenCalledTimes(2);

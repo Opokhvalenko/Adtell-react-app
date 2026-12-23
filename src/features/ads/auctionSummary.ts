@@ -21,12 +21,18 @@ export type BidUpdate = Pick<
 
 export type AuctionSummary = {
 	bids: number;
+	/** Every win, AdTell (direct-sold) ones included. */
 	wins: number;
-	/** Average CPM of the winning bids; `null` before the first win or across currencies. */
+	/** Wins of our own ad server: sold directly, so their CPM (often 0) is not a market price. */
+	directWins: number;
+	/**
+	 * Average CPM of the programmatic wins; `null` before the first one, when only AdTell ads
+	 * won, or across currencies.
+	 */
 	avgWinCpm: number | null;
-	/** The currency of the winning bids (upper case); `null` before the first win or when mixed. */
+	/** The currency of the programmatic wins (upper case); `null` when there is no average. */
 	winCurrency: string | null;
-	/** The winning bids are in different currencies, so they have no average. */
+	/** The programmatic wins are in different currencies, so they have no average. */
 	mixedCurrencies: boolean;
 };
 
@@ -121,16 +127,18 @@ export function lossReason(bid: BidInfo, bids: BidInfo[]): LossReason | null {
 /** CPM is a price per 1000 impressions, so the tiles show an average, not a "revenue" sum. */
 export function summarizeBids(bids: BidInfo[]): AuctionSummary {
 	const won = bids.filter((b) => b.winner);
-	const currencies = new Set(won.map((b) => b.currency.toUpperCase()));
+	const programmatic = won.filter((b) => b.adapter !== OWN_AD_SERVER_BIDDER);
+	const currencies = new Set(programmatic.map((b) => b.currency.toUpperCase()));
 	const mixedCurrencies = currencies.size > 1;
 	const [winCurrency = null] = mixedCurrencies ? [] : currencies;
 	const avgWinCpm =
-		won.length && !mixedCurrencies
-			? won.reduce((sum, b) => sum + b.cpm, 0) / won.length
+		programmatic.length && !mixedCurrencies
+			? programmatic.reduce((sum, b) => sum + b.cpm, 0) / programmatic.length
 			: null;
 	return {
 		bids: bids.length,
 		wins: won.length,
+		directWins: won.length - programmatic.length,
 		avgWinCpm,
 		winCurrency,
 		mixedCurrencies,

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { FRONTEND_REPO_URL } from "@/config/links";
 import { PATHS } from "@/routes/paths";
 import { Logo } from "./Logo";
 
@@ -8,10 +9,10 @@ export const FOOTER_TEXT = {
 	news: "News",
 	advertise: "Advertise",
 	adDemo: "Ad Demo",
+	about: "About",
+	privacy: "Privacy",
 	github: "GitHub",
 } as const;
-
-const GITHUB_URL = "https://github.com/Opokhvalenko/Adtell-react-app";
 
 const LINK_CLASSES =
 	"rounded-control hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -43,8 +44,18 @@ export default function Footer() {
 							</Link>
 						</li>
 						<li>
+							<Link to={PATHS.about} className={LINK_CLASSES}>
+								{FOOTER_TEXT.about}
+							</Link>
+						</li>
+						<li>
+							<Link to={PATHS.privacy} className={LINK_CLASSES}>
+								{FOOTER_TEXT.privacy}
+							</Link>
+						</li>
+						<li>
 							<a
-								href={GITHUB_URL}
+								href={FRONTEND_REPO_URL}
 								target="_blank"
 								rel="noopener noreferrer"
 								className={LINK_CLASSES}

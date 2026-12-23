@@ -1,6 +1,6 @@
 import { safeSessionStorage } from "./safe-storage";
 
-const LAST_HOP_KEY = "adtell_server_page_hop";
+export const LAST_HOP_KEY = "adtell_server_page_hop";
 /** A second trip to the same backend page within this window means it bounced us back. */
 export const HOP_WINDOW_MS = 30_000;
 

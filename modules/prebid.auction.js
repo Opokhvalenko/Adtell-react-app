@@ -1177,13 +1177,12 @@ let _adsReady = false;
 let _earlyLookupPending = false;
 
 /**
- * Analytics, Prebid, GPT and the event hooks: set up once per page, but only when a slot first
+ * Prebid, GPT and the event hooks: set up once per page, but only when a slot first
  * needs them. A page opened without slots (sign-in, Stats) must not use this up, or slots that
  * mount later (Ad Demo after a hard reload) would get an auction without event hooks.
  */
 function ensureAdsReady() {
 	_readyPromise ??= (async () => {
-		initAnalytics();
 		await ensurePrebid();
 		await pbjsQueueFlush();
 		await pbjsQueueFlush();
@@ -1262,16 +1261,6 @@ function hasAny(s) {
 		s.rightBeautiful ||
 		s.mobileBidmatic
 	);
-}
-
-function initAnalytics() {
-	if (w.__ads.analytics) return;
-	w.__ads.uid =
-		w.__ads.uid ||
-		`u_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-	w.__ads.geo = w.__ads.geo || "US";
-	w.__ads.analytics = { report: () => {} };
-	if (ADS_DEBUG) console.log("[analytics] init", { uid: w.__ads.uid });
 }
 
 let _auctionInFlight = false;

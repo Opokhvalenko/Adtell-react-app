@@ -18,7 +18,6 @@ const SLOT_FRAME_PX = 2;
 /** Nothing on the page may move once the session is known: a rounding error only. */
 const CLS_LIMIT = 0.01;
 const DESKTOP_HEIGHT = 800;
-/** Widths where the header and the page content sit side by side (Tailwind lg to xl). */
 /** Tailwind lg: from here a mouse gets the header bar. */
 const LG_WIDTH = 1024;
 /** A width just under lg, where a mouse still gets the menu button. */
@@ -27,6 +26,7 @@ const BELOW_LG_WIDTH = 1000;
 const XL_WIDTH = 1280;
 const PHONE_WIDTH = 375;
 const TABLET_WIDTH = 768;
+/** Widths where the header and the page content sit side by side (Tailwind lg to xl). */
 const EDGE_WIDTHS = [LG_WIDTH, 1100, 1200, XL_WIDTH];
 const PHONE_AND_TABLET_WIDTHS = [PHONE_WIDTH, TABLET_WIDTH];
 /** A touch screen from lg to just under xl: the menu button, not the bar. */
@@ -568,4 +568,24 @@ test.describe("opening a tool page while the session is checked (DES14-12)", () 
 			expect(cls).toBeLessThanOrEqual(CLS_LIMIT);
 		});
 	}
+});
+
+test.describe("the removed ad id (Privacy page)", () => {
+	test("a returning browser loses the ad id older builds stored", async ({
+		page,
+	}) => {
+		// Set before the app's own scripts run, as a visit to an older build would have left it
+		await page.addInitScript(() => {
+			if (window.top === window)
+				localStorage.setItem("ad_uid", "old-random-id");
+		});
+		await page.goto("/privacy");
+		await expect(
+			page.getByRole("heading", { level: 1, name: "Privacy" }),
+		).toBeVisible();
+
+		expect(
+			await page.evaluate(() => localStorage.getItem("ad_uid")),
+		).toBeNull();
+	});
 });

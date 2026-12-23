@@ -7,8 +7,8 @@ import "./tailwind.css";
 import { initAnalytics } from "virtual:ads-analytics";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { markAdsBooted } from "@/lib/ads/boot";
+import { forgetOldAdUid } from "@/lib/ads/oldAdUid";
 import { preloadPrebid } from "@/lib/ads/preload";
-import { ensureAdUid } from "@/lib/ads/uid";
 import { queryClient } from "@/lib/query";
 import { initSentry, SentryErrorBoundary, withProfiler } from "@/lib/sentry";
 import { reportError } from "@/reporting/errors";
@@ -64,7 +64,7 @@ if (ENABLE_REPORTING) {
 	void initAnalytics();
 }
 
-ensureAdUid();
+forgetOldAdUid();
 
 if (ENABLE_ADS && USES_PREBID) preloadPrebid(document);
 

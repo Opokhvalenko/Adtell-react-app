@@ -19,6 +19,10 @@ export const SUMMARY_WINDOW_DAYS = 7;
  * default, Mongo store; ClickHouse, local only, keeps them for good). Update together.
  */
 export const EVENT_RETENTION_DAYS = 8;
+/** Keys and lifetime the analytics module uses (`modules/analytics.module.js`; a test keeps them equal). */
+export const ANALYTICS_UID_KEY = "uid";
+export const ANALYTICS_SID_KEY = "sid";
+export const ANALYTICS_SESSION_MINUTES = 30;
 /**
  * The `adapter` of a win served by our own ad server (My ads); the same value as `OWN_AD_SERVER`
  * in `modules/ownAdServer.js` and what `winPayload` sends (a test keeps them equal).

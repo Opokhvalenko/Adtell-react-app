@@ -1,6 +1,6 @@
-import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { BRAND_NAME } from "@/components/Logo";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 export const NOT_FOUND_TEXT = {
 	title: "Page not found",
@@ -13,13 +13,7 @@ export const NOT_FOUND_TEXT = {
 export default function NotFound() {
 	const { pathname } = useLocation();
 
-	useEffect(() => {
-		const previous = document.title;
-		document.title = NOT_FOUND_TEXT.documentTitle;
-		return () => {
-			document.title = previous;
-		};
-	}, []);
+	useDocumentTitle(NOT_FOUND_TEXT.documentTitle);
 
 	return (
 		<div className="text-center py-12">

@@ -2,7 +2,8 @@ import { createStore } from "../lib/zustand";
 
 export type Theme = "light" | "dark" | "system";
 
-const STORAGE_KEY = "theme";
+/** localStorage key of the chosen theme; index.html reads the same key before React starts. */
+export const THEME_STORAGE_KEY = "theme";
 const isBrowser = typeof window !== "undefined";
 const media = isBrowser
 	? window.matchMedia("(prefers-color-scheme: dark)")
@@ -16,7 +17,7 @@ function computeIsDark(theme: Theme): boolean {
 function readStored(): Theme {
 	if (!isBrowser) return "system";
 	try {
-		const saved = window.localStorage.getItem(STORAGE_KEY);
+		const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
 		if (saved === "light" || saved === "dark" || saved === "system")
 			return saved;
 	} catch {
@@ -35,7 +36,7 @@ function applyThemeToDOM(theme: Theme) {
 
 function persistTheme(t: Theme) {
 	try {
-		window.localStorage.setItem(STORAGE_KEY, t);
+		window.localStorage.setItem(THEME_STORAGE_KEY, t);
 	} catch {
 		// Storage blocked or full: the theme still applies, it is just not remembered
 	}
@@ -82,7 +83,7 @@ export const useThemeStore = createStore<ThemeState>("theme", (set, get) => {
 
 	if (isBrowser) {
 		window.addEventListener("storage", (e: StorageEvent) => {
-			if (e.key === STORAGE_KEY) {
+			if (e.key === THEME_STORAGE_KEY) {
 				const t = readStored();
 				applyThemeToDOM(t);
 				set({ theme: t, isDark: computeIsDark(t) });

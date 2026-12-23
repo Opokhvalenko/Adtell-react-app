@@ -1,6 +1,6 @@
 import { Info, Trophy } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { bidderName, slotName } from "./auctionNames";
+import { bidderName, OWN_AD_SERVER_BIDDER, slotName } from "./auctionNames";
 import {
 	type BidInfo,
 	type LossReason,
@@ -18,14 +18,19 @@ interface AuctionEvent {
 /** Events can share a millisecond (replayed log, several wins at once), so each gets its own id. */
 type LoggedEvent = AuctionEvent & { id: number };
 
+/** The shape shared by the small labels (status, Won, Direct); each adds its own colours. */
+const PILL = "rounded-full px-2 py-0.5 text-xs font-medium";
+
 export const AUCTION_TEXT = {
 	title: "Auction",
 	live: "Live",
 	waiting: "Waiting for the first auction",
 	bids: "Bids",
 	wins: "Wins",
-	avgCpm: "Avg winning CPM",
+	avgCpm: "Avg programmatic CPM",
 	won: "Won",
+	/** Next to «Won» for an AdTell ad: sold directly, not in the CPM average. */
+	direct: "Direct",
 	notWon: "Bid",
 	// Keep in step with `pickWinner` in modules/prebid.auction.js (a test pins the rule)
 	howItWorks:
@@ -262,7 +267,7 @@ export default function AuctionStats() {
 						</span>
 						{live ? AUCTION_TEXT.live : AUCTION_TEXT.waiting}
 					</span>
-					<span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted">
+					<span className={`${PILL} border border-border text-muted`}>
 						{AUCTION_TEXT.testMode}
 					</span>
 				</div>
@@ -358,9 +363,20 @@ export default function AuctionStats() {
 										</td>
 										<td className="whitespace-nowrap px-3 py-2.5">
 											{bid.winner ? (
-												<span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-ink">
-													<Trophy aria-hidden="true" className="size-3" />
-													{AUCTION_TEXT.won}
+												<span className="inline-flex items-center gap-1.5">
+													<span
+														className={`${PILL} inline-flex items-center gap-1 bg-accent-soft text-accent-ink`}
+													>
+														<Trophy aria-hidden="true" className="size-3" />
+														{AUCTION_TEXT.won}
+													</span>
+													{bid.adapter === OWN_AD_SERVER_BIDDER && (
+														<span
+															className={`${PILL} border border-border text-fg`}
+														>
+															{AUCTION_TEXT.direct}
+														</span>
+													)}
 												</span>
 											) : (
 												<span className="text-xs text-muted">
