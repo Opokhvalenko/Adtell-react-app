@@ -111,6 +111,24 @@ describe("fetchAudienceSummary", () => {
 	});
 });
 
+describe("fetchAudienceSummary with invalid JSON", () => {
+	it("is a wrong-shape error, not a crash", async () => {
+		fetchMock.mockResolvedValue(new Response("{", { status: 200 }));
+		await expect(fetchAudienceSummary()).rejects.toEqual(
+			new SummaryRequestError(0),
+		);
+	});
+
+	it("the page asks once for a wrong-shape summary: a retry gets the same shape", async () => {
+		answerEveryCall([SUMMARY]);
+		renderPage();
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			AUDIENCE_ERROR_TEXT.unavailable,
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("audienceErrorMessage", () => {
 	it("tells a rate-limited visitor to wait", () => {
 		expect(audienceErrorMessage(new SummaryRequestError(429))).toBe(

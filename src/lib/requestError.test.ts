@@ -3,7 +3,8 @@ import { RequestError, retryUnlessClientError } from "./requestError";
 
 describe("retryUnlessClientError", () => {
 	it.each([
-		[0, true],
+		// 0: the answer came in a shape the page cannot read; the same shape comes back on a retry
+		[0, false],
 		[399, true],
 		[400, false],
 		[404, false],

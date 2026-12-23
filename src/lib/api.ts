@@ -1,8 +1,10 @@
-import type { FeedItem, FeedResponse, RawFeedResponse } from "@/types/feed";
+import { reportError } from "@/reporting/errors";
+import type { FeedItem, FeedResponse } from "@/types/feed";
 import { API_BASE } from "./apiBase";
 import { summarizeFeedContent } from "./feedContent";
 import { firstValidDate } from "./format";
 import { apiFetch } from "./http";
+import { isRecord } from "./isRecord";
 import { toHttpsImageUrl } from "./url";
 
 /** A failed API call. The UI picks its own text by status; the server's body is never shown. */
@@ -16,40 +18,96 @@ export class ApiRequestError extends Error {
 	}
 }
 
+/** No HTTP status: the answer came but its body is not what the page reads. */
+const MALFORMED_RESPONSE_STATUS = 0;
+
+/** The answer came in a shape the page cannot read; asking again gets the same shape. */
+export function isMalformedResponse(error: unknown): boolean {
+	return (
+		error instanceof ApiRequestError &&
+		error.status === MALFORMED_RESPONSE_STATUS
+	);
+}
+
+const isFilledText = (v: unknown): v is string =>
+	typeof v === "string" && v !== "";
+
+/** An optional text field: anything but a string counts as missing. */
+const textOrNull = (v: unknown): string | null =>
+	typeof v === "string" ? v : null;
+
+/**
+ * One story as the backend sends it (`RawFeedItem`), or `null` when it cannot be shown: no id
+ * (no React key, no route) or no link (nothing to open). A title may be `""`. The optional
+ * fields go through their own checks and are dropped, not refused, when they are wrong.
+ */
+function toFeedItem(v: unknown): FeedItem | null {
+	if (!isRecord(v)) return null;
+	const { id, title, link } = v;
+	if (!isFilledText(id) || typeof title !== "string" || !isFilledText(link)) {
+		return null;
+	}
+	return {
+		id,
+		title,
+		link,
+		date: firstValidDate(textOrNull(v.pubDate), textOrNull(v.createdAt)),
+		...summarizeFeedContent(textOrNull(v.content)),
+		image: toHttpsImageUrl(v.image),
+	};
+}
+
+function malformedFeed(): ApiRequestError {
+	// Reported once (it is not retried); the body stays out of the report
+	reportError(new Error("Feed: answer with an unexpected shape"), {
+		where: "fetchFeed",
+	});
+	return new ApiRequestError("feed", MALFORMED_RESPONSE_STATUS);
+}
+
 export async function fetchFeed(): Promise<FeedResponse> {
 	const res = await apiFetch(`${API_BASE}/feed`);
 	if (!res.ok) throw new ApiRequestError("feed", res.status);
 
-	const raw = (await res.json()) as RawFeedResponse;
+	const raw: unknown = await res.json().catch(() => null);
+	if (!isRecord(raw)) throw malformedFeed();
+	// No `items` key is an empty feed; `items: null` or any other non-list is a broken contract
+	const sent = "items" in raw ? raw.items : [];
+	if (!Array.isArray(sent)) throw malformedFeed();
 
-	const items: FeedItem[] = (raw.items ?? []).map((it) => ({
-		id: it.id,
-		title: it.title,
-		link: it.link,
-		date: firstValidDate(it.pubDate, it.createdAt),
-		...summarizeFeedContent(it.content),
-		image: toHttpsImageUrl(it.image),
-	}));
+	const items: FeedItem[] = [];
+	for (const it of sent) {
+		const item = toFeedItem(it);
+		if (item) items.push(item);
+	}
+	// Every story unreadable: an empty feed would hide a broken contract
+	if (sent.length > 0 && items.length === 0) throw malformedFeed();
+	const skipped = sent.length - items.length;
+	// Only the count: titles and links are content and stay out of error reports
+	if (skipped > 0) {
+		reportError(new Error("Feed: items with an unexpected shape skipped"), {
+			where: "fetchFeed",
+			skipped,
+		});
+	}
 
-	return { items, cursor: raw.cursor ?? null, title: raw.title };
+	return {
+		items,
+		cursor: textOrNull(raw.cursor),
+		title: typeof raw.title === "string" ? raw.title : undefined,
+	};
 }
 
 /** What the article page reads; the server sends more. The page checks each field's type. */
 export type Article = { url?: unknown; title?: unknown; html?: unknown };
 
-/** No HTTP status: the answer came but its body is not what the page reads. */
-const MALFORMED_RESPONSE_STATUS = 0;
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-	typeof value === "object" && value !== null && !Array.isArray(value);
-
 /** A story from the feed, by its feed id: the server fetches only links its feed stored. */
 export async function fetchArticleById(id: string): Promise<Article> {
 	const res = await apiFetch(`${API_BASE}/article/${encodeURIComponent(id)}`);
 	if (!res.ok) throw new ApiRequestError("article", res.status);
-	const body: unknown = await res.json();
-	// `null` or an array would be valid query data and break the page: treat it as a failure
-	if (!isPlainObject(body)) {
+	const body: unknown = await res.json().catch(() => null);
+	// `null`, an array or invalid JSON would break the page: treat it as a failure
+	if (!isRecord(body)) {
 		throw new ApiRequestError("article", MALFORMED_RESPONSE_STATUS);
 	}
 	return body;

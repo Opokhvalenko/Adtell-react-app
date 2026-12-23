@@ -5,6 +5,7 @@ import {
 	ANALYTICS_STATS,
 	ANALYTICS_STATS_EXPORT,
 } from "@/config/analytics";
+import { reportError } from "@/reporting/errors";
 import { BOM, csvBytes, csvResponse, readBytes } from "@/test/stubDownload";
 import {
 	EXPORT_TIMEOUT_MS,
@@ -19,6 +20,8 @@ import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { shouldRetry } from "./hooks/useStatsQuery";
 import { rowsToCsv } from "./utils/csv";
 import { addDays, utcToday } from "./utils/dates";
+
+vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 
 const mockFetch = vi.fn();
 const json = (status: number, body: unknown) =>
@@ -47,19 +50,22 @@ describe("fetchStats", () => {
 
 	beforeEach(() => {
 		mockFetch.mockReset();
+		vi.mocked(reportError).mockReset();
 		vi.stubGlobal("fetch", mockFetch);
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
 	it("asks the same-origin stats endpoint with the session cookies", async () => {
-		mockFetch.mockReturnValueOnce(json(200, [{ day: "2026-10-28", count: 2 }]));
+		mockFetch.mockReturnValueOnce(
+			json(200, [{ day: "2026-10-28", count: 2, wins: 0 }]),
+		);
 		const rows = await fetchStats({ ...query, metrics: [...query.metrics] });
 		const [url, init] = mockFetch.mock.calls[0];
 		expect(url).toBe(
 			"/api/analytics/stats?from=2026-10-26&to=2026-10-28&groupBy=day%2Cevent&metrics=count%2Cwins&limit=100",
 		);
 		expect(init.credentials).toBe("include");
-		expect(rows).toEqual([{ day: "2026-10-28", count: 2 }]);
+		expect(rows).toEqual([{ day: "2026-10-28", count: 2, wins: 0 }]);
 	});
 
 	it("a server error is an error, not local data passed off as statistics", async () => {
@@ -74,6 +80,58 @@ describe("fetchStats", () => {
 	it("an empty result stays empty", async () => {
 		mockFetch.mockReturnValueOnce(json(200, []));
 		expect(await fetchStats({ ...query, metrics: [] })).toEqual([]);
+	});
+
+	it.each([
+		["an object", {}],
+		["null", null],
+		["a number row", [1]],
+		["a null row", [null]],
+		["a count as text", [{ count: "2" }]],
+		["a cpmAvg as text", [{ cpmAvg: "1.2" }]],
+		["a day as a number", [{ day: 20261220 }]],
+		["an event as an object", [{ event: {}, count: 1, wins: 0 }]],
+		["a row of other keys", [{ foo: 1 }]],
+		["an empty row", [{}]],
+		["a row without a requested metric", [{ day: "2026-10-28", count: 2 }]],
+	])("%s is an error, never an empty period", async (_case, body) => {
+		mockFetch.mockReturnValueOnce(json(200, body));
+		await expect(
+			fetchStats({ ...query, metrics: [...query.metrics] }),
+		).rejects.toEqual(new StatsRequestError(0));
+		expect(reportError).toHaveBeenCalledTimes(1);
+		expect(statsErrorMessage(new StatsRequestError(0))).toBe(
+			STATS_ERROR_TEXT.unavailable,
+		);
+	});
+
+	it("invalid JSON is the same error", async () => {
+		mockFetch.mockReturnValueOnce(
+			Promise.resolve(new Response("{", { status: 200 })),
+		);
+		await expect(
+			fetchStats({ ...query, metrics: [...query.metrics] }),
+		).rejects.toEqual(new StatsRequestError(0));
+	});
+
+	it("keeps an empty group cell (an event with no bidder), a null cpmAvg and ignores extra keys", async () => {
+		const rows = [
+			{
+				event: "bidWon",
+				adapter: null,
+				count: 1,
+				wins: 0,
+				cpmAvg: null,
+				extra: "x",
+			},
+			// The backend may leave out a group key the event lacks: the cell is then empty
+			{ event: "bidWon", count: 1, wins: 1 },
+		];
+		mockFetch.mockReturnValueOnce(json(200, rows));
+		await expect(
+			fetchStats({ ...query, metrics: [...query.metrics] }),
+		).resolves.toEqual(rows);
+		expect(reportError).not.toHaveBeenCalled();
 	});
 });
 
@@ -439,6 +497,10 @@ describe("stats retries", () => {
 	it("does not retry a client error (bad range, expired session)", () => {
 		expect(shouldRetry(0, new StatsRequestError(400))).toBe(false);
 		expect(shouldRetry(0, new StatsRequestError(401))).toBe(false);
+	});
+
+	it("does not retry an answer of the wrong shape: the same shape comes back", () => {
+		expect(shouldRetry(0, new StatsRequestError(0))).toBe(false);
 	});
 
 	it("retries a server or network error a limited number of times", () => {

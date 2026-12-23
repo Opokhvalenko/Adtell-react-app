@@ -1,5 +1,6 @@
 import { ANALYTICS_SUMMARY } from "@/config/analytics";
 import { apiFetch } from "@/lib/http";
+import { isRecord } from "@/lib/isRecord";
 import { HTTP_TOO_MANY, RequestError } from "@/lib/requestError";
 import { AUDIENCE_ERROR_TEXT } from "./text";
 
@@ -37,12 +38,11 @@ const isCount = (v: unknown): v is number =>
 	typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 function isAudienceSummary(v: unknown): v is AudienceSummary {
-	if (!v || typeof v !== "object") return false;
-	const o = v as Record<string, unknown>;
 	return (
-		typeof o.from === "string" &&
-		typeof o.to === "string" &&
-		AUDIENCE_COUNTS.every((key) => isCount(o[key]))
+		isRecord(v) &&
+		typeof v.from === "string" &&
+		typeof v.to === "string" &&
+		AUDIENCE_COUNTS.every((key) => isCount(v[key]))
 	);
 }
 
@@ -53,7 +53,7 @@ function isAudienceSummary(v: unknown): v is AudienceSummary {
 export async function fetchAudienceSummary(): Promise<AudienceSummary> {
 	const res = await apiFetch(ANALYTICS_SUMMARY);
 	if (!res.ok) throw new SummaryRequestError(res.status);
-	const data: unknown = await res.json();
+	const data: unknown = await res.json().catch(() => null);
 	if (!isAudienceSummary(data)) throw new SummaryRequestError(NOT_A_SUMMARY);
 	return data;
 }

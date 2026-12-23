@@ -90,7 +90,13 @@ describe("StatsPage", () => {
 			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
 			.mockResolvedValue(
 				jsonResponse(HTTP_OK, [
-					{ day: "2026-12-08", event: "noBid", count: 1 },
+					{
+						day: "2026-12-08",
+						event: "noBid",
+						count: 1,
+						wins: 0,
+						cpmAvg: null,
+					},
 				]),
 			);
 		renderPage();
@@ -198,6 +204,8 @@ function answerByGrouping() {
 			...(keys.includes("event") && { event: i === 0 ? "bidWon" : "noBid" }),
 			...(keys.includes("adapter") && { adapter: "prebid" }),
 			count: i + 1,
+			wins: 0,
+			cpmAvg: null,
 		}));
 		return jsonResponse(HTTP_OK, rows);
 	});
@@ -375,7 +383,9 @@ function heldResponse(): {
 }
 
 const ROWS_OK = (): Response =>
-	jsonResponse(HTTP_OK, [{ day: "2026-12-08", event: "noBid", count: 1 }]);
+	jsonResponse(HTTP_OK, [
+		{ day: "2026-12-08", event: "noBid", count: 1, wins: 0, cpmAvg: null },
+	]);
 const frame = () => screen.getByRole("region", { name: TABLE_TEXT.frame });
 const title = () => screen.getByRole("heading", { name: "Statistics" });
 
@@ -846,7 +856,9 @@ describe("StatsPage CSV export", () => {
 				return jsonResponse(HTTP_UNAUTHORIZED, {});
 			if (url === "/api/auth/refresh")
 				return jsonResponse(HTTP_UNAUTHORIZED, {});
-			return jsonResponse(HTTP_OK, [{ event: "bidWon", count: 1 }]);
+			return jsonResponse(HTTP_OK, [
+				{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1 },
+			]);
 		});
 		renderPage();
 		await shown();

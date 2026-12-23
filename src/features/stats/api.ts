@@ -1,7 +1,9 @@
 import { ANALYTICS_STATS, ANALYTICS_STATS_EXPORT } from "@/config/analytics";
 import { apiFetch } from "@/lib/http";
+import { isRecord } from "@/lib/isRecord";
 import { BUSY_TEXT, HTTP_TOO_MANY, RequestError } from "@/lib/requestError";
-import type { MetricKey, StatRow } from "./types";
+import { reportError } from "@/reporting/errors";
+import { GROUP_KEYS, type MetricKey, type StatRow } from "./types";
 
 export interface StatsQuery {
 	from: string;
@@ -18,8 +20,38 @@ export class StatsRequestError extends RequestError {
 	}
 }
 
-function isStatRowArray(v: unknown): v is StatRow[] {
-	return Array.isArray(v) && v.every((x) => !!x && typeof x === "object");
+/** Status of an answer that came but was not stats rows. */
+const BAD_SHAPE = 0;
+
+const isFiniteNumber = (v: unknown): v is number =>
+	typeof v === "number" && Number.isFinite(v);
+
+/** A key the row may lack; when it is there, its value must pass `check`. */
+function absentOr(
+	row: Record<string, unknown>,
+	key: string,
+	check: (v: unknown) => boolean,
+): boolean {
+	return !(key in row) || check(row[key]);
+}
+
+/**
+ * One row as the backend sends it: group values text or `null`, `count`/`wins` numbers,
+ * `cpmAvg` a number or `null`. Every requested metric must be there (the backend always sends
+ * them, `cpmAvg` as `null` with no wins); a group key may be missing (an event without that
+ * field). Other keys are ignored (only the requested columns are read).
+ */
+function isStatRow(v: unknown, metrics: readonly MetricKey[]): v is StatRow {
+	if (!isRecord(v)) return false;
+	return (
+		metrics.every((key) => key in v) &&
+		GROUP_KEYS.every((key) =>
+			absentOr(v, key, (x) => x === null || typeof x === "string"),
+		) &&
+		absentOr(v, "count", isFiniteNumber) &&
+		absentOr(v, "wins", isFiniteNumber) &&
+		absentOr(v, "cpmAvg", (x) => x === null || isFiniteNumber(x))
+	);
 }
 
 /**
@@ -50,8 +82,16 @@ export function statsParams(q: StatsQuery): URLSearchParams {
 export async function fetchStats(q: StatsQuery): Promise<StatRow[]> {
 	const res = await apiFetch(`${ANALYTICS_STATS}?${statsParams(q).toString()}`);
 	if (!res.ok) throw new StatsRequestError(res.status);
-	const data: unknown = await res.json();
-	return isStatRowArray(data) ? data : [];
+	const data: unknown = await res.json().catch(() => null);
+	// One bad row fails the whole answer: rows are totals, a dropped one would read as right
+	if (!Array.isArray(data) || !data.every((row) => isStatRow(row, q.metrics))) {
+		// The rows stay out of the report; a wrong shape is the same on a retry, so this runs once
+		reportError(new Error("Stats: answer with an unexpected shape"), {
+			where: "fetchStats",
+		});
+		throw new StatsRequestError(BAD_SHAPE);
+	}
+	return data;
 }
 
 /** `true` when the backend answered `limit` rows: there may be more (not certain). */

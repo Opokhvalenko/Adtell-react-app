@@ -1,5 +1,7 @@
+import { reportError } from "@/reporting/errors";
 import { API_BASE } from "./apiBase";
 import { apiFetch } from "./http";
+import { isRecord } from "./isRecord";
 import { clearSessionHint, setSessionHint } from "./sessionHint";
 
 export type SessionUser = { id: string; email: string };
@@ -12,11 +14,15 @@ export class AuthRequestError extends Error {
 	}
 }
 
-/** Always a JSON body: the server refuses others, which a form on another site could send. */
+/**
+ * Always a JSON body: the server refuses others, which a form on another site could send.
+ * The answer's body is not read: the caller asks `/me` next, the one check of the session, so
+ * an unreadable body never turns a sign-in that worked into an error.
+ */
 async function postAuth(
 	path: "login" | "register" | "demo",
 	body: { email: string; password: string } | Record<string, never>,
-): Promise<SessionUser> {
+): Promise<void> {
 	const res = await fetch(`${API_BASE}/auth/${path}`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -24,28 +30,21 @@ async function postAuth(
 		body: JSON.stringify(body),
 	});
 	if (!res.ok) throw new AuthRequestError(res.status);
-	// The cookies are set at this point, even if the body below turns out to be unreadable
+	// The cookies are set at this point
 	setSessionHint();
-	return (await res.json()) as SessionUser;
 }
 
-/** The session lives in httpOnly cookies set by the backend; the response is only the user. */
-export function apiLogin(
-	email: string,
-	password: string,
-): Promise<SessionUser> {
+/** The session lives in httpOnly cookies set by the backend. */
+export function apiLogin(email: string, password: string): Promise<void> {
 	return postAuth("login", { email, password });
 }
 
-export function apiRegister(
-	email: string,
-	password: string,
-): Promise<SessionUser> {
+export function apiRegister(email: string, password: string): Promise<void> {
 	return postAuth("register", { email, password });
 }
 
 /** The shared demo account: the server signs in without a password (404 when not configured). */
-export function apiDemoLogin(): Promise<SessionUser> {
+export function apiDemoLogin(): Promise<void> {
 	return postAuth("demo", {});
 }
 
@@ -53,6 +52,18 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_TOO_MANY = 429;
+/** Not an HTTP status: `/me` answered, but not with a user. */
+const BAD_SHAPE = 0;
+
+/** The `/me` answer as a user: a non-empty `id` and a text `email`; anything else is `null`. */
+function toSessionUser(v: unknown): SessionUser | null {
+	if (!isRecord(v)) return null;
+	const { id, email } = v;
+	if (typeof id !== "string" || id === "" || typeof email !== "string") {
+		return null;
+	}
+	return { id, email };
+}
 
 export const AUTH_ERROR_TEXT = {
 	credentials: "Wrong email or password.",
@@ -75,14 +86,23 @@ export function authErrorMessage(error: unknown): string {
 
 /**
  * Current user, refreshing an expired access token once; `null` only when the server says the
- * session is gone (401). Any other failure (a waking backend answering 502/503) throws, so the
- * caller does not mistake "server unavailable" for "signed out".
+ * session is gone (401). Any other failure (a waking backend answering 502/503, or an answer
+ * that is not a user) throws, so the caller does not mistake "server unavailable" for
+ * "signed out".
  */
 export async function fetchMe(): Promise<SessionUser | null> {
 	const res = await apiFetch(`${API_BASE}/auth/me`);
 	if (res.status === HTTP_UNAUTHORIZED) return null;
 	if (!res.ok) throw new AuthRequestError(res.status);
-	return (await res.json()) as SessionUser;
+	const user = toSessionUser(await res.json().catch(() => null));
+	if (!user) {
+		// The body stays out of the report: it would hold the email
+		reportError(new Error("Session: /me answer with an unexpected shape"), {
+			where: "fetchMe",
+		});
+		throw new AuthRequestError(BAD_SHAPE);
+	}
+	return user;
 }
 
 /** A sleeping backend wakes in well under this; longer means the sign-out did not get through. */
