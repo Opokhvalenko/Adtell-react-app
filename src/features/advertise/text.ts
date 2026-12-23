@@ -33,6 +33,11 @@ export const ADVERTISE_TEXT = {
 
 	ctaTitle: "Ready to run your first ad?",
 	ctaText: "Sign in with the demo account or create your own.",
+
+	// A signed-in reader needs no sign-in advice
+	createAdSignedIn: "Create an ad",
+	ctaTitleSignedIn: "Ready to run an ad?",
+	ctaTextSignedIn: "Open the form, or see your ads in My ads.",
 } as const;
 
 /** Name and placement of each ad format, by its id in AD_FORMATS. */

@@ -17,6 +17,7 @@ import { OFFLINE_TEXT, WAKE_UP_TEXT } from "@/components/wakeUpText";
 import { SUMMARY_WINDOW_DAYS } from "@/config/analytics";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import { PATHS } from "@/routes/paths";
+import { useAuth } from "@/store/auth";
 import AdvertisePage from "./AdvertisePage";
 import { AD_FORMATS } from "./adFormats";
 import {
@@ -77,6 +78,7 @@ afterEach(() => {
 	vi.useRealTimers();
 	// Global state: a test that goes offline must not leave the next one offline
 	onlineManager.setOnline(true);
+	useAuth.setState({ isLoggedIn: false, isLoading: false, userId: null });
 });
 
 describe("fetchAudienceSummary", () => {
@@ -436,5 +438,49 @@ describe("AdvertisePage", () => {
 		).toHaveAttribute("href", PATHS.adDemo);
 		// A link styled as a button, not a button inside a link
 		expect(screen.queryAllByRole("button")).toHaveLength(0);
+	});
+});
+
+describe("AdvertisePage calls to action by session", () => {
+	const ctaTexts = () =>
+		screen.getAllByRole("link", { name: /create/i }).map((l) => l.textContent);
+
+	it("a signed-in reader gets «Create an ad» and no sign-in advice", () => {
+		fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+		useAuth.setState({ isLoggedIn: true, isLoading: false, userId: "u1" });
+		renderPage();
+
+		expect(ctaTexts()).toEqual(["Create an ad", "Create an ad"]);
+		expect(
+			screen.getByRole("heading", { name: ADVERTISE_TEXT.ctaTitleSignedIn }),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(ADVERTISE_TEXT.ctaTextSignedIn),
+		).toBeInTheDocument();
+		expect(screen.queryByText(ADVERTISE_TEXT.ctaText)).not.toBeInTheDocument();
+	});
+
+	it.each([
+		["a guest", { isLoggedIn: false, isLoading: false }],
+		[
+			"a reader whose session is still being checked",
+			{ isLoggedIn: false, isLoading: true },
+		],
+	])("%s gets the guest texts", (_, state) => {
+		fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+		useAuth.setState({ ...state, userId: null });
+		renderPage();
+
+		expect(ctaTexts()).toEqual([
+			ADVERTISE_TEXT.createAd,
+			ADVERTISE_TEXT.createAd,
+		]);
+		expect(
+			screen.getByRole("heading", { name: ADVERTISE_TEXT.ctaTitle }),
+		).toBeInTheDocument();
+		expect(screen.getByText(ADVERTISE_TEXT.ctaText)).toBeInTheDocument();
+		expect(
+			screen.queryByText(ADVERTISE_TEXT.ctaTextSignedIn),
+		).not.toBeInTheDocument();
 	});
 });

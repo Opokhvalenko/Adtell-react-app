@@ -29,18 +29,8 @@ export default function DemoSlots() {
 			</h2>
 			{/* No side padding: the banner needs the full content width the auction assumes */}
 			<div className="flex flex-col items-center gap-6">
-				<AdSlot
-					id={TOP_SLOT_ID}
-					sizes={bannerSizes}
-					type="banner"
-					label="Adtelligent"
-				/>
-				<AdSlot
-					id={RIGHT_SLOT_ID}
-					sizes={RECTANGLE_SIZES}
-					type="inline"
-					label="Bidmatic"
-				/>
+				<AdSlot id={TOP_SLOT_ID} sizes={bannerSizes} type="banner" />
+				<AdSlot id={RIGHT_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
 			</div>
 		</section>
 	);

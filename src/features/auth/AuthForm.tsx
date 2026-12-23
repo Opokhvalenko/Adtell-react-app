@@ -10,6 +10,7 @@ import Form from "@/components/form/Form";
 import FormField from "@/components/form/FormField";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { Button } from "@/components/ui/Button";
+import { PASSWORD_MIN } from "./schemas";
 
 export type FieldConfig<T extends FieldValues> = {
 	name: FieldPath<T>;
@@ -18,6 +19,8 @@ export type FieldConfig<T extends FieldValues> = {
 	autoComplete?: string;
 	placeholder?: string;
 	disabled?: boolean;
+	/** A line under the field, e.g. the password rule; an error takes its place. */
+	hint?: string;
 };
 
 type AuthFormProps<T extends FieldValues> = {
@@ -50,7 +53,8 @@ export const LOGIN_TEXT = {
 export const AUTH_FIELD_TEXT = {
 	email: "Email",
 	password: "Password",
-	confirmPassword: "Confirm Password",
+	confirmPassword: "Confirm password",
+	passwordHint: `At least ${PASSWORD_MIN} characters.`,
 	pending: NAV_TEXT.pending,
 } as const;
 
@@ -116,6 +120,7 @@ export default function AuthForm<T extends FieldValues>({
 						autoComplete={f.autoComplete}
 						placeholder={f.placeholder}
 						disabled={submitting || f.disabled}
+						hint={f.hint}
 					/>
 				))}
 

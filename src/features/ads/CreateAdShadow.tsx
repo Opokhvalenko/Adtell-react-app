@@ -140,7 +140,8 @@ export default function CreateAdShadow() {
 			/>
 
 			<div
-				className="relative overflow-hidden rounded-card border border-border bg-surface"
+				// On a phone the form's own card is the only frame: no second border around it
+				className="relative overflow-hidden bg-surface sm:rounded-card sm:border sm:border-border"
 				aria-busy={loading}
 			>
 				{loading && (

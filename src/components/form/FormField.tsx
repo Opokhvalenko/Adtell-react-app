@@ -16,6 +16,7 @@ type Props<T extends FieldValues> = {
 	autoComplete?: string;
 	placeholder?: string;
 	disabled?: boolean;
+	hint?: string;
 };
 
 function useFieldError<T extends FieldValues>(
@@ -40,6 +41,7 @@ function PlainField<T extends FieldValues>({
 	autoComplete,
 	placeholder,
 	disabled,
+	hint,
 }: Props<T>) {
 	const { register } = useFormContext<T>();
 	const error = useFieldError<T>(name);
@@ -53,6 +55,7 @@ function PlainField<T extends FieldValues>({
 			placeholder={placeholder}
 			disabled={disabled}
 			error={error}
+			hint={hint}
 		/>
 	);
 }
@@ -68,6 +71,7 @@ function PasswordField<T extends FieldValues>({
 	autoComplete,
 	placeholder,
 	disabled,
+	hint,
 }: Props<T>) {
 	const {
 		register,
@@ -108,6 +112,7 @@ function PasswordField<T extends FieldValues>({
 			placeholder={placeholder}
 			disabled={disabled}
 			error={error}
+			hint={hint}
 			endSlot={
 				<PasswordToggle
 					controls={inputId}

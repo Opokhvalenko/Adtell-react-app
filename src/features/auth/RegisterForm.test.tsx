@@ -14,6 +14,7 @@ import { focusTick } from "@/test/focusTick";
 import { AUTH_FIELD_TEXT, LOGIN_TEXT, REGISTER_TEXT } from "./AuthForm";
 import LoginForm from "./LoginForm";
 import RegisterForm from "./RegisterForm";
+import { PASSWORD_MIN } from "./schemas";
 
 const mockRegister = vi.fn();
 const mockDemo = vi.fn();
@@ -48,7 +49,7 @@ function fillForm(email = "john@example.com", password = "secret123") {
 	});
 
 	fireEvent.change(passwordInput("Password"), { target: { value: password } });
-	fireEvent.change(passwordInput("Confirm Password"), {
+	fireEvent.change(passwordInput("Confirm password"), {
 		target: { value: password },
 	});
 }
@@ -76,10 +77,42 @@ describe("RegisterForm integration", () => {
 		expect(screen.queryByLabelText(/^name$/i)).not.toBeInTheDocument();
 		expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
 		expect(passwordInput("Password")).toBeInTheDocument();
-		expect(passwordInput("Confirm Password")).toBeInTheDocument();
+		expect(passwordInput("Confirm password")).toBeInTheDocument();
 		expect(
 			screen.getByRole("button", { name: /create account/i }),
 		).toBeInTheDocument();
+	});
+
+	it("says the password length under the field and links it to the field", () => {
+		renderRegister();
+
+		const hint = `At least ${PASSWORD_MIN} characters.`;
+		expect(screen.getByText(hint)).toBeInTheDocument();
+		expect(passwordInput("Password")).toHaveAccessibleDescription(hint);
+		expect(passwordInput("Confirm password")).not.toHaveAccessibleDescription();
+	});
+
+	it("a too-short password: the error replaces the hint, no field points at a missing id", async () => {
+		renderRegister();
+		fillForm("john@example.com", "short");
+
+		fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+		const field = passwordInput("Password");
+		await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"));
+		expect(
+			screen.queryByText(`At least ${PASSWORD_MIN} characters.`),
+		).not.toBeInTheDocument();
+		const fields = [
+			screen.getByRole("textbox", { name: /email/i }),
+			field,
+			passwordInput("Confirm password"),
+		];
+		for (const input of fields) {
+			const ids = input.getAttribute("aria-describedby")?.split(" ") ?? [];
+			for (const id of ids) expect(document.getElementById(id)).not.toBeNull();
+		}
+		expect(field).toHaveAccessibleDescription(/at least/i);
 	});
 
 	it("shows validation errors for empty submit", async () => {

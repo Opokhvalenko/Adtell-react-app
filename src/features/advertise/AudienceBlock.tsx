@@ -127,7 +127,7 @@ export function AudienceBlock() {
 				{range && (
 					<>
 						{" · "}
-						<span className="font-mono">{range}</span>
+						<span className="tabular-nums">{range}</span>
 					</>
 				)}
 			</p>

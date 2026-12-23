@@ -10,9 +10,9 @@ import {
 	useRouteError,
 } from "react-router-dom";
 import AdvertiserLayout from "@/components/AdvertiserLayout";
+import { ErrorScreen } from "@/components/ErrorScreen";
 import Loader from "@/components/Loader";
 import ReaderLayout from "@/components/ReaderLayout";
-import { Button } from "@/components/ui/Button";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { nextTargetFrom } from "@/lib/redirect";
@@ -103,12 +103,6 @@ function AuthBootstrap() {
 	return <Outlet />;
 }
 
-export const ROUTE_ERROR_TEXT = {
-	title: "Something went wrong",
-	body: "This page could not be shown. Reloading usually helps, for example after the site was updated.",
-	reload: "Reload page",
-} as const;
-
 /**
  * Fixed text only: the thrown message can be a chunk URL or a server's text, so it goes to error
  * reporting, never to the page.
@@ -118,17 +112,7 @@ export function RouteError() {
 	useEffect(() => {
 		reportError(err, { where: "route" });
 	}, [err]);
-	return (
-		<div className="mx-auto max-w-xl p-6">
-			<h1 className="mb-2 text-xl font-semibold text-fg">
-				{ROUTE_ERROR_TEXT.title}
-			</h1>
-			<p className="mb-5 text-sm text-muted">{ROUTE_ERROR_TEXT.body}</p>
-			<Button type="button" onClick={() => window.location.reload()}>
-				{ROUTE_ERROR_TEXT.reload}
-			</Button>
-		</div>
-	);
+	return <ErrorScreen />;
 }
 
 /** Reader pages with ad slots (sign-in pages use the slot-free form shell inside the same layout). */

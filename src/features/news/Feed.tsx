@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { useAuctionForSlots } from "@/lib/ads/boot";
+import { isMalformedResponse } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import {
 	formatAbsoluteDate,
@@ -41,11 +42,12 @@ export const FEED_TEXT = {
 	topStory: "Top story",
 	errorTitle: "Failed to load feed",
 	errorBody: "The news server did not answer. It may still be waking up.",
+	malformedBody:
+		"The news server sent an answer we could not read. Try again in a moment.",
 	retry: "Try again",
 	emptyTitle: "Nothing here yet",
 	emptyBody: "Check back later for new stories",
 	refresh: "Refresh",
-	inFeedAdLabel: "Bidmatic",
 	points: "points",
 	comments: "comments",
 } as const;
@@ -79,7 +81,8 @@ function newestDate(items: FeedItem[]): string | null {
 }
 
 export default function Feed() {
-	const { items, title, isPending, isError, fetchStatus, refetch } = useFeed();
+	const { items, title, isPending, isError, error, fetchStatus, refetch } =
+		useFeed();
 	const actionLabel = FEED_TEXT.readMore;
 	const showInFeedAd = !useMediaQuery(SIDEBARS_QUERY);
 	// The in-feed slot mounts only after the stories arrive (after the shell's own auction), and
@@ -102,7 +105,11 @@ export default function Feed() {
 				<h1 className="mb-1 text-lg font-semibold text-fg">
 					{FEED_TEXT.errorTitle}
 				</h1>
-				<p className="mb-5 text-sm text-muted">{FEED_TEXT.errorBody}</p>
+				<p className="mb-5 text-sm text-muted">
+					{isMalformedResponse(error)
+						? FEED_TEXT.malformedBody
+						: FEED_TEXT.errorBody}
+				</p>
 				<Button variant="primary" onClick={() => refetch()}>
 					<RefreshCw aria-hidden="true" className="size-4" />
 					{FEED_TEXT.retry}
@@ -164,7 +171,6 @@ export default function Feed() {
 											id={INLINE_SLOT_ID}
 											sizes={RECTANGLE_SIZES}
 											type="inline"
-											label={FEED_TEXT.inFeedAdLabel}
 										/>
 									</li>
 								)}

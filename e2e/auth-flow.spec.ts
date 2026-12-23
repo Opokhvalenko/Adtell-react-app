@@ -56,7 +56,7 @@ test.describe("auth flow", () => {
 		await expect(main.getByLabel("Email", { exact: true })).toBeVisible();
 		await expect(main.getByLabel("Password", { exact: true })).toBeVisible();
 		await expect(
-			main.getByLabel("Confirm Password", { exact: true }),
+			main.getByLabel("Confirm password", { exact: true }),
 		).toBeVisible();
 	});
 
@@ -384,7 +384,7 @@ test.describe("auth flow", () => {
 		await main.getByLabel("Email", { exact: true }).fill(`  ${USER.email} `);
 		await main.getByLabel("Password", { exact: true }).fill(NEW_PASSWORD);
 		await main
-			.getByLabel("Confirm Password", { exact: true })
+			.getByLabel("Confirm password", { exact: true })
 			.fill(NEW_PASSWORD);
 		await main
 			.getByRole("button", { name: "Create account", exact: true })

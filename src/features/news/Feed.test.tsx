@@ -136,6 +136,33 @@ describe("Feed states", () => {
 		expect(await screen.findByText("First story")).toBeInTheDocument();
 	});
 
+	it("error from a server that did not answer: says it may be waking up", async () => {
+		mockFetch.mockReturnValue(reply(503, { error: "unavailable" }));
+		renderFeed();
+
+		expect(await screen.findByText(FEED_TEXT.errorBody)).toBeInTheDocument();
+		expect(screen.queryByText(FEED_TEXT.malformedBody)).not.toBeInTheDocument();
+	});
+
+	it("error from an answer of the wrong shape: says it could not be read, asks once, Try again loads", async () => {
+		mockFetch
+			.mockReturnValueOnce(reply(200, { items: "x" }))
+			.mockReturnValueOnce(reply(200, FEED));
+		renderFeed();
+
+		expect(
+			await screen.findByText(
+				"The news server sent an answer we could not read. Try again in a moment.",
+			),
+		).toBeInTheDocument();
+		expect(screen.queryByText(FEED_TEXT.errorBody)).not.toBeInTheDocument();
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+	});
+
 	it("Try again while offline: back to the skeleton with the offline line, loads once back", async () => {
 		mockFetch
 			.mockReturnValueOnce(reply(503, { error: "unavailable" }))

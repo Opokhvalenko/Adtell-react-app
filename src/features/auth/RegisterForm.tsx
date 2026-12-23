@@ -63,6 +63,7 @@ export default function RegisterForm() {
 					label: AUTH_FIELD_TEXT.password,
 					type: "password",
 					autoComplete: "new-password",
+					hint: AUTH_FIELD_TEXT.passwordHint,
 				},
 				{
 					name: "confirmPassword",

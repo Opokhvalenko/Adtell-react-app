@@ -13,6 +13,7 @@ import { queryClient } from "@/lib/query";
 import { initSentry, SentryErrorBoundary, withProfiler } from "@/lib/sentry";
 import { reportError } from "@/reporting/errors";
 import App from "./App";
+import { ErrorScreen } from "./components/ErrorScreen";
 import { ErrorBoundary } from "./reporting/ErrorBoundary";
 import "virtual:ads-bridge";
 
@@ -92,7 +93,8 @@ const AppWithProfiler = withProfiler(App, { name: "root" });
 
 root.render(
 	<React.StrictMode>
-		<SentryErrorBoundary fallback={<div>Something went wrong</div>}>
+		{/* Last resort, only if the inner ErrorBoundary itself fails: the same fixed screen */}
+		<SentryErrorBoundary fallback={<ErrorScreen />}>
 			<ErrorBoundary>
 				<QueryClientProvider client={queryClient}>
 					<AppWithProfiler />

@@ -1,20 +1,20 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ERROR_SCREEN_TEXT } from "@/components/ErrorScreen";
+import { reportError } from "@/reporting/errors";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 vi.mock("@/reporting/errors", () => ({
 	reportError: vi.fn(),
 }));
 
-let shouldThrow = false;
-
-function ThrowingChild() {
-	if (shouldThrow) throw new Error("test error");
-	return <div>Child content</div>;
+function ThrowingChild(): never {
+	throw new Error("test error");
 }
 
 afterEach(() => {
-	shouldThrow = false;
+	vi.mocked(reportError).mockClear();
+	vi.restoreAllMocks();
 	cleanup();
 });
 
@@ -26,11 +26,12 @@ describe("ErrorBoundary", () => {
 			</ErrorBoundary>,
 		);
 		expect(screen.getByText("Hello")).toBeInTheDocument();
+		expect(reportError).not.toHaveBeenCalled();
 	});
 
-	it("shows fallback UI when child throws", () => {
+	it("a render error: reports it once and shows the site's error screen, not the message", () => {
+		// React logs a caught render error; keep the test output clean
 		vi.spyOn(console, "error").mockImplementation(() => {});
-		shouldThrow = true;
 
 		render(
 			<ErrorBoundary>
@@ -38,50 +39,13 @@ describe("ErrorBoundary", () => {
 			</ErrorBoundary>,
 		);
 
-		expect(screen.getByText("Something went wrong")).toBeInTheDocument();
 		expect(
-			screen.getByText("An unexpected error occurred. Please try again."),
+			screen.getByRole("heading", { name: ERROR_SCREEN_TEXT.title }),
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole("button", { name: "Try again" }),
-		).toBeInTheDocument();
-
-		vi.restoreAllMocks();
-	});
-
-	it("recovers when 'Try again' is clicked", () => {
-		vi.spyOn(console, "error").mockImplementation(() => {});
-		shouldThrow = true;
-
-		render(
-			<ErrorBoundary>
-				<ThrowingChild />
-			</ErrorBoundary>,
-		);
-
-		expect(screen.getByText("Something went wrong")).toBeInTheDocument();
-
-		shouldThrow = false;
-		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-
-		expect(screen.getByText("Child content")).toBeInTheDocument();
-
-		vi.restoreAllMocks();
-	});
-
-	it("has accessible button with type='button'", () => {
-		vi.spyOn(console, "error").mockImplementation(() => {});
-		shouldThrow = true;
-
-		render(
-			<ErrorBoundary>
-				<ThrowingChild />
-			</ErrorBoundary>,
-		);
-
-		const btn = screen.getByRole("button", { name: "Try again" });
-		expect(btn).toHaveAttribute("type", "button");
-
-		vi.restoreAllMocks();
+			screen.getByRole("button", { name: ERROR_SCREEN_TEXT.reload }),
+		).toHaveAttribute("type", "button");
+		expect(screen.queryByText("test error")).toBeNull();
+		expect(reportError).toHaveBeenCalledTimes(1);
 	});
 });

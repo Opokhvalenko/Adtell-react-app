@@ -25,7 +25,7 @@ import {
 } from "@/components/ads/placements";
 import { BRAND_NAME } from "@/components/Logo";
 import { NAV_TEXT } from "@/components/nav/navText";
-import { AD_REGION_TEXT } from "@/components/ReaderLayout";
+import { AD_REGION_TEXT, AUTH_TEXT } from "@/components/ReaderLayout";
 import { AD_DEMO_TEXT } from "@/features/ads/AdDemo";
 import { ADVERTISE_TEXT } from "@/features/advertise/text";
 import { LOGIN_TEXT } from "@/features/auth/AuthForm";
@@ -138,6 +138,19 @@ describe("page frame", () => {
 		expect(screen.getAllByRole("banner")).toHaveLength(1);
 		expect(screen.getAllByRole("main")).toHaveLength(1);
 		expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
+	});
+
+	it("sign-in pages show one logo and one tagline, the logo not hidden on phones", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/login");
+
+		const main = await screen.findByRole("main");
+		await within(main).findByRole("heading", { name: LOGIN_TEXT.title });
+		const logos = within(main).getAllByText(BRAND_NAME);
+		expect(logos).toHaveLength(1);
+		// jsdom draws no CSS: a plain `hidden` ancestor is what hides it below `lg`
+		expect(logos[0].closest(".hidden")).toBeNull();
+		expect(within(main).getAllByText(AUTH_TEXT.lead)).toHaveLength(1);
 	});
 
 	it("the top ad sits in its own named landmark, not loose between header and main", async () => {
@@ -294,7 +307,7 @@ describe("after signing in", () => {
 			target: { value: "new@example.com" },
 		});
 		const password = screen.getByLabelText("Password", { selector: "input" });
-		const confirm = screen.getByLabelText("Confirm Password", {
+		const confirm = screen.getByLabelText("Confirm password", {
 			selector: "input",
 		});
 		fireEvent.change(password, { target: { value: "password-123" } });
@@ -404,6 +417,37 @@ describe("advertiser shell", () => {
 			expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
 		}
 		expect(slotsOnPage()).toHaveLength(2);
+	});
+
+	/**
+	 * Everything drawn beside each slot reads exactly «Advertisement»: no bidder name,
+	 * not even a screen-reader-only one.
+	 */
+	function expectNeutralSlotLabels() {
+		const slots = slotsOnPage();
+		expect(slots.length).toBeGreaterThan(0);
+		for (const slot of slots) {
+			const beside = [...(slot.parentElement?.children ?? [])]
+				.filter((el) => el !== slot)
+				.map((el) => el.textContent)
+				.join("");
+			expect(beside).toBe("Advertisement");
+		}
+	}
+
+	it("Ad Demo slot labels name no bidder", async () => {
+		renderAt("/ads/demo");
+
+		await screen.findByRole("heading", { name: AD_DEMO_TEXT.title });
+		expectNeutralSlotLabels();
+	});
+
+	it("reader slot labels name no bidder", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/");
+
+		await screen.findByText("Loading news...");
+		expectNeutralSlotLabels();
 	});
 
 	it("the reader shell keeps its ad slots", async () => {

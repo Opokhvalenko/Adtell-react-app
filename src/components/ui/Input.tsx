@@ -27,7 +27,8 @@ export default forwardRef<HTMLInputElement, Props>(function Input(
 	const uid = useId();
 	const inputId = id ?? `in-${uid}`;
 	const errId = error ? `${inputId}-error` : undefined;
-	const hintId = hint ? `${inputId}-hint` : undefined;
+	// The error takes the hint's place, so the hint's id is named only while it is drawn
+	const hintId = hint && !error ? `${inputId}-hint` : undefined;
 
 	const base = cn(
 		"block w-full h-10 rounded-control px-3 text-sm",
@@ -87,7 +88,7 @@ export default forwardRef<HTMLInputElement, Props>(function Input(
 						{error}
 					</p>
 				</div>
-			) : hint ? (
+			) : hintId ? (
 				<p id={hintId} className="text-xs text-muted">
 					{hint}
 				</p>
