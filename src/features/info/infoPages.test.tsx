@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	AD_DELIVERY_RETENTION_HOURS,
 	AD_SERVER_COOKIE_DAYS,
+	STATS_CACHE_MAX_HOURS,
 } from "@/config/adServer";
 import {
 	ANALYTICS_SESSION_MINUTES,
@@ -25,6 +26,24 @@ import { ABOUT_TEXT, PRIVACY_TEXT } from "./infoText";
 import PrivacyPage from "./PrivacyPage";
 
 const MS_PER_MINUTE = 60_000;
+/**
+ * Every outside service that gets visitor or account data on the live site (backend README:
+ * Render behind Cloudflare, MongoDB Atlas, Tinybird, Upstash, Grafana Cloud; the site: Vercel,
+ * Sentry, Adtelligent), with the section that names it. A new one goes here and on the page.
+ */
+const DATA_RECIPIENTS = [
+	...[
+		"Vercel",
+		"Render",
+		"Cloudflare",
+		"MongoDB Atlas",
+		"Tinybird",
+		"Upstash",
+		"Grafana Cloud",
+		"Adtelligent",
+	].map((name) => ({ name, section: PRIVACY_TEXT.othersTitle })),
+	{ name: "Sentry", section: PRIVACY_TEXT.errorsTitle },
+];
 
 describe("Privacy page", () => {
 	it("names every key the app stores in the browser", () => {
@@ -38,6 +57,12 @@ describe("Privacy page", () => {
 		]) {
 			expect(screen.getByText(key, { selector: "code" })).toBeInTheDocument();
 		}
+	});
+
+	it.each(DATA_RECIPIENTS)("names $name in «$section»", ({ name, section }) => {
+		render(<PrivacyPage />);
+		const region = screen.getByRole("region", { name: section });
+		expect(region.textContent).toContain(name);
 	});
 
 	it("no page names the removed ad id", () => {
@@ -65,6 +90,9 @@ describe("Privacy page", () => {
 			screen.getByText(
 				new RegExp(`Deleted after ${AD_DELIVERY_RETENTION_HOURS} hours`),
 			),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(new RegExp(`for up to ${STATS_CACHE_MAX_HOURS} hours`)),
 		).toBeInTheDocument();
 	});
 

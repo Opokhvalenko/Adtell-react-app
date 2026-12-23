@@ -15,8 +15,9 @@ export const ANALYTICS_SAVED_VIEWS = `${API_BASE}/analytics/saved-views`;
 /** Days the summary counts, today included (backend `SUMMARY_WINDOW_DAYS`, `analytics/schemas.ts`). */
 export const SUMMARY_WINDOW_DAYS = 7;
 /**
- * Days the backend keeps raw events, which Stats reads (backend `ANALYTICS_RETENTION_DAYS`
- * default, Mongo store; ClickHouse, local only, keeps them for good). Update together.
+ * Days the backend keeps raw events, which Stats reads: the live site's Tinybird store
+ * (`TINYBIRD_TTL_DAYS`, datafile `ENGINE_TTL`) and the Mongo store (`ANALYTICS_RETENTION_DAYS`
+ * default) both keep 8; ClickHouse, local only, keeps them for good. Update together.
  */
 export const EVENT_RETENTION_DAYS = 8;
 /** Keys and lifetime the analytics module uses (`modules/analytics.module.js`; a test keeps them equal). */

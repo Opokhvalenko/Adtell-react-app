@@ -163,7 +163,7 @@ export function StatsTable({
 											>
 												<button
 													type="button"
-													className="flex select-none items-center gap-1 rounded-control text-xs font-medium uppercase tracking-wider text-muted enabled:cursor-pointer enabled:hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+													className="flex select-none items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-control text-xs font-medium uppercase tracking-wider text-muted enabled:cursor-pointer enabled:hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 													onClick={
 														canSort && sortHandler ? sortHandler : undefined
 													}
@@ -192,7 +192,7 @@ export function StatsTable({
 											{h.column.getCanFilter() && (
 												<div className="px-3 pb-2">
 													<input
-														className="h-8 w-full rounded-control border border-border bg-surface px-2 text-xs font-normal text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+														className="h-8 pointer-coarse:h-11 w-full rounded-control border border-border bg-surface px-2 text-xs font-normal text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 														placeholder={TABLE_TEXT.filter}
 														aria-label={TABLE_TEXT.filterLabel(
 															typeof h.column.columnDef.header === "string"
@@ -306,7 +306,7 @@ export function StatsTable({
 					</label>
 					<select
 						id={pageSizeId}
-						className="h-8 min-w-16 rounded-control border border-border bg-surface py-0 pl-2 pr-8 text-sm tabular-nums text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+						className="h-8 pointer-coarse:h-11 min-w-16 rounded-control border border-border bg-surface py-0 pl-2 pr-8 text-sm tabular-nums text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 						value={pageSize}
 						onChange={(e) => table.setPageSize(Number(e.target.value))}
 					>
@@ -347,7 +347,7 @@ export function StatsTable({
 								onClick={act}
 								disabled={dis}
 								aria-label={label}
-								className="flex size-8 items-center justify-center rounded-control border border-border bg-surface text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
+								className="flex size-8 pointer-coarse:size-11 items-center justify-center rounded-control border border-border bg-surface text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
 							>
 								<Icon aria-hidden="true" className="size-4" />
 							</button>

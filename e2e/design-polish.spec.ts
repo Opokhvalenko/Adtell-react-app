@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import type { ApiMock } from "./fixtures";
-import { expect, signIn, test } from "./fixtures";
+import { expect, SAVED_VIEWS, signIn, test } from "./fixtures";
 import { USER } from "./mockData";
 
 const HTTP_OK = 200;
@@ -57,6 +57,26 @@ function serveArticle(api: ApiMock): void {
 		body: { url: "https://news.example/1", html: "<p>Article body</p>" },
 	});
 }
+
+/** Two Stats rows, so the table shows its sort, filter and page controls. */
+const STATS_ROWS = [
+	{
+		day: "2026-12-13",
+		event: "bidWon",
+		adapter: "adtell",
+		count: 5,
+		wins: 5,
+		cpmAvg: 1,
+	},
+	{
+		day: "2026-12-13",
+		event: "pageLoad",
+		adapter: "",
+		count: 3,
+		wins: 0,
+		cpmAvg: null,
+	},
+];
 
 function serveTools(api: ApiMock): void {
 	api.set(LIST, { status: HTTP_OK, body: { items: [AD] } });
@@ -286,6 +306,59 @@ test.describe("touch targets are 44 px on a touch screen (DES14-13)", () => {
 				const retry = page.getByRole("button", { name: "Try again" });
 				await expect(retry).toBeVisible();
 				const box = await retry.boundingBox();
+				expect(box?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+			});
+
+			test("Stats: fields, the table controls and the open calendar", async ({
+				page,
+				api,
+			}) => {
+				await signIn(page, api);
+				api.set(STATS, { status: HTTP_OK, body: STATS_ROWS });
+				await page.goto("/stats");
+				const main = page.getByRole("main");
+				await expect(
+					main.getByRole("button", { name: "Next page" }),
+				).toBeVisible();
+				expect(
+					tooSmall(
+						await targets(
+							main,
+							"button:visible, input:visible, select:visible",
+						),
+					),
+				).toEqual([]);
+
+				await main.getByRole("button", { name: /Dates \(UTC\)/ }).click();
+				const calendar = page.getByRole("dialog");
+				await expect(calendar).toBeVisible();
+				// Seven day columns share a phone's width: only their height matters
+				expect(tooShort(await targets(calendar, "button:visible"))).toEqual([]);
+			});
+
+			test("Stats saved views «Try again» after a failed load", async ({
+				page,
+				api,
+			}) => {
+				await signIn(page, api);
+				serveTools(api);
+				// 400 is not retried, so the error shows at once
+				api.set(`GET ${SAVED_VIEWS}`, { status: HTTP_BAD_REQUEST, body: {} });
+				await page.goto("/stats");
+				const retry = page
+					.getByTestId("saved-views")
+					.getByRole("button", { name: "Try again", exact: true });
+				await expect(retry).toBeVisible();
+				const box = await retry.boundingBox();
+				expect(box?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+			});
+
+			test("Ad Demo «Show event log»", async ({ page, api }) => {
+				await signIn(page, api);
+				await page.goto("/ads/demo");
+				const toggle = page.getByRole("button", { name: "Show event log" });
+				await expect(toggle).toBeVisible();
+				const box = await toggle.boundingBox();
 				expect(box?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
 			});
 

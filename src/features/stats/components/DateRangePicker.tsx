@@ -24,7 +24,7 @@ export const DATE_RANGE_TEXT = {
 } as const;
 
 const ICON_BUTTON =
-	"flex size-8 items-center justify-center rounded-control text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+	"flex size-8 pointer-coarse:size-11 items-center justify-center rounded-control text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 function parseYMD(s: string) {
 	const [y, m, d] = s.split("-").map(Number);
@@ -59,7 +59,7 @@ function DayCell({
 			aria-pressed={inRange}
 			aria-label={formatFullDate(toYMD(date)) ?? toYMD(date)}
 			className={[
-				"h-9 rounded-control text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+				"h-9 pointer-coarse:h-11 rounded-control text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
 				inRange
 					? "bg-accent-solid font-medium text-on-accent"
 					: "text-fg hover:bg-surface-2",
@@ -342,7 +342,7 @@ export function DateRangePicker({
 							<button
 								key={p.label}
 								type="button"
-								className="h-8 rounded-control px-2 text-left text-sm text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+								className="h-8 pointer-coarse:h-11 rounded-control px-2 text-left text-sm text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 								onClick={() => {
 									const [s, e] = p.calc();
 									applyRange(s, e);

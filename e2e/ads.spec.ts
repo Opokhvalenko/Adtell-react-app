@@ -21,6 +21,8 @@ const SLOW_AD_SERVER_MS = 1_300;
 const SLOW_BOOT_MS = 3_200;
 /** The Ad Demo tile with the average of programmatic wins only: keep in step with `AUCTION_TEXT.avgCpm`. */
 const AVG_CPM_LABEL = "Avg programmatic CPM";
+/** The longest word of the average label: it must stay on one line in a phone tile. */
+const AVG_CPM_WORD = "programmatic";
 /** Adtelligent's auction endpoints (`ghb`, `ghb1`, `ghb2`), as Prebid's adapter calls them. */
 const ADTELLIGENT_AUCTION =
 	/^https:\/\/ghb\d?\.adtelligent\.com\/v2\/auction\//;
@@ -28,6 +30,8 @@ const ADTELLIGENT_AUCTION =
 const PROGRAMMATIC_BID = { cpm: 1.25, w: 728, h: 90, cur: "USD" } as const;
 /** The narrowest phone the site supports. */
 const PHONE_VIEWPORT = { width: 375, height: 812 };
+/** Bids, Wins and the average CPM. */
+const STAT_TILE_COUNT = 3;
 /** An analytics event as the backend receives it: at least a string name. */
 function isNamedEvent(value: unknown): value is { event: string } {
 	return (
@@ -257,6 +261,39 @@ test.describe("ads", () => {
 		expect(await avgCpm.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
 			false,
 		);
+		// The label takes the lines it needs instead of being cut to «Avg programmat…»
+		const label = page
+			.getByRole("main")
+			.getByRole("term")
+			.filter({ hasText: AVG_CPM_LABEL });
+		expect(
+			await label.evaluate(
+				(el) =>
+					el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+			),
+		).toBe(false);
+		// Whole words only: the label's longest word is not split across two lines
+		expect(
+			// The word is passed in: the function runs in the page, not here
+			await label.evaluate((el, word) => {
+				const text = el.firstChild;
+				const start = el.textContent?.indexOf(word) ?? -1;
+				if (!(text instanceof Text) || start < 0) return -1;
+				const range = document.createRange();
+				range.setStart(text, start);
+				range.setEnd(text, start + word.length);
+				return range.getClientRects().length;
+			}, AVG_CPM_WORD),
+		).toBe(1);
+		// The three values share one row, however many lines a label takes
+		const tops = await page
+			.getByRole("main")
+			.locator("dl > div > dd:first-of-type")
+			.evaluateAll((els) =>
+				els.map((el) => Math.round(el.getBoundingClientRect().top)),
+			);
+		expect(tops).toHaveLength(STAT_TILE_COUNT);
+		expect(new Set(tops).size).toBe(1);
 	});
 
 	test("a creative with an inline script runs in the ad frame, isolated from the site", async ({

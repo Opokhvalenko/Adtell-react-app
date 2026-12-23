@@ -2,12 +2,14 @@ import { BRAND_NAME } from "@/components/Logo";
 import {
 	AD_DELIVERY_RETENTION_HOURS,
 	AD_SERVER_COOKIE_DAYS,
+	STATS_CACHE_MAX_HOURS,
 } from "@/config/adServer";
 import {
 	ANALYTICS_SESSION_MINUTES,
 	ANALYTICS_SID_KEY,
 	ANALYTICS_UID_KEY,
 	EVENT_RETENTION_DAYS,
+	SUMMARY_WINDOW_DAYS,
 } from "@/config/analytics";
 import { LAST_HOP_KEY } from "@/lib/leavePage";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
@@ -101,7 +103,19 @@ export const PRIVACY_TEXT = {
 	others: [
 		{
 			label: "Hosting",
-			text: "Vercel serves this site and Render runs its backend. Like any web host, they see your IP address and browser with each request, and the backend's request log keeps the IP address.",
+			text: "Vercel serves this site and Render runs its backend, with its traffic passing through Cloudflare. Like any web host, they see your IP address and browser with each request, and the backend's request log keeps the IP address.",
+		},
+		{
+			label: "Data storage",
+			text: "MongoDB Atlas holds the account and ad data listed above, and Tinybird holds the ad events.",
+		},
+		{
+			label: "Statistics cache",
+			text: `Upstash keeps the Statistics totals (counts by day, event and ad partner, and the ${SUMMARY_WINDOW_DAYS}-day totals) for up to ${STATS_CACHE_MAX_HOURS} hours. They have no ids, addresses or account data.`,
+		},
+		{
+			label: "Monitoring",
+			text: "Grafana Cloud receives the backend's logs, traces and metrics. IP addresses, cookies, browser names, database values and the query part of addresses are removed before they leave the server.",
 		},
 		{
 			label: "Adtelligent",

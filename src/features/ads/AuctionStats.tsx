@@ -276,7 +276,7 @@ export default function AuctionStats() {
 					aria-expanded={isExpanded}
 					aria-controls={`${logId}-log`}
 					onClick={() => setIsExpanded((v) => !v)}
-					className="link text-sm"
+					className="link inline-flex items-center pointer-coarse:min-h-11 text-sm"
 				>
 					{isExpanded ? AUCTION_TEXT.hideLog : AUCTION_TEXT.showLog}
 				</button>
@@ -286,12 +286,12 @@ export default function AuctionStats() {
 				{tiles.map((tile) => (
 					<div
 						key={tile.label}
-						className="min-w-0 rounded-card border border-border bg-surface p-3 sm:p-4"
+						className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-card border border-border bg-surface p-3 sm:p-4"
 					>
-						<dt className="line-clamp-2 text-xs font-medium text-muted">
+						<dt className="wrap-break-word text-xs font-medium text-muted">
 							{tile.label}
 						</dt>
-						<dd className="mt-1 truncate text-lg font-semibold tabular-nums text-fg sm:text-2xl">
+						<dd className="truncate text-lg font-semibold tabular-nums text-fg sm:text-2xl">
 							{tile.value}
 							{tile.unit && (
 								<>
@@ -303,9 +303,7 @@ export default function AuctionStats() {
 							)}
 						</dd>
 						{tile.hint && (
-							<dd className="mt-1 line-clamp-2 text-xs text-muted">
-								{tile.hint}
-							</dd>
+							<dd className="line-clamp-2 text-xs text-muted">{tile.hint}</dd>
 						)}
 					</div>
 				))}
