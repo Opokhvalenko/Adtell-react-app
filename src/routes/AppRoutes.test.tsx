@@ -23,25 +23,32 @@ import {
 	RIGHT_SLOT_ID,
 	TOP_SLOT_ID,
 } from "@/components/ads/placements";
+import { FOOTER_TEXT } from "@/components/Footer";
 import { BRAND_NAME } from "@/components/Logo";
 import { NAV_TEXT } from "@/components/nav/navText";
-import { AD_REGION_TEXT } from "@/components/ReaderLayout";
+import { AD_REGION_TEXT, AUTH_TEXT } from "@/components/ReaderLayout";
 import { AD_DEMO_TEXT } from "@/features/ads/AdDemo";
 import { ADVERTISE_TEXT } from "@/features/advertise/text";
 import { LOGIN_TEXT } from "@/features/auth/AuthForm";
+import { ABOUT_TEXT, PRIVACY_TEXT } from "@/features/info/infoText";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
 import { useAuth } from "@/store/auth";
 import { routes } from "./AppRoutes";
 import { NOT_FOUND_TEXT } from "./NotFound";
+import { PATHS } from "./paths";
 
 // The route is what is tested here, not the stats page (it has its own tests)
 vi.mock("@/features/stats/StatsPage", () => ({
 	default: () => <h1>Stats page</h1>,
 }));
 
-vi.mock("@/lib/leavePage", () => ({
+vi.mock("@/lib/leavePage", async () => ({
+	// The key is real: the Privacy page names it
+	LAST_HOP_KEY: (
+		await vi.importActual<typeof import("@/lib/leavePage")>("@/lib/leavePage")
+	).LAST_HOP_KEY,
 	leavePage: vi.fn(),
 	justLeftFor: vi.fn(() => false),
 	forgetServerPageTrip: vi.fn(),
@@ -140,6 +147,19 @@ describe("page frame", () => {
 		expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
 	});
 
+	it("sign-in pages show one logo and one tagline, the logo not hidden on phones", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/login");
+
+		const main = await screen.findByRole("main");
+		await within(main).findByRole("heading", { name: LOGIN_TEXT.title });
+		const logos = within(main).getAllByText(BRAND_NAME);
+		expect(logos).toHaveLength(1);
+		// jsdom draws no CSS: a plain `hidden` ancestor is what hides it below `lg`
+		expect(logos[0].closest(".hidden")).toBeNull();
+		expect(within(main).getAllByText(AUTH_TEXT.lead)).toHaveLength(1);
+	});
+
 	it("the top ad sits in its own named landmark, not loose between header and main", async () => {
 		useAuth.setState({ isLoggedIn: false, isLoading: false });
 		renderAt("/");
@@ -175,6 +195,33 @@ describe("page frame", () => {
 		expect(urls.some((u) => u.endsWith("/analytics/summary"))).toBe(true);
 		expect(urls.some((u) => u.includes("/analytics/stats"))).toBe(false);
 	});
+
+	it.each([
+		["/about", ABOUT_TEXT],
+		["/privacy", PRIVACY_TEXT],
+	])(
+		"%s is a static reader page: one h1, its own tab title, no ad slot, linked from the footer",
+		async (path, text) => {
+			useAuth.setState({ isLoggedIn: false, isLoading: false });
+			renderAt(path);
+
+			expect(
+				await screen.findByRole("heading", { level: 1, name: text.title }),
+			).toBeInTheDocument();
+			expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+			expect(document.title).toBe(text.documentTitle);
+			for (const id of AD_SLOT_IDS) {
+				expect(document.getElementById(id)).toBeNull();
+			}
+			const footer = screen.getByRole("contentinfo");
+			expect(
+				within(footer).getByRole("link", { name: FOOTER_TEXT.about }),
+			).toHaveAttribute("href", PATHS.about);
+			expect(
+				within(footer).getByRole("link", { name: FOOTER_TEXT.privacy }),
+			).toHaveAttribute("href", PATHS.privacy);
+		},
+	);
 
 	it("the removed /news/:id/modal preview shows the 404 page, not the article", async () => {
 		useAuth.setState({ isLoggedIn: false, isLoading: false });
@@ -294,7 +341,7 @@ describe("after signing in", () => {
 			target: { value: "new@example.com" },
 		});
 		const password = screen.getByLabelText("Password", { selector: "input" });
-		const confirm = screen.getByLabelText("Confirm Password", {
+		const confirm = screen.getByLabelText("Confirm password", {
 			selector: "input",
 		});
 		fireEvent.change(password, { target: { value: "password-123" } });
@@ -404,6 +451,37 @@ describe("advertiser shell", () => {
 			expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
 		}
 		expect(slotsOnPage()).toHaveLength(2);
+	});
+
+	/**
+	 * Everything drawn beside each slot reads exactly «Advertisement»: no bidder name,
+	 * not even a screen-reader-only one.
+	 */
+	function expectNeutralSlotLabels() {
+		const slots = slotsOnPage();
+		expect(slots.length).toBeGreaterThan(0);
+		for (const slot of slots) {
+			const beside = [...(slot.parentElement?.children ?? [])]
+				.filter((el) => el !== slot)
+				.map((el) => el.textContent)
+				.join("");
+			expect(beside).toBe("Advertisement");
+		}
+	}
+
+	it("Ad Demo slot labels name no bidder", async () => {
+		renderAt("/ads/demo");
+
+		await screen.findByRole("heading", { name: AD_DEMO_TEXT.title });
+		expectNeutralSlotLabels();
+	});
+
+	it("reader slot labels name no bidder", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/");
+
+		await screen.findByText("Loading news...");
+		expectNeutralSlotLabels();
 	});
 
 	it("the reader shell keeps its ad slots", async () => {

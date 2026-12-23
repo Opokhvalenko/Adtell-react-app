@@ -19,8 +19,19 @@ const SLOW_AD_SERVER_MS = 1_300;
  * before the new one (`DEFAULT_FALLBACK_MS` in AdSlot), as a cold Slow 4G load can take (AFE-R76).
  */
 const SLOW_BOOT_MS = 3_200;
+/** The Ad Demo tile with the average of programmatic wins only: keep in step with `AUCTION_TEXT.avgCpm`. */
+const AVG_CPM_LABEL = "Avg programmatic CPM";
+/** The longest word of the average label: it must stay on one line in a phone tile. */
+const AVG_CPM_WORD = "programmatic";
+/** Adtelligent's auction endpoints (`ghb`, `ghb1`, `ghb2`), as Prebid's adapter calls them. */
+const ADTELLIGENT_AUCTION =
+	/^https:\/\/ghb\d?\.adtelligent\.com\/v2\/auction\//;
+/** The programmatic bid the mocked Adtelligent answers with. */
+const PROGRAMMATIC_BID = { cpm: 1.25, w: 728, h: 90, cur: "USD" } as const;
 /** The narrowest phone the site supports. */
 const PHONE_VIEWPORT = { width: 375, height: 812 };
+/** Bids, Wins and the average CPM. */
+const STAT_TILE_COUNT = 3;
 /** An analytics event as the backend receives it: at least a string name. */
 function isNamedEvent(value: unknown): value is { event: string } {
 	return (
@@ -163,20 +174,126 @@ test.describe("ads", () => {
 			ownRow.getByText("300×250 box", { exact: true }),
 		).toBeVisible();
 		await expect(ownRow.getByText("Won", { exact: true })).toBeVisible();
-
-		// The average and its currency fit the narrowest tile, not "1.00 U…"
-		await page.setViewportSize(PHONE_VIEWPORT);
-		const avgCpm = statTile(page, "Avg winning CPM");
-		await expect(avgCpm).toContainText("USD");
-		expect(await avgCpm.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
-			false,
-		);
+		await expect(ownRow.getByText("Direct", { exact: true })).toBeVisible();
+		// A direct-sold win has no market price: it stays out of the average
+		await expect(statTile(page, AVG_CPM_LABEL)).toHaveText("—");
 		const sizes = api.calls
 			.filter((c) => c.startsWith("GET /api/bid?"))
 			.map((c) =>
 				new URL(c.slice("GET ".length), "http://x").searchParams.get("size"),
 			);
 		expect(sizes).toContain(BOX_SIZE);
+	});
+
+	test("a programmatic win sets the average CPM and its currency fits a phone tile", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/bid", boxOnly);
+		// Wins over the fixture's partner block: page routes are checked before context routes.
+		// The adapter posts text/plain (a simple CORS request), so there is no preflight to answer.
+		await page.route(ADTELLIGENT_AUCTION, (route) => {
+			const body: unknown = route.request().postDataJSON();
+			const requests =
+				typeof body === "object" &&
+				body !== null &&
+				"BidRequests" in body &&
+				Array.isArray(body.BidRequests)
+					? body.BidRequests
+					: [];
+			const banner = requests.find(
+				(r: unknown) =>
+					typeof r === "object" &&
+					r !== null &&
+					"PlacementId" in r &&
+					r.PlacementId === "ad-top-adtelligent",
+			);
+			const bids =
+				typeof banner === "object" && banner !== null && "CallbackId" in banner
+					? [
+							{
+								requestId: banner.CallbackId,
+								cpm: PROGRAMMATIC_BID.cpm,
+								width: PROGRAMMATIC_BID.w,
+								height: PROGRAMMATIC_BID.h,
+								cur: PROGRAMMATIC_BID.cur,
+								cmpId: "e2e-programmatic",
+								ad: "<p>Programmatic e2e ad</p>",
+							},
+						]
+					: [];
+			const origin = new URL(page.url()).origin;
+			return route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				headers: {
+					"access-control-allow-origin": origin,
+					"access-control-allow-credentials": "true",
+				},
+				body: JSON.stringify({ source: { aid: 0 }, bids }),
+			});
+		});
+		await openAdDemo(page, api);
+
+		await expect(statTile(page, "Wins")).toHaveText("2", {
+			timeout: AUCTION_DONE_MS,
+		});
+		// One direct-sold win, one programmatic: the average is the programmatic price only
+		const avgCpm = statTile(page, AVG_CPM_LABEL);
+		await expect(avgCpm).toContainText(String(PROGRAMMATIC_BID.cpm));
+		await expect(avgCpm).toContainText(PROGRAMMATIC_BID.cur);
+		// The «Direct» chip marks only the own server's win, not the programmatic one
+		const table = page.getByRole("main").getByRole("table");
+		await expect(table.getByText("Direct", { exact: true })).toHaveCount(1);
+		const programmaticWin = table
+			.getByRole("row")
+			.filter({
+				has: page.getByRole("rowheader", { name: "Adtelligent", exact: true }),
+			})
+			.filter({ has: page.getByText("Won", { exact: true }) });
+		await expect(programmaticWin).toHaveCount(1);
+		await expect(
+			programmaticWin.getByText("Direct", { exact: true }),
+		).toHaveCount(0);
+
+		// The average and its currency fit the narrowest tile, not "1.25 U…"
+		await page.setViewportSize(PHONE_VIEWPORT);
+		expect(await avgCpm.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+			false,
+		);
+		// The label takes the lines it needs instead of being cut to «Avg programmat…»
+		const label = page
+			.getByRole("main")
+			.getByRole("term")
+			.filter({ hasText: AVG_CPM_LABEL });
+		expect(
+			await label.evaluate(
+				(el) =>
+					el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+			),
+		).toBe(false);
+		// Whole words only: the label's longest word is not split across two lines
+		expect(
+			// The word is passed in: the function runs in the page, not here
+			await label.evaluate((el, word) => {
+				const text = el.firstChild;
+				const start = el.textContent?.indexOf(word) ?? -1;
+				if (!(text instanceof Text) || start < 0) return -1;
+				const range = document.createRange();
+				range.setStart(text, start);
+				range.setEnd(text, start + word.length);
+				return range.getClientRects().length;
+			}, AVG_CPM_WORD),
+		).toBe(1);
+		// The three values share one row, however many lines a label takes
+		const tops = await page
+			.getByRole("main")
+			.locator("dl > div > dd:first-of-type")
+			.evaluateAll((els) =>
+				els.map((el) => Math.round(el.getBoundingClientRect().top)),
+			);
+		expect(tops).toHaveLength(STAT_TILE_COUNT);
+		expect(new Set(tops).size).toBe(1);
 	});
 
 	test("a creative with an inline script runs in the ad frame, isolated from the site", async ({
@@ -392,7 +509,14 @@ test.describe("ads", () => {
 		).toHaveCount(0);
 	});
 
-	for (const path of ["/login", "/advertise", "/no-such-page", "/news"]) {
+	for (const path of [
+		"/login",
+		"/advertise",
+		"/about",
+		"/privacy",
+		"/no-such-page",
+		"/news",
+	]) {
 		test(`a guest on ${path} never downloads Prebid`, async ({ page }) => {
 			const prebidRequests = countPrebidRequests(page);
 			await openAndSettleAds(page, path);

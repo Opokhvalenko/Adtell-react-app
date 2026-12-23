@@ -47,16 +47,17 @@ function AuthShell() {
 				id={MAIN_CONTENT_ID}
 				tabIndex={-1}
 				className={cn(
-					"mx-auto grid w-full max-w-5xl flex-1 items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-16",
+					"mx-auto grid w-full max-w-5xl flex-1 items-center gap-6 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-16",
 					MAIN_CONTENT_CLASS,
 				)}
 			>
-				<section className="hidden lg:block">
-					<Logo className="text-xl" />
-					<p className="mt-4 text-2xl font-semibold tracking-tight text-fg">
+				{/* One logo and one tagline at every width: centred above the card on phones */}
+				<section className="text-center lg:text-left">
+					<Logo className="justify-center text-xl lg:justify-start" />
+					<p className="mt-3 text-sm text-muted lg:mt-4 lg:text-2xl lg:font-semibold lg:tracking-tight lg:text-fg">
 						{AUTH_TEXT.lead}
 					</p>
-					<ul className="mt-6 space-y-3 text-sm text-muted">
+					<ul className="mt-6 hidden space-y-3 text-sm text-muted lg:block">
 						{AUTH_TEXT.benefits.map((benefit) => (
 							<li key={benefit} className="flex items-center gap-2">
 								<Check
@@ -69,9 +70,6 @@ function AuthShell() {
 					</ul>
 				</section>
 				<div className="w-full">
-					<p className="mb-4 text-center text-sm text-muted lg:hidden">
-						{AUTH_TEXT.lead}
-					</p>
 					<div className="card mx-auto w-full max-w-sm p-6 sm:p-8">
 						<PageOutlet />
 					</div>
@@ -129,12 +127,7 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 					aria-label={AD_REGION_TEXT.top}
 					className="flex justify-center px-4 pt-6"
 				>
-					<AdSlot
-						id={TOP_SLOT_ID}
-						sizes={bannerSizes}
-						type="banner"
-						label="Adtelligent"
-					/>
+					<AdSlot id={TOP_SLOT_ID} sizes={bannerSizes} type="banner" />
 				</aside>
 			)}
 
@@ -145,17 +138,14 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 					hasRightAd &&
 						!hasLeftAd &&
 						"grid max-w-7xl grid-ads-right items-start gap-10",
-					!hasRightAd && "max-w-5xl",
+					// Ad pages keep the header's width without the right ad too, so the page starts
+					// at the header's edge; pages without ads (Advertise, 404) stay a centred column
+					!hasRightAd && (ads ? "max-w-7xl" : "max-w-5xl"),
 				)}
 			>
 				{hasLeftAd && (
 					<aside aria-label={AD_REGION_TEXT.side} className="sticky top-20">
-						<AdSlot
-							id={LEFT_SLOT_ID}
-							sizes={RECTANGLE_SIZES}
-							type="inline"
-							label="Adtelligent"
-						/>
+						<AdSlot id={LEFT_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
 					</aside>
 				)}
 
@@ -171,12 +161,7 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 
 				{hasRightAd && (
 					<aside aria-label={AD_REGION_TEXT.more} className="sticky top-20">
-						<AdSlot
-							id={RIGHT_SLOT_ID}
-							sizes={RECTANGLE_SIZES}
-							type="inline"
-							label="Bidmatic"
-						/>
+						<AdSlot id={RIGHT_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
 					</aside>
 				)}
 			</div>
@@ -184,12 +169,7 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 			{/* Narrow screens: one slot under the page; Home shows it inside the feed instead */}
 			{hasInlineSlot && (
 				<div className="flex justify-center px-4 pb-10">
-					<AdSlot
-						id={INLINE_SLOT_ID}
-						sizes={RECTANGLE_SIZES}
-						type="inline"
-						label="Bidmatic"
-					/>
+					<AdSlot id={INLINE_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
 				</div>
 			)}
 

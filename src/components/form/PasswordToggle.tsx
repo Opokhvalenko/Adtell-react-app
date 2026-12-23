@@ -31,7 +31,7 @@ export default function PasswordToggle({
 			// Keyboard users press it with focus already on the button, which is expected.
 			onMouseDown={(e) => e.preventDefault()}
 			disabled={disabled}
-			className="inline-flex size-10 items-center justify-center rounded-control text-muted enabled:hover:bg-surface-2 enabled:hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+			className="inline-flex size-10 pointer-coarse:size-11 items-center justify-center rounded-control text-muted enabled:hover:bg-surface-2 enabled:hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			<Icon aria-hidden="true" className="size-4" />
 		</button>

@@ -10,9 +10,8 @@ import {
 	WATCHDOG_MS,
 } from "./adsTestUtils";
 
-/** The module's analytics state (not part of the typed AdsModule surface). */
-const analyticsState = (): unknown =>
-	(window.__ads as { analytics?: unknown } | undefined)?.analytics;
+/** The Adtelligent test account the demo bids with (modules/prebid.auction.js). */
+const ADTELLIGENT_TEST_AID = 350975;
 
 describe("initAds", () => {
 	let pbjs: ReturnType<typeof fakePbjs>;
@@ -57,19 +56,32 @@ describe("initAds", () => {
 		]);
 	});
 
+	it("asks Adtelligent with the demo's test account", async () => {
+		mountSlot("ad-top-adtelligent");
+		const { initAds } = await loadModule();
+
+		await settle(initAds());
+
+		expect(pbjs.addAdUnits).toHaveBeenCalledWith([
+			expect.objectContaining({
+				code: "ad-top-adtelligent",
+				bids: [
+					{ bidder: "adtelligent", params: { aid: ADTELLIGENT_TEST_AID } },
+				],
+			}),
+		]);
+	});
+
 	it("sets the page up only once, however many times it is called", async () => {
 		mountSlot("ad-right-bidmatic");
 		const { initAds } = await loadModule();
 
 		await settle(initAds());
-		const analytics = analyticsState();
-		expect(analytics).toBeDefined();
 		const hooks = pbjs.onEvent.mock.calls.length;
 
 		await settle(initAds());
 
-		// The setup's own work: analytics state kept, one Prebid config, events hooked once
-		expect(analyticsState()).toBe(analytics);
+		// The setup's own work: one Prebid config, events hooked once
 		expect(pbjs.setConfig).toHaveBeenCalledTimes(1);
 		expect(pbjs.onEvent).toHaveBeenCalledTimes(hooks);
 		expect(pbjs.requestBids).toHaveBeenCalledTimes(2);

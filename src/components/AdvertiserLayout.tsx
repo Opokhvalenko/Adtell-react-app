@@ -14,12 +14,15 @@ export default function AdvertiserLayout() {
 			<SkipLink />
 			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
 			<Header variant="advertiser" />
-			{/* 16 px gutters at every width: Ad Demo's banner uses the width the auction assumes */}
+			{/* The header's gutters (24 px from sm): Ad Demo's slot column takes 8 px back on each
+			    side, so its banner keeps the 16 px gutters the auction assumes. At least a screen
+			    tall: while the session is checked the footer stays below the fold, so the page
+			    arriving does not push it down (DES14-12) */}
 			<main
 				id={MAIN_CONTENT_ID}
 				tabIndex={-1}
 				className={cn(
-					"mx-auto w-full max-w-7xl flex-1 px-4 py-8",
+					"mx-auto min-h-dvh w-full max-w-7xl flex-1 px-4 py-8 sm:px-6",
 					MAIN_CONTENT_CLASS,
 				)}
 			>

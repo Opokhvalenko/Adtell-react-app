@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 
-/** Same as Tailwind `lg`: from here the inline nav replaces the menu. */
-const INLINE_NAV_QUERY = "(min-width: 1024px)";
+/** Tailwind's `lg` and `xl`, in rem as Tailwind writes them: a larger default font moves both. */
+const LG = "64rem";
+const XL = "80rem";
+/**
+ * Where the inline nav replaces the menu, as in Header's classes: from `lg` with a mouse (or no
+ * pointer), from `xl` on a touch screen, where 44 px targets do not fit one row below it.
+ */
+const INLINE_NAV_QUERY = [
+	`(min-width: ${LG}) and (pointer: fine)`,
+	`(min-width: ${LG}) and (pointer: none)`,
+	`(min-width: ${XL})`,
+].join(", ");
 
 /**
  * Open state of the small-screen menu. Every navigation (a menu link, a link elsewhere, Back,

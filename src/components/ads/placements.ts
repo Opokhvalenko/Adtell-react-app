@@ -14,7 +14,8 @@ export const INLINE_SLOT_ID = "ad-mobile-bidmatic";
 export const RECTANGLE_SIZES: SizeStr[] = ["300x250"];
 
 /**
- * Page gutters around the top banner (16 px each side) plus the slot's 1 px frame on each
+ * Page gutters around the top banner (16 px each side: the reader's banner row, and Ad Demo's
+ * slot column, which takes back 8 of the advertiser page's 24 px from sm) plus the slot's 1 px frame on each
  * side (the slot is content-box); the same number as `BANNER_CHROME_PX` in
  * `modules/prebid.auction.js`, whose `topBannerSizes` asks bidders for the same one size
  * (a test keeps the two tables equal).

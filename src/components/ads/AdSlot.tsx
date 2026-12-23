@@ -12,8 +12,6 @@ export type AdSlotProps = {
 	/** How long a slot the ad module never touched waits before it shows the empty bar */
 	fallbackMs?: number;
 	disableBadge?: boolean;
-	/** Who fills the slot in this demo; for screen readers only, readers see just "Advertisement" */
-	label?: string;
 };
 
 function parseSize(s: SizeStr) {
@@ -96,7 +94,6 @@ export default function AdSlot({
 	type = "inline",
 	fallbackMs = DEFAULT_FALLBACK_MS,
 	disableBadge = false,
-	label,
 }: AdSlotProps): JSX.Element {
 	const uid = useId();
 	const domId = id || `adslot-${uid}`;
@@ -174,7 +171,6 @@ export default function AdSlot({
 			{!disableBadge && (
 				<span className="text-xs font-medium uppercase leading-none tracking-wider text-muted">
 					{AD_SLOT_TEXT.label}
-					{label && <span className="sr-only"> · {label}</span>}
 				</span>
 			)}
 			<div

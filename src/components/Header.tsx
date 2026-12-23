@@ -43,13 +43,10 @@ type NavLink = {
 };
 
 const SMALL_ACTION =
-	"inline-flex items-center gap-2 whitespace-nowrap h-8 px-3 rounded-card text-sm font-medium transition-colors duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
+	"inline-flex items-center gap-2 whitespace-nowrap h-8 pointer-coarse:min-h-11 px-3 rounded-card text-sm font-medium transition-colors duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
 /** The one filled action a guest sees: the demo account. */
 const PRIMARY_ACTION_CLASSES = `${SMALL_ACTION} bg-accent-solid font-semibold text-on-accent hover:bg-accent-solid-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-accent-solid`;
 const SECONDARY_ACTION_CLASSES = `${SMALL_ACTION} border border-border text-fg hover:bg-surface-2`;
-
-const SIGN_OUT_CLASSES =
-	"inline-flex items-center gap-2 whitespace-nowrap h-8 px-3 rounded-card text-sm font-medium border border-border text-fg transition-colors duration-150 cursor-pointer select-none hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
 
 /** "public": the reader site (feed, articles); "advertiser": Stats, Create ad, Ad Demo. */
 export type HeaderVariant = "public" | "advertiser";
@@ -182,7 +179,7 @@ function HeaderActions({
 				<span
 					aria-hidden="true"
 					data-testid="auth-placeholder"
-					className="h-8 w-36 rounded-card bg-surface-2 animate-pulse"
+					className="h-8 pointer-coarse:h-11 w-36 rounded-card bg-surface-2 animate-pulse"
 				/>
 			) : isLoggedIn ? (
 				<button
@@ -190,7 +187,7 @@ function HeaderActions({
 					type="button"
 					onClick={onSignOut}
 					disabled={isSigningOut}
-					className={SIGN_OUT_CLASSES}
+					className={SECONDARY_ACTION_CLASSES}
 				>
 					<LogOut aria-hidden="true" className="size-4 shrink-0" />
 					<span>{isSigningOut ? NAV_TEXT.signingOut : NAV_TEXT.signOut}</span>
@@ -397,7 +394,7 @@ export default function Header({
 				<div className="flex min-w-0 items-center gap-6">
 					<Link
 						to="/"
-						className="rounded-card text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+						className="flex items-center rounded-card text-base pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
 					>
 						<Logo />
 					</Link>
@@ -407,19 +404,21 @@ export default function Header({
 						</span>
 					)}
 
+					{/* A touch screen gets the menu up to xl: its 44 px targets overflow the bar at lg
+					    (useMobileMenu's INLINE_NAV_QUERY follows the same rule) */}
 					<nav
 						aria-label={
 							variant === "advertiser"
 								? NAV_TEXT.advertiserNav
 								: NAV_TEXT.mainNav
 						}
-						className="hidden lg:flex items-center gap-1"
+						className="hidden lg:flex pointer-coarse:max-xl:hidden items-center gap-1"
 					>
 						<NavLinks links={links} layout="row" />
 					</nav>
 				</div>
 
-				<div className="hidden lg:block">
+				<div className="hidden lg:block pointer-coarse:max-xl:hidden">
 					<HeaderActions
 						isLoggedIn={isLoggedIn}
 						isChecking={isLoading}
@@ -440,7 +439,7 @@ export default function Header({
 					aria-controls={menu.isOpen ? panelId : undefined}
 					// One name; aria-expanded tells whether it is open
 					aria-label={NAV_TEXT.menu}
-					className="lg:hidden inline-flex size-10 items-center justify-center rounded-card text-fg hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+					className="inline-flex lg:hidden pointer-coarse:max-xl:inline-flex size-11 items-center justify-center rounded-card text-fg hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 				>
 					<MenuIcon isOpen={menu.isOpen} />
 				</button>
@@ -453,7 +452,7 @@ export default function Header({
 					aria-label={NAV_TEXT.mobileNav}
 					// Sticky header: on a short screen (phone in landscape, large text) the panel
 					// scrolls itself, otherwise its last items could never be reached
-					className="lg:hidden relative border-t border-border px-4 pb-4 pt-3 flex flex-col gap-1 max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain"
+					className="lg:hidden pointer-coarse:max-xl:flex relative border-t border-border px-4 pb-4 pt-3 flex flex-col gap-1 max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain"
 				>
 					<NavLinks
 						links={links}

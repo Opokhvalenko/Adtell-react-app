@@ -29,7 +29,7 @@ type Pressed = "save" | "delete" | null;
 const NO_NOTICE: Notice = { text: "", error: false };
 
 const RETRY_CLASSES =
-	"rounded-control font-medium text-accent-ink underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+	"rounded-control font-medium text-accent-ink underline pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 function sameKeys(a: readonly string[], b: readonly string[]): boolean {
 	return a.length === b.length && a.every((key, i) => key === b[i]);

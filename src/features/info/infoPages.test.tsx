@@ -1,0 +1,175 @@
+import { render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	AD_DELIVERY_RETENTION_HOURS,
+	AD_SERVER_COOKIE_DAYS,
+	STATS_CACHE_MAX_HOURS,
+} from "@/config/adServer";
+import {
+	ANALYTICS_SESSION_MINUTES,
+	ANALYTICS_SID_KEY,
+	ANALYTICS_UID_KEY,
+	EVENT_RETENTION_DAYS,
+} from "@/config/analytics";
+import { BACKEND_REPO_URL, FRONTEND_REPO_URL } from "@/config/links";
+import { OLD_AD_UID_KEY } from "@/lib/ads/oldAdUid";
+import { LAST_HOP_KEY } from "@/lib/leavePage";
+import { SESSION_HINT_KEY } from "@/lib/sessionHint";
+import { THEME_STORAGE_KEY } from "@/store/theme";
+import {
+	SESSION_TTL_MS,
+	SID_KEY,
+	UID_KEY,
+} from "../../../modules/analytics.module.js";
+import AboutPage from "./AboutPage";
+import { ABOUT_TEXT, PRIVACY_TEXT } from "./infoText";
+import PrivacyPage from "./PrivacyPage";
+
+const MS_PER_MINUTE = 60_000;
+/**
+ * Every outside service that gets visitor or account data on the live site (backend README:
+ * Render behind Cloudflare, MongoDB Atlas, Tinybird, Upstash, Grafana Cloud; the site: Vercel,
+ * Sentry, Adtelligent), with the section that names it. A new one goes here and on the page.
+ */
+const DATA_RECIPIENTS = [
+	...[
+		"Vercel",
+		"Render",
+		"Cloudflare",
+		"MongoDB Atlas",
+		"Tinybird",
+		"Upstash",
+		"Grafana Cloud",
+		"Adtelligent",
+	].map((name) => ({ name, section: PRIVACY_TEXT.othersTitle })),
+	{ name: "Sentry", section: PRIVACY_TEXT.errorsTitle },
+];
+
+describe("Privacy page", () => {
+	it("names every key the app stores in the browser", () => {
+		render(<PrivacyPage />);
+		for (const key of [
+			SESSION_HINT_KEY,
+			THEME_STORAGE_KEY,
+			ANALYTICS_UID_KEY,
+			ANALYTICS_SID_KEY,
+			LAST_HOP_KEY,
+		]) {
+			expect(screen.getByText(key, { selector: "code" })).toBeInTheDocument();
+		}
+	});
+
+	it.each(DATA_RECIPIENTS)("names $name in «$section»", ({ name, section }) => {
+		render(<PrivacyPage />);
+		const region = screen.getByRole("region", { name: section });
+		expect(region.textContent).toContain(name);
+	});
+
+	it("no page names the removed ad id", () => {
+		expect(JSON.stringify([ABOUT_TEXT, PRIVACY_TEXT])).not.toContain(
+			OLD_AD_UID_KEY,
+		);
+	});
+
+	it("takes the retention and session numbers from the code", () => {
+		render(<PrivacyPage />);
+		expect(
+			screen.getByText(
+				new RegExp(`deleted after ${EVENT_RETENTION_DAYS} days`),
+			),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(
+				new RegExp(`replaced ${ANALYTICS_SESSION_MINUTES} minutes after`),
+			),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(new RegExp(`kept for ${AD_SERVER_COOKIE_DAYS} days`)),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(
+				new RegExp(`Deleted after ${AD_DELIVERY_RETENTION_HOURS} hours`),
+			),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(new RegExp(`for up to ${STATS_CACHE_MAX_HOURS} hours`)),
+		).toBeInTheDocument();
+	});
+
+	it("says the demo has no real consent management", () => {
+		render(<PrivacyPage />);
+		expect(
+			screen.getByRole("heading", {
+				level: 2,
+				name: PRIVACY_TEXT.consentTitle,
+			}),
+		).toBeInTheDocument();
+		expect(screen.getByText(PRIVACY_TEXT.consent)).toBeInTheDocument();
+	});
+});
+
+describe("the Privacy page and the analytics module agree", () => {
+	it("on the stored keys and the visit length", () => {
+		expect(ANALYTICS_UID_KEY).toBe(UID_KEY);
+		expect(ANALYTICS_SID_KEY).toBe(SID_KEY);
+		expect(ANALYTICS_SESSION_MINUTES * MS_PER_MINUTE).toBe(SESSION_TTL_MS);
+	});
+});
+
+describe("About page", () => {
+	it("links both repositories in a new tab", () => {
+		render(<AboutPage />);
+		const front = screen.getByRole("link", { name: ABOUT_TEXT.frontendRepo });
+		const back = screen.getByRole("link", { name: ABOUT_TEXT.backendRepo });
+		expect(front).toHaveAttribute("href", FRONTEND_REPO_URL);
+		expect(back).toHaveAttribute("href", BACKEND_REPO_URL);
+		for (const link of [front, back]) {
+			expect(link).toHaveAttribute("target", "_blank");
+			expect(link).toHaveAttribute("rel", "noopener noreferrer");
+		}
+	});
+
+	it("lists what the site does", () => {
+		render(<AboutPage />);
+		const list = screen.getByRole("list");
+		expect(within(list).getAllByRole("listitem")).toHaveLength(
+			ABOUT_TEXT.points.length,
+		);
+	});
+});
+
+describe.each([
+	{ name: "About", Page: AboutPage, title: ABOUT_TEXT.title },
+	{ name: "Privacy", Page: PrivacyPage, title: PRIVACY_TEXT.title },
+])("$name page", ({ Page, title }) => {
+	it("has one page heading", () => {
+		render(<Page />);
+		const headings = screen.getAllByRole("heading", { level: 1 });
+		expect(headings).toHaveLength(1);
+		expect(headings[0]).toHaveTextContent(title);
+	});
+});
+
+describe("tab title", () => {
+	afterEach(() => {
+		document.title = "";
+	});
+
+	it("comes back when the page closes", () => {
+		document.title = "AdTell";
+		const { unmount } = render(<AboutPage />);
+		expect(document.title).toBe(ABOUT_TEXT.documentTitle);
+		unmount();
+		expect(document.title).toBe("AdTell");
+	});
+
+	it("follows the page when About is swapped for Privacy, then comes back", () => {
+		document.title = "AdTell";
+		const { rerender, unmount } = render(<AboutPage />);
+		expect(document.title).toBe(ABOUT_TEXT.documentTitle);
+		rerender(<PrivacyPage />);
+		expect(document.title).toBe(PRIVACY_TEXT.documentTitle);
+		unmount();
+		expect(document.title).toBe("AdTell");
+	});
+});

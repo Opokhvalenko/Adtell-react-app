@@ -8,6 +8,7 @@ import path from "node:path";
 
 /** Route pages loaded with `lazy()` in `src/routes/AppRoutes.tsx`: each must stay a separate file. */
 export const LAZY_CHUNKS = [
+	"AboutPage",
 	"AdDemo",
 	"AdvertisePage",
 	"ArticlePage",
@@ -15,6 +16,7 @@ export const LAZY_CHUNKS = [
 	"Feed",
 	"LoginForm",
 	"MyAdsPage",
+	"PrivacyPage",
 	"RegisterForm",
 	"StatsPage",
 ] as const;

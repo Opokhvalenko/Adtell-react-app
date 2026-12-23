@@ -18,7 +18,7 @@ const FORM_PATH = "/create-lineitem";
 
 function renderForm() {
 	const view = render(<CreateAdShadow />);
-	const frame = screen.getByTitle<HTMLIFrameElement>(CREATE_AD_TEXT.frameTitle);
+	const frame = screen.getByTitle<HTMLIFrameElement>("Create ad form");
 	const win = frame.contentWindow;
 	if (!win) throw new Error("jsdom gave the iframe no window");
 	return { ...view, frame, win };

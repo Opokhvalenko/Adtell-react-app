@@ -273,9 +273,10 @@ describe("AdSlot", () => {
 		expect(slot?.style.boxSizing).toBe("border-box");
 	});
 
-	it("labels the slot as an ad; who fills it is for screen readers only", () => {
-		render(<AdSlot id={SLOT_ID} sizes={["320x50"]} label="Adtelligent" />);
-		expect(screen.getByText(AD_SLOT_TEXT.label)).toBeVisible();
-		expect(screen.getByText("· Adtelligent")).toHaveClass("sr-only");
+	it("labels the slot as an ad and names no bidder", () => {
+		render(<AdSlot id={SLOT_ID} sizes={["320x50"]} />);
+		const badge = screen.getByText(AD_SLOT_TEXT.label);
+		expect(badge).toBeVisible();
+		expect(badge.textContent).toBe(AD_SLOT_TEXT.label);
 	});
 });

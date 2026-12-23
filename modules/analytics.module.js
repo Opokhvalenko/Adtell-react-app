@@ -18,7 +18,11 @@ const SEND_TIMEOUT_MS = 10_000;
 const HTTP_TOO_MANY = 429;
 const HTTP_SERVER_ERROR_MIN = 500;
 /** A session id is renewed 30 minutes after it was created. */
-const SESSION_TTL_MS = 30 * 60 * 1000;
+export const SESSION_TTL_MS = 30 * 60 * 1000;
+/** localStorage: the random visitor id sent with every event. */
+export const UID_KEY = "uid";
+/** sessionStorage: the random id of one visit (`SESSION_TTL_MS`). */
+export const SID_KEY = "sid";
 /** JSON array overhead when sizing a batch: `[]`, and one comma between events. */
 const EMPTY_JSON_ARRAY_BYTES = 2;
 const JSON_COMMA_BYTES = 1;
@@ -300,7 +304,7 @@ function emit(ev) {
 
 function getUid() {
 	try {
-		const k = "uid";
+		const k = UID_KEY;
 		let id = localStorage.getItem(k);
 		if (!id) {
 			id = crypto.randomUUID();
@@ -313,7 +317,7 @@ function getUid() {
 }
 function getSid() {
 	try {
-		const k = "sid";
+		const k = SID_KEY;
 		const now = Date.now();
 		let stored = null;
 		try {

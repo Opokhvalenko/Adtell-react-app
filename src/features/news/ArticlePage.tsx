@@ -143,7 +143,7 @@ function ArticleView({
 	const source = sourceName(url);
 
 	return (
-		<article className="mx-auto max-w-2xl">
+		<article className="max-w-2xl">
 			<BackLink />
 			<header className="mb-8 border-b border-border pb-6">
 				{source && (
@@ -182,7 +182,7 @@ function ArticleView({
 
 function ArticleSkeleton({ paused }: { paused: boolean }) {
 	return (
-		<div className="mx-auto max-w-2xl">
+		<div className="max-w-2xl">
 			<output className="sr-only">{ARTICLE_TEXT.loading}</output>
 			{/* Outside aria-busy, which would hold the announcement back; its line is reserved,
 			    so the skeleton does not jump when the text appears (as on the feed) */}
@@ -223,7 +223,7 @@ function ArticleError({
 	onRetry: (() => void) | undefined;
 }) {
 	return (
-		<div className="mx-auto max-w-2xl">
+		<div className="max-w-2xl">
 			<BackLink />
 			<h1
 				ref={titleRef}
@@ -265,7 +265,7 @@ function BackLink() {
 	return (
 		<Link
 			to="/"
-			className="mb-6 inline-flex items-center gap-1.5 rounded-control text-sm text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+			className="mb-6 inline-flex items-center gap-1.5 rounded-control text-sm pointer-coarse:min-h-11 text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 		>
 			<ArrowLeft aria-hidden="true" className="size-4" />
 			{ARTICLE_TEXT.back}

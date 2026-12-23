@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Same limits as the backend (8–128), so the form never accepts what the API rejects. */
-const PASSWORD_MIN = 8;
+export const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 128;
 const password = z
 	.string()

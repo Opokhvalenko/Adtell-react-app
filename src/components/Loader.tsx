@@ -1,7 +1,9 @@
 import { LoaderCircle } from "lucide-react";
 
+export const LOADER_TEXT = { label: "Loading…" } as const;
+
 export default function Loader({
-	label = "Loading…",
+	label = LOADER_TEXT.label,
 	className = "p-4",
 }: {
 	label?: string;

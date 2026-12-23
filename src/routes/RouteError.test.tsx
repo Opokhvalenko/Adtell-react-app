@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ERROR_SCREEN_TEXT } from "@/components/ErrorScreen";
 import { reportError } from "@/reporting/errors";
-import { ROUTE_ERROR_TEXT, RouteError } from "./AppRoutes";
+import { RouteError } from "./AppRoutes";
 
 vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 
@@ -40,7 +41,7 @@ describe("RouteError", () => {
 		renderThrowing(error);
 
 		expect(
-			await screen.findByRole("heading", { name: ROUTE_ERROR_TEXT.title }),
+			await screen.findByRole("heading", { name: ERROR_SCREEN_TEXT.title }),
 		).toBeTruthy();
 		expect(screen.queryByText(/dynamically imported|assets\//)).toBeNull();
 		expect(reportError).toHaveBeenCalledWith(error, { where: "route" });
@@ -54,7 +55,7 @@ describe("RouteError", () => {
 		async (thrown) => {
 			vi.spyOn(console, "error").mockImplementation(() => {});
 			renderThrowing(thrown);
-			expect(await screen.findByText(ROUTE_ERROR_TEXT.body)).toBeTruthy();
+			expect(await screen.findByText(ERROR_SCREEN_TEXT.body)).toBeTruthy();
 			expect(screen.queryByText("a plain string")).toBeNull();
 		},
 	);
@@ -68,7 +69,7 @@ describe("RouteError", () => {
 		});
 		renderThrowing(new Error("boom"));
 		fireEvent.click(
-			await screen.findByRole("button", { name: ROUTE_ERROR_TEXT.reload }),
+			await screen.findByRole("button", { name: ERROR_SCREEN_TEXT.reload }),
 		);
 		expect(reload).toHaveBeenCalledTimes(1);
 	});
