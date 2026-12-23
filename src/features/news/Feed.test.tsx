@@ -39,8 +39,9 @@ const FEED = {
 };
 
 function renderFeed() {
+	// `useFeed` sets its own retry (one more try for a failing server); only the wait is dropped
 	const client = new QueryClient({
-		defaultOptions: { queries: { retry: false } },
+		defaultOptions: { queries: { retryDelay: 0 } },
 	});
 	const view = render(
 		<QueryClientProvider client={client}>
@@ -126,6 +127,7 @@ describe("Feed states", () => {
 	it("error: offers a retry that loads the feed", async () => {
 		mockFetch
 			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
+			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
 			.mockReturnValueOnce(reply(200, FEED));
 		renderFeed();
 
@@ -137,18 +139,21 @@ describe("Feed states", () => {
 	it("Try again while offline: back to the skeleton with the offline line, loads once back", async () => {
 		mockFetch
 			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
+			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
 			.mockReturnValueOnce(reply(200, FEED));
 		renderFeed();
 		const retry = await screen.findByRole("button", { name: "Try again" });
+		// The first try and the hook's own retry
+		expect(mockFetch).toHaveBeenCalledTimes(2);
 
 		onlineManager.setOnline(false);
 		fireEvent.click(retry);
 		expect(await screen.findByText(OFFLINE_TEXT)).toBeInTheDocument();
-		expect(mockFetch).toHaveBeenCalledTimes(1);
+		expect(mockFetch).toHaveBeenCalledTimes(2);
 
 		act(() => onlineManager.setOnline(true));
 		expect(await screen.findByText("First story")).toBeInTheDocument();
-		expect(mockFetch).toHaveBeenCalledTimes(2);
+		expect(mockFetch).toHaveBeenCalledTimes(3);
 	});
 
 	it("offline with stories on screen: a refresh waits quietly, no offline line", async () => {

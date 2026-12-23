@@ -1,4 +1,7 @@
-/** A feed item as the API sends it. */
+/**
+ * A feed item as the API sends it: the contract the e2e mock data is typed with. The FE does
+ * not trust it: `fetchFeed` checks each item and skips one it cannot show.
+ */
 export type RawFeedItem = {
 	id: string;
 	title: string;

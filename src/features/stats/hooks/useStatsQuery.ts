@@ -3,7 +3,10 @@ import { retryUnlessClientError } from "@/lib/requestError";
 import { fetchStats, type StatsQuery } from "../api";
 import type { StatRow } from "../types";
 
-/** A 4xx (bad range, expired session) will not succeed on retry; show it at once. */
+/**
+ * A 4xx (bad range, expired session) or an answer of the wrong shape (status 0) will not
+ * succeed on retry; show it at once.
+ */
 export const shouldRetry = retryUnlessClientError;
 
 export function useStatsQuery(q: StatsQuery) {

@@ -112,6 +112,15 @@ describe("auth store", () => {
 			expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
 		});
 
+		it("a /me answer of the wrong shape keeps the hint, like a 503", async () => {
+			mockFetch.mockReturnValueOnce(response(200, { id: 5 }));
+
+			await expect(useAuth.getState().hydrate()).resolves.toBe(false);
+
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+			expect(localStorage.getItem(SESSION_HINT_KEY)).toBe("1");
+		});
+
 		it("a waking backend (503) keeps the hint: unavailable is not signed out", async () => {
 			mockFetch.mockReturnValueOnce(response(503));
 
@@ -435,6 +444,15 @@ describe("auth store", () => {
 			expect(useAuth.getState().isLoggedIn).toBe(false);
 			expect(useAuth.getState().userId).toBeNull();
 			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
+		});
+
+		it("a /me answer of the wrong shape ends like a 503: no user, the account's data dropped", async () => {
+			useAuth.setState({ isLoggedIn: true, userId: ME.id });
+			mockFetch.mockReturnValueOnce(response(200, {}));
+			await useAuth.getState().hydrate();
+			expect(useAuth.getState().userId).toBeNull();
+			expect(queryClient.getQueryData(ADS_A)).toBeUndefined();
+			expect(localStorage.getItem(SESSION_HINT_KEY)).toBe("1");
 		});
 
 		it("an expired session seen by a page signs out, clears the hint and drops the cache", () => {

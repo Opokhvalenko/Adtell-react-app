@@ -27,18 +27,22 @@ const MAX_RETRIES = 2;
 const HTTP_CLIENT_ERROR = 400;
 const HTTP_SERVER_ERROR = 500;
 
+/** Status of an answer that arrived in a shape the page cannot read (see `RequestError`). */
+const BAD_SHAPE = 0;
+
 /**
- * TanStack Query `retry`: a 4xx (bad input, expired session, rate limit) will not succeed on
- * retry, so it shows at once; a 5xx or a network error is tried twice more.
+ * TanStack Query `retry`: a 4xx (bad input, expired session, rate limit) or an answer of the
+ * wrong shape will not succeed on retry, so it shows at once; a 5xx or a network error (a
+ * `TypeError` from `fetch`, never a `RequestError`) is tried twice more.
  */
 export function retryUnlessClientError(
 	failures: number,
 	error: unknown,
 ): boolean {
 	if (failures >= MAX_RETRIES) return false;
+	if (!(error instanceof RequestError)) return true;
+	if (error.status === BAD_SHAPE) return false;
 	return !(
-		error instanceof RequestError &&
-		error.status >= HTTP_CLIENT_ERROR &&
-		error.status < HTTP_SERVER_ERROR
+		error.status >= HTTP_CLIENT_ERROR && error.status < HTTP_SERVER_ERROR
 	);
 }

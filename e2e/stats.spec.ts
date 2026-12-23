@@ -171,6 +171,24 @@ test.describe("Stats", () => {
 		).toBeFocused();
 	});
 
+	test("an answer of the wrong shape is an error with Try again, asked once, never an empty period", async ({
+		page,
+		api,
+	}) => {
+		await signIn(page, api);
+		api.set(STATS, { status: HTTP_OK, body: {} });
+		await page.goto("/stats");
+		const alert = frame(page).getByRole("alert");
+		await expect(alert).toContainText(
+			"Statistics are temporarily unavailable.",
+		);
+		await expect(
+			alert.getByRole("button", { name: "Try again", exact: true }),
+		).toBeVisible();
+		await expect(page.getByText("No data", { exact: true })).toHaveCount(0);
+		expect(api.count(STATS)).toBe(1);
+	});
+
 	test("the edge shadow style is built and the table stays put when one choice is left", async ({
 		page,
 		api,

@@ -1,11 +1,17 @@
 import { QueryClient, type QueryKey } from "@tanstack/react-query";
+
+/** How long fetched data counts as fresh, unless a query says otherwise. */
+export const DEFAULT_STALE_MS = 60_000;
+/** One more try for a failing request, unless a query has its own rule. */
+export const DEFAULT_RETRIES = 1;
+
 export const queryClient = new QueryClient({
 	defaultOptions: {
 		queries: {
-			staleTime: 60_000,
+			staleTime: DEFAULT_STALE_MS,
 			gcTime: 5 * 60_000,
 			refetchOnWindowFocus: false,
-			retry: 1,
+			retry: DEFAULT_RETRIES,
 		},
 	},
 });

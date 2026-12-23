@@ -562,9 +562,7 @@ describe("«Try the demo account» in the header", () => {
 		screen.getAllByRole("button", { name: NAV_TEXT.tryDemo });
 
 	beforeEach(() => {
-		vi.mocked(apiDemoLogin)
-			.mockReset()
-			.mockResolvedValue({ id: "1", email: "demo@example.com" });
+		vi.mocked(apiDemoLogin).mockReset().mockResolvedValue(undefined);
 		hydrate.mockReset().mockResolvedValue(true);
 		useAuth.setState({ isLoggedIn: false, isLoading: false, hydrate });
 	});
@@ -796,7 +794,7 @@ describe("«Try the demo account» in the header", () => {
 			let finish: () => void = () => {};
 			vi.mocked(apiDemoLogin).mockReturnValue(
 				new Promise((resolve) => {
-					finish = () => resolve({ id: "1", email: "demo@example.com" });
+					finish = () => resolve();
 				}),
 			);
 			renderHeaderAt("/");

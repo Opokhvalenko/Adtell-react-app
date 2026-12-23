@@ -1,13 +1,133 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reportError } from "@/reporting/errors";
 import {
 	ApiRequestError,
 	articleErrorMessage,
 	canRetryArticle,
 	fetchArticleById,
 	fetchFeed,
+	isMalformedResponse,
 } from "./api";
 
+vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
+
+beforeEach(() => vi.mocked(reportError).mockReset());
 afterEach(() => vi.unstubAllGlobals());
+
+/** The fetch answers `body` as it is (so it can be invalid JSON) with status 200. */
+function answerRaw(body: string): void {
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(() =>
+			Promise.resolve(
+				new Response(body, {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				}),
+			),
+		),
+	);
+}
+
+const STORY = {
+	id: "1",
+	feedId: "f",
+	title: "T",
+	link: "https://a.dev/1",
+	createdAt: "2025-10-05T20:04:34Z",
+	image: null,
+};
+
+describe("fetchFeed with a body of an unexpected shape", () => {
+	it.each([
+		["null", "null"],
+		["an array", "[]"],
+		["text", '"x"'],
+		["items not a list", JSON.stringify({ items: {} })],
+		["items null", JSON.stringify({ items: null })],
+		["items that are not stories", JSON.stringify({ items: [null, 5] })],
+		["invalid JSON", "{"],
+		[
+			"stories that all lack a link",
+			JSON.stringify({
+				items: [
+					{ ...STORY, link: undefined },
+					{ ...STORY, id: "2", link: undefined },
+				],
+			}),
+		],
+	])("%s is a malformed-answer error, reported once", async (_case, body) => {
+		answerRaw(body);
+		const error: unknown = await fetchFeed().catch((e: unknown) => e);
+		expect(error).toEqual(new ApiRequestError("feed", 0));
+		expect(isMalformedResponse(error)).toBe(true);
+		expect(reportError).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["no id", { ...STORY, id: undefined }],
+		["an empty id", { ...STORY, id: "" }],
+		["a number as title", { ...STORY, title: 5 }],
+		["no link", { ...STORY, link: undefined }],
+		["an empty link", { ...STORY, link: "" }],
+		["a number as link", { ...STORY, link: 5 }],
+	])(
+		"a story with %s is skipped and counted, the rest shown",
+		async (_case, bad) => {
+			answerRaw(JSON.stringify({ items: [STORY, bad] }));
+			const { items } = await fetchFeed();
+			expect(items.map((it) => it.id)).toEqual(["1"]);
+			expect(reportError).toHaveBeenCalledTimes(1);
+			const [, extra] = vi.mocked(reportError).mock.calls[0];
+			expect(extra).toMatchObject({ where: "fetchFeed", skipped: 1 });
+		},
+	);
+
+	it("never puts a story's title or link in the report", async () => {
+		answerRaw(
+			JSON.stringify({
+				items: [
+					STORY,
+					{
+						...STORY,
+						id: "",
+						title: "Secret title",
+						link: "https://x.dev/secret",
+					},
+				],
+			}),
+		);
+		// One good story, so the feed loads and the skipped one is reported
+		await fetchFeed();
+		expect(reportError).toHaveBeenCalledTimes(1);
+		const sent = JSON.stringify(vi.mocked(reportError).mock.calls);
+		expect(sent).not.toContain("Secret title");
+		expect(sent).not.toContain("x.dev/secret");
+	});
+
+	it("a feed with no items, or no items field, is an empty feed, not an error", async () => {
+		answerRaw(JSON.stringify({ items: [] }));
+		await expect(fetchFeed()).resolves.toMatchObject({ items: [] });
+		answerRaw("{}");
+		await expect(fetchFeed()).resolves.toMatchObject({ items: [] });
+		expect(reportError).not.toHaveBeenCalled();
+	});
+
+	it("a story with an empty title is kept: the backend may send one", async () => {
+		answerRaw(JSON.stringify({ items: [{ ...STORY, title: "" }] }));
+		const { items } = await fetchFeed();
+		expect(items).toHaveLength(1);
+		expect(reportError).not.toHaveBeenCalled();
+	});
+});
+
+describe("isMalformedResponse", () => {
+	it("is true only for an answer of the wrong shape", () => {
+		expect(isMalformedResponse(new ApiRequestError("feed", 0))).toBe(true);
+		expect(isMalformedResponse(new ApiRequestError("feed", 500))).toBe(false);
+		expect(isMalformedResponse(new TypeError("Failed to fetch"))).toBe(false);
+	});
+});
 
 describe("fetchFeed", () => {
 	it("dates a story by when it was published, and reads HN stats from its content", async () => {
@@ -150,6 +270,13 @@ describe("fetchArticleById", () => {
 			);
 		},
 	);
+
+	it("invalid JSON is a malformed answer, not a crash", async () => {
+		answer("{");
+		await expect(fetchArticleById("1")).rejects.toEqual(
+			new ApiRequestError("article", 0),
+		);
+	});
 
 	it("carries the HTTP status of a failed answer", async () => {
 		answer("{}", 404);

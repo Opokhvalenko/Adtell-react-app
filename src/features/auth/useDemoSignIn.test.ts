@@ -12,9 +12,7 @@ vi.mock("@/lib/auth", async () => ({
 const hydrate = vi.fn<() => Promise<boolean>>();
 
 beforeEach(() => {
-	vi.mocked(apiDemoLogin)
-		.mockReset()
-		.mockResolvedValue({ id: "1", email: "demo@example.com" });
+	vi.mocked(apiDemoLogin).mockReset().mockResolvedValue(undefined);
 	hydrate.mockReset().mockResolvedValue(true);
 	useAuth.setState({ hydrate });
 });
@@ -64,7 +62,7 @@ describe("useDemoSignIn", () => {
 	});
 
 	it("two quick starts send one request", async () => {
-		let finish: (value: { id: string; email: string }) => void = () => {};
+		let finish: () => void = () => {};
 		vi.mocked(apiDemoLogin).mockReturnValue(
 			new Promise((resolve) => {
 				finish = resolve;
@@ -78,7 +76,7 @@ describe("useDemoSignIn", () => {
 			void result.current.start();
 		});
 		expect(result.current.pending).toBe(true);
-		await act(async () => finish({ id: "1", email: "demo@example.com" }));
+		await act(async () => finish());
 
 		await waitFor(() => expect(result.current.pending).toBe(false));
 		expect(apiDemoLogin).toHaveBeenCalledTimes(1);
