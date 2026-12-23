@@ -97,7 +97,7 @@ export default function Feed() {
 
 	if (isError) {
 		return (
-			<div className="mx-auto max-w-3xl py-16 text-center">
+			<div className="max-w-3xl py-16 text-center">
 				<CircleAlert
 					aria-hidden="true"
 					className="mx-auto mb-3 size-8 text-muted"
@@ -122,7 +122,7 @@ export default function Feed() {
 	const latest = newestDate(items);
 
 	return (
-		<section className="mx-auto max-w-3xl">
+		<section className="max-w-3xl">
 			<header className="mb-8">
 				{/* Its line is kept even without a title, so the skeleton's header height always fits */}
 				<p className="mb-2 min-h-4 text-xs font-medium uppercase tracking-wider text-accent">
@@ -327,7 +327,7 @@ function StoryRow({ item, actionLabel }: StoryProps) {
 /** Placeholder rows in the shape of the real list, so nothing jumps when the feed arrives. */
 function FeedSkeleton({ paused }: { paused: boolean }) {
 	return (
-		<section className="mx-auto max-w-3xl">
+		<section className="max-w-3xl">
 			<output className="sr-only">{FEED_TEXT.loading}</output>
 			{/* The header's own heights (label line, h1 line), so the lead card below lands
 			    exactly where the real one will */}

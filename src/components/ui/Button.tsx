@@ -25,9 +25,10 @@ const base = [
 ].join(" ");
 
 const sizes: Record<Size, string> = {
-	md: "h-10 px-4",
-	sm: "h-9 px-3",
-	icon: "size-9 shrink-0",
+	// A finger needs 44 px; a mouse keeps the compact sizes
+	md: "h-10 pointer-coarse:min-h-11 px-4",
+	sm: "h-9 pointer-coarse:min-h-11 px-3",
+	icon: "size-9 pointer-coarse:size-11 shrink-0",
 };
 
 const variants: Record<Variant, string> = {

@@ -45,7 +45,7 @@ export default function ThemeToggle({ className }: { className?: string }) {
 						aria-label={label}
 						title={label}
 						className={cn(
-							"inline-flex size-7 items-center justify-center rounded-full transition-colors duration-150",
+							"inline-flex size-7 pointer-coarse:size-11 items-center justify-center rounded-full transition-colors duration-150",
 							"focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
 							isActive ? "bg-surface-2 text-fg" : "text-muted hover:text-fg",
 						)}

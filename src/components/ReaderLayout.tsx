@@ -138,7 +138,9 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 					hasRightAd &&
 						!hasLeftAd &&
 						"grid max-w-7xl grid-ads-right items-start gap-10",
-					!hasRightAd && "max-w-5xl",
+					// Ad pages keep the header's width without the right ad too, so the page starts
+					// at the header's edge; pages without ads (Advertise, 404) stay a centred column
+					!hasRightAd && (ads ? "max-w-7xl" : "max-w-5xl"),
 				)}
 			>
 				{hasLeftAd && (

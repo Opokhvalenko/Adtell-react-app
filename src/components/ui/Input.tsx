@@ -31,7 +31,7 @@ export default forwardRef<HTMLInputElement, Props>(function Input(
 	const hintId = hint && !error ? `${inputId}-hint` : undefined;
 
 	const base = cn(
-		"block w-full h-10 rounded-control px-3 text-sm",
+		"block w-full h-10 pointer-coarse:min-h-11 rounded-control px-3 text-sm",
 		"bg-surface text-fg placeholder:text-muted border border-border",
 		"focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent",
 
