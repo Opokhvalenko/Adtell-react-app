@@ -275,6 +275,14 @@ test.describe("My ads", () => {
 			.getByRole("link", { name: "Create ad" })
 			.click();
 		await expect(page).toHaveURL(/\/ads\/create$/);
+		// The page frames the backend's form with the current theme
+		await expect
+			.poll(() =>
+				api.calls.some((c) =>
+					/^GET \/create-lineitem\?theme=(light|dark)$/.test(c),
+				),
+			)
+			.toBe(true);
 	});
 
 	test("a server error shows Try again, which loads the list", async ({

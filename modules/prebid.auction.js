@@ -45,7 +45,7 @@ const TOP_BANNER_TIERS = [
  */
 export const SIDE_SIZES = [[300, 250]];
 
-const BIDDER_TIMEOUT = 500;
+export const BIDDER_TIMEOUT = 500;
 const GPT_SAFE_FALLBACK_DELAY = 300;
 
 const BIDMATIC_ALLOWED = [
@@ -838,11 +838,45 @@ export function pickWinner(bids, preferred) {
 	);
 }
 
+/** The slot code and the one size the own ad server is asked for. */
+function directSoldSlot(u) {
+	return [u.code, (u.mediaTypes?.banner?.sizes || SIDE_SIZES)[0]];
+}
+
+function directSoldKey(u) {
+	const [code, [width, height]] = directSoldSlot(u);
+	return `${code}|${width}x${height}`;
+}
+
 /** Asks our own ad server for a line item per slot, in the one size the slot requests. */
 function lookupDirectSold(units) {
-	return fetchDirectSoldForSlots(
-		units.map((u) => [u.code, (u.mediaTypes?.banner?.sizes || SIDE_SIZES)[0]]),
-	);
+	return fetchDirectSoldForSlots(units.map(directSoldSlot));
+}
+
+/**
+ * How long an early answer stays good. Older (Prebid took that long to download), its line item
+ * may be paused or over its cap by now, so the auction asks again.
+ */
+export const EARLY_ANSWER_MAX_AGE_MS = 10_000;
+
+/**
+ * The boot's early answer where it asked for the same slot in the same size; a fresh request
+ * for the rest (a slot that mounted meanwhile, a top banner whose size changed).
+ */
+async function directSoldFor(units, early) {
+	if (!early || Date.now() - early.askedAt > EARLY_ANSWER_MAX_AGE_MS) {
+		return lookupDirectSold(units);
+	}
+	const missing = units.filter((u) => !early.keys.has(directSoldKey(u)));
+	const [known, fresh] = await Promise.all([
+		early.answer,
+		missing.length ? lookupDirectSold(missing) : new Map(),
+	]);
+	const missingCodes = new Set(missing.map((u) => u.code));
+	return new Map([
+		...[...known].filter(([code]) => !missingCodes.has(code)),
+		...fresh,
+	]);
 }
 
 /** Bids per slot, read right away: once the handler awaits, Prebid may start the next auction. */
@@ -1137,6 +1171,10 @@ export function connectAdFrame(ifr, doc, { onRendered, onTimeout }) {
 const SLOT_WAIT_TRIES = 10;
 
 let _readyPromise = null;
+/** Set once `ensureAdsReady` has finished: from then on no auction waits for Prebid's download. */
+let _adsReady = false;
+/** An early `/api/bid` of a boot that still waits for Prebid: a second boot meanwhile asks none. */
+let _earlyLookupPending = false;
 
 /**
  * Analytics, Prebid, GPT and the event hooks: set up once per page, but only when a slot first
@@ -1152,6 +1190,7 @@ function ensureAdsReady() {
 		await ensureGpt();
 		hookPrebidEvents();
 		applyNetworkTargeting();
+		_adsReady = true;
 	})().catch((err) => {
 		// A failed load (offline, blocked script) may be retried by the next call
 		_readyPromise = null;
@@ -1173,11 +1212,46 @@ export async function initAds() {
 	}
 	if (!hasAny(slots)) return;
 
-	await ensureAdsReady();
+	// Before the first await: two boots at once must not both ask
+	const early = startEarlyLookup();
+	try {
+		await ensureAdsReady();
+	} finally {
+		if (early) _earlyLookupPending = false;
+	}
 	defineGptSlots(slots);
 
 	// Only the slots that have no ad yet: a slot showing one must not be filled twice
-	await runAuction({ fillEmpty: true });
+	await runAuction({ fillEmpty: true, early });
+}
+
+/**
+ * While Prebid still downloads, the own ad server can already answer for the slots on the page,
+ * so the first auction does not wait for both one after the other (AFE-R76). Only before Prebid
+ * is ready, only for slots without an ad, and only one boot at a time; the answer goes to this
+ * boot's own auction, never to a later one. When that auction does not run (another one holds
+ * the guard, or the slots got an ad meanwhile), the request is simply unused: at most one per
+ * slot, on the first boot only.
+ * @returns {{ keys: Set<string>, askedAt: number, answer: Promise<Map<string, object>> } | null}
+ */
+function startEarlyLookup() {
+	if (_adsReady || _earlyLookupPending) return null;
+	let units;
+	try {
+		units = makeAdUnits(ensureContainers()).filter(
+			(u) => !hasAd(document.getElementById(u.code)),
+		);
+	} catch {
+		// The auction builds its units again and reports there
+		return null;
+	}
+	if (!units.length) return null;
+	_earlyLookupPending = true;
+	return {
+		keys: new Set(units.map(directSoldKey)),
+		askedAt: Date.now(),
+		answer: lookupDirectSold(units),
+	};
 }
 
 function hasAny(s) {
@@ -1209,7 +1283,7 @@ let _auctionWatchdog;
 /** Each auction's id: a late answer from an older auction must not end the current one. */
 let _auctionSeq = 0;
 /** Programmatic bids that arrive just after the first pass still get a chance. */
-const LATE_PASS_MS = 250;
+export const LATE_PASS_MS = 250;
 /** Room for a Prebid queue that runs `requestBids` late (up to about 4 s) or a slow device. */
 const WATCHDOG_SPARE_MS = 2450;
 /**
@@ -1256,8 +1330,32 @@ function resetRenderFlags(codes) {
 	});
 }
 
-function renderWinners(winners) {
-	for (const wb of winners) renderDirect(wb);
+/**
+ * One auction's renderer: draws each slot at most once, whichever pass reaches it first (our own
+ * line item as soon as it is in, then the bids, then the late pass), so a slot is drawn and
+ * counted as a win once per auction. `drawn` holds this auction's codes that already got a winner.
+ * A draw that throws leaves its slot as the empty bar (never a blank box) and the others still draw.
+ * Returns the codes drawn without an error.
+ */
+function drawOncePer(drawn) {
+	return (winners) => {
+		const done = [];
+		for (const wb of winners) {
+			const code = String(wb.adUnitCode || "");
+			if (drawn.has(code)) continue;
+			drawn.add(code);
+			try {
+				renderDirect(wb);
+				done.push(code);
+			} catch (err) {
+				logAuctionError(err);
+				// The creative never showed: another slot may still use it
+				if (wb.adId) w.__ads.renderedByAdId.delete(wb.adId);
+				renderEmptySlot(code);
+			}
+		}
+		return done;
+	};
 }
 
 /**
@@ -1317,12 +1415,15 @@ function logAuctionError(err) {
  *
  * `fillEmpty`: only slots without an ad, decided here (after the guard) so a queued call sees
  * the page as it is when it runs. With nothing to fill, no auction runs and none is counted.
+ *
+ * `early`: the boot's own `/api/bid` answer, asked while Prebid loaded (`startEarlyLookup`).
  */
 async function runAuction({
 	adUnits,
 	codes: onlyCodes,
 	refresh = false,
 	fillEmpty = false,
+	early = null,
 }) {
 	await ensureAdsReady();
 	await pbjsQueueFlush();
@@ -1356,16 +1457,45 @@ async function runAuction({
 			}
 		}
 
-		const directSold = lookupDirectSold(units);
+		// The boot's early answer is taken only here, past the guard: a queued call drops it
+		const directSold = directSoldFor(units, early);
+		const drawn = new Set();
+		const drawOnce = drawOncePer(drawn);
+		// Prebid answered after the watchdog and a newer auction already runs: its slots are not ours
+		const isSuperseded = () => id !== _auctionSeq;
+
+		// Our own line item always wins its slot (`pickWinner`), so it is drawn as soon as it is in,
+		// not after the bidders' timeout. With GAM, GPT's refresh goes first, so the bids path draws.
+		if (!USE_GAM) {
+			directSold
+				.then((sold) => {
+					// A failed or timed-out auction's answer must not draw over a newer one
+					if (id !== _auctionSeq || !_auctionInFlight) return;
+					const own = codes.map((code) => sold.get(code)).filter(Boolean);
+					if (!own.length) return;
+					const shown = drawOnce(own);
+					if (shown.length)
+						logEvent("hb:directSold:shown", { adUnitCodes: shown });
+				})
+				.catch(logAuctionError);
+		}
 
 		const onBids = async () => {
 			const bidsByCode = snapshotBids(codes, auctionId);
-			const winners = chooseWinners(codes, await directSold, bidsByCode);
+			const sold = await directSold;
+			if (isSuperseded()) return;
+			// Slots our own line item already filled are done; the bids decide only the rest
+			const rest = codes.filter((code) => !drawn.has(code));
+			if (!rest.length) {
+				finishAuction(id);
+				return;
+			}
+			const winners = chooseWinners(rest, sold, bidsByCode);
 			// Slots still without a winner (programmatic bids often arrive a moment later)
-			const pending = slotsWithoutWinner(codes, winners);
+			const pending = slotsWithoutWinner(rest, winners);
 
 			if (winners.length) {
-				logEvent("hb:bidsBackHandler", { adUnitCodes: codes, winners });
+				logEvent("hb:bidsBackHandler", { adUnitCodes: rest, winners });
 				if (USE_GAM && w.googletag?.apiReady) {
 					w.pbjs.setTargetingForGPTAsync?.(codes);
 					w.googletag.cmd.push(() => {
@@ -1375,7 +1505,8 @@ async function runAuction({
 					});
 					setTimeout(() => {
 						try {
-							renderWinners(winners);
+							if (isSuperseded()) return;
+							drawOnce(winners);
 						} catch (err) {
 							logAuctionError(err);
 						} finally {
@@ -1383,7 +1514,7 @@ async function runAuction({
 						}
 					}, GPT_SAFE_FALLBACK_DELAY);
 				} else {
-					renderWinners(winners);
+					drawOnce(winners);
 					if (!pending.length) finishAuction(id);
 				}
 				if (!pending.length) return;
@@ -1391,6 +1522,7 @@ async function runAuction({
 
 			setTimeout(async () => {
 				try {
+					if (isSuperseded()) return;
 					const late = uniqueByAdId(
 						chooseWinners(
 							pending,
@@ -1403,7 +1535,7 @@ async function runAuction({
 							adUnitCodes: pending,
 							winners: late,
 						});
-						renderWinners(late);
+						drawOnce(late);
 					} else {
 						logEvent("hb:bidsBackHandler:none", { adUnitCodes: pending });
 					}

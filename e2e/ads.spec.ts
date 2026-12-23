@@ -10,10 +10,15 @@ import { OWN_AD } from "./mockData";
 
 /** The box slot asks for this size; the banner asks for a wide one. */
 const BOX_SIZE = `${OWN_AD.w}x${OWN_AD.h}`;
-/** Longer than the auction (500 ms bidder timeout) plus the slot's 3 s empty-bar fallback. */
+/** Longer than the slot's empty-bar fallback (`DEFAULT_FALLBACK_MS` in AdSlot). */
 const AUCTION_DONE_MS = 10_000;
 /** Slower than the old 800 ms limit, with 0.7 s to spare under the new 2 s one (AFE-R77). */
 const SLOW_AD_SERVER_MS = 1_300;
+/**
+ * How long Prebid's file is held in the slow-boot test: past the old 3 s empty-bar timer, well
+ * before the new one (`DEFAULT_FALLBACK_MS` in AdSlot), as a cold Slow 4G load can take (AFE-R76).
+ */
+const SLOW_BOOT_MS = 3_200;
 /** The narrowest phone the site supports. */
 const PHONE_VIEWPORT = { width: 375, height: 812 };
 /** An analytics event as the backend receives it: at least a string name. */
@@ -312,6 +317,65 @@ test.describe("ads", () => {
 		await expect(box.getByText("No ad right now", { exact: true })).toHaveCount(
 			0,
 		);
+	});
+
+	test("an ad that boots slowly never shows the empty bar before it (AFE-R76)", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/bid", boxOnly);
+		// Top frame only: an init script also runs in the ad frames
+		await page.addInitScript(() => {
+			if (window !== window.top) return;
+			const seen = { bar: false };
+			Object.assign(window, { __emptyBarSeen: seen });
+			new MutationObserver(() => {
+				const box = document.getElementById("ad-right-bidmatic");
+				if (box?.textContent?.includes("No ad right now")) seen.bar = true;
+			}).observe(document, {
+				subtree: true,
+				childList: true,
+				characterData: true,
+			});
+		});
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		await page.route(`**${PREBID_PATH}`, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await page.goto("/");
+		const box = slot(page, "ad-right-bidmatic");
+		await expect(box).toBeVisible();
+
+		// The slot has been on screen longer than the old timer; only now Prebid arrives
+		await page.waitForTimeout(SLOW_BOOT_MS);
+		release();
+
+		await expect(box.getByTitle("Advertisement", { exact: true })).toBeAttached(
+			{ timeout: AUCTION_DONE_MS },
+		);
+		expect(
+			await page.evaluate(
+				() =>
+					(window as Window & { __emptyBarSeen?: { bar: boolean } })
+						.__emptyBarSeen?.bar,
+			),
+		).toBe(false);
+	});
+
+	test("an ad module that never loads still leaves the empty bar, not a blank box", async ({
+		page,
+	}) => {
+		await page.route(AD_MODULE_CHUNK, (route) => route.abort());
+		await page.goto("/");
+		await expect(
+			slot(page, "ad-top-adtelligent").getByText("No ad right now", {
+				exact: true,
+			}),
+		).toBeVisible({ timeout: AUCTION_DONE_MS });
 	});
 
 	test("with no ad from any source every slot shows the empty bar", async ({

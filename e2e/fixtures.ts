@@ -92,6 +92,14 @@ function defaultMocks(): Map<string, MockEntry> {
 		["POST /api/auth/demo", { status: 200, body: USER }],
 		// No direct-sold ad unless a test sets one
 		["GET /api/bid", { status: 204 }],
+		// The backend's Create ad form that /ads/create frames. Mocked for every test: one that opens
+		// the page and ends at once otherwise failed whenever the frame's request came first. It
+		// never posts `ready`, so the page keeps its loading state; a test of the form itself needs
+		// its own entry
+		[
+			"GET /create-lineitem",
+			{ status: 200, body: "<!doctype html><title>Create ad form</title>" },
+		],
 		["POST /api/analytics/events", { status: 204 }],
 		["GET /api/analytics/summary", { status: 200, body: AUDIENCE_SUMMARY }],
 	]);
