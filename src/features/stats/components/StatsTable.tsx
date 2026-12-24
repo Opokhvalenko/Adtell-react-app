@@ -93,6 +93,12 @@ export function StatsTable({
 	const endExpiredSession = useAuth((s) => s.endExpiredSession);
 	// A retry cannot bring a dead session back: the row offers Sign in instead
 	const expired = !retrying && isSessionExpired(error);
+	/**
+	 * The body shows only its message row. A failed refetch keeps the old rows in `data`, so the
+	 * pager must not count or page through them. Only the label and the buttons follow this:
+	 * swapping `data` itself would give the table a new array and send the reader to page 1.
+	 */
+	const showsMessage = retrying || (!isLoading && Boolean(error));
 	const [pageIndex, setPageIndex] = useState(0);
 
 	const table = useReactTable({
@@ -223,7 +229,7 @@ export function StatsTable({
 						{/* Retrying first: a refetch with no data is «loading», which would swap this row
 						    (and its focused button) for the loading row. One element for both, so the
 						    button is the same node and keeps focus. */}
-						{retrying || (!isLoading && error) ? (
+						{showsMessage ? (
 							<tr>
 								<td
 									role="alert"
@@ -342,7 +348,7 @@ export function StatsTable({
 						{pageRangeLabel(
 							pageIndex,
 							pageSize,
-							table.getFilteredRowModel().rows.length,
+							showsMessage ? 0 : table.getFilteredRowModel().rows.length,
 						)}
 					</span>
 					<div className="flex items-center gap-1">
@@ -351,13 +357,13 @@ export function StatsTable({
 								label: "Previous page",
 								Icon: ChevronLeft,
 								act: () => table.previousPage(),
-								dis: !table.getCanPreviousPage(),
+								dis: showsMessage || !table.getCanPreviousPage(),
 							},
 							{
 								label: "Next page",
 								Icon: ChevronRight,
 								act: () => table.nextPage(),
-								dis: !table.getCanNextPage(),
+								dis: showsMessage || !table.getCanNextPage(),
 							},
 						].map(({ label, Icon, act, dis }) => (
 							<button

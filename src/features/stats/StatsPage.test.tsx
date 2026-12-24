@@ -25,7 +25,7 @@ import {
 import { STATS_ERROR_TEXT } from "./api";
 import { EXPORT_TEXT } from "./components/Controls";
 import { TILE_TEXT } from "./components/MetricTiles";
-import { TABLE_TEXT } from "./components/StatsTable";
+import { DEFAULT_PAGE_SIZE, TABLE_TEXT } from "./components/StatsTable";
 import StatsPage, { EXPORT_NOTICE } from "./StatsPage";
 import type { StatRow } from "./types";
 
@@ -553,6 +553,43 @@ describe("StatsPage retry and refresh", () => {
 		expect(await within(tableBody()).findByText("No bid")).toBeVisible();
 	});
 
+	it("a failed refetch of more than a page: the footer counts no hidden rows", async () => {
+		const client = new QueryClient();
+		// One full page and a few rows on page 2
+		const MANY = DEFAULT_PAGE_SIZE + 8;
+		mockFetch
+			.mockResolvedValueOnce(
+				jsonResponse(
+					HTTP_OK,
+					Array.from({ length: MANY }, (_, i) => ({
+						day: "2026-12-08",
+						event: "noBid",
+						adapter: `ad-${i}`,
+						count: i,
+						wins: 0,
+						cpmAvg: null,
+					})),
+				),
+			)
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}));
+		renderPage(client);
+		expect(
+			await screen.findByText(`1–${DEFAULT_PAGE_SIZE} of ${MANY}`, {
+				exact: true,
+			}),
+		).toBeVisible();
+		await act(async () => {
+			await client.refetchQueries({ queryKey: ["stats"] });
+		});
+
+		expect(await within(tableBody()).findByRole("alert")).toBeVisible();
+		expect(screen.getByText("0 of 0", { exact: true })).toBeVisible();
+		expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+		expect(
+			screen.getByRole("button", { name: "Previous page" }),
+		).toBeDisabled();
+	});
+
 	it("says «Updating…» and marks the table busy while shown rows are fetched again", async () => {
 		const client = new QueryClient();
 		const again = heldResponse();
@@ -927,6 +964,8 @@ describe("StatsPage CSV export", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
 		expect(noticeLine()).toHaveTextContent("");
 		expect(exportSignIn()).toBeNull();
+		// The new range's rows answer after the checks; wait for them inside the test
+		await shown();
 	});
 
 	it("Copy takes Sign in away with the export notice", async () => {
