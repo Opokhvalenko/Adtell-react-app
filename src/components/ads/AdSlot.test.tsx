@@ -29,6 +29,12 @@ const SIDEBAR_ID = "ad-right-bidmatic";
 /** Prebid finds slots by fixed ids, so the tests use one too. */
 const SLOT_ID = "ad-top-adtelligent";
 
+/** The «No ad right now» bar inside a slot, whichever side drew it. */
+const barOf = (id: string) =>
+	document
+		.getElementById(id)
+		?.querySelector<HTMLElement>("[data-ad-fallback]") ?? null;
+
 /** Reports every observed element as visible right away. */
 class VisibleObserver {
 	constructor(private readonly callback: IntersectionObserverCallback) {}
@@ -228,6 +234,23 @@ describe("AdSlot", () => {
 	it("the module and the slot say the same thing about an empty slot", () => {
 		expect(EMPTY_SLOT_TEXT).toBe(AD_SLOT_TEXT.empty);
 		expect(MODULE_EMPTY_HEIGHT).toBe(EMPTY_SLOT_HEIGHT_PX);
+	});
+
+	it("both bars carry the page they were drawn on, so the module keeps them there (AFE-R79)", async () => {
+		history.pushState({}, "", "/news/x");
+		try {
+			render(<AdSlot id={SLOT_ID} sizes={["728x90"]} fallbackMs={50} />);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(60);
+			});
+			expect(barOf(SLOT_ID)?.dataset.adFallback).toBe("/news/x");
+
+			Object.assign(window, { __ads: { rendered: {} } });
+			renderEmptySlot(SLOT_ID);
+			expect(barOf(SLOT_ID)?.dataset.adFallback).toBe("/news/x");
+		} finally {
+			history.replaceState({}, "", "/");
+		}
 	});
 
 	it("the module turns a slot without a bid into the same slim bar, no stripes", () => {

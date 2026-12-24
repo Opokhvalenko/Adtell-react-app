@@ -296,6 +296,17 @@ function logEvent(type, payload) {
 
 /* ───────────────────── containers provided by React ───────────────────── */
 
+/**
+ * The empty bar keeps the page it was drawn on (AdSlot's bar does the same). A bar drawn on this
+ * page stays for the rest of the page view: wiping it would let the next auction grow the slot
+ * back and move the page (AFE-R79). Another page gets a new chance at an ad.
+ */
+function isBarForThisPage(el) {
+	return Array.from(el.children).some(
+		(child) => child.dataset?.adFallback === location.pathname,
+	);
+}
+
 function ensureContainers() {
 	const grab = (id) => {
 		const el = document.getElementById(id);
@@ -307,7 +318,11 @@ function ensureContainers() {
 		}
 		el.style.overflow = "hidden";
 
-		if (el.childNodes?.length === 1 && el.textContent?.trim().length) {
+		if (
+			el.childNodes?.length === 1 &&
+			el.textContent?.trim().length &&
+			!isBarForThisPage(el)
+		) {
 			el.innerHTML = "";
 		}
 		return el;
@@ -352,7 +367,7 @@ export function renderEmptySlot(unitId) {
 	const box = document.createElement("div");
 	box.className =
 		"flex h-full w-full items-center justify-center text-xs text-muted";
-	box.dataset.adFallback = "";
+	box.dataset.adFallback = location.pathname;
 	box.textContent = EMPTY_SLOT_TEXT;
 	// The bar's height includes its frame
 	el.style.boxSizing = "border-box";

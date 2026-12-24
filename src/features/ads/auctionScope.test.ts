@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	EMPTY_SLOT_HEIGHT_PX,
+	EMPTY_SLOT_TEXT,
+} from "../../../modules/prebid.auction.js";
+import {
 	answerAuction,
 	answerWithBids,
 	type FakePbjs,
@@ -163,6 +167,156 @@ describe("which slots an auction fills", () => {
 		await answerAuction(pbjs, 1);
 
 		expect(pbjs.requestBids).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("a slot that shows the empty bar (AFE-R79)", () => {
+	let pbjs: FakePbjs;
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		pbjs = fakePbjs();
+		answerWithBids(pbjs);
+		Object.assign(window, { pbjs });
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response("[]", { status: 200 })),
+		);
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		document.body.replaceChildren();
+		document.head.replaceChildren();
+		history.replaceState({}, "", "/");
+		Reflect.deleteProperty(window, "pbjs");
+		Reflect.deleteProperty(window, "__ads");
+	});
+
+	const bar = (id: string) =>
+		document.getElementById(id)?.querySelector("[data-ad-fallback]") ?? null;
+
+	/** The first auction for TOP ends with no bid at all: the module draws the bar. */
+	async function topEndsAsBar() {
+		mountSlot(TOP);
+		const ads = await loadModule();
+		Object.assign(pbjs, {
+			getBidResponsesForAdUnitCode: () => ({ bids: [] }),
+		});
+		await start(ads.initAds());
+		await answerAuction(pbjs, 0);
+		await vi.advanceTimersByTimeAsync(SHORT_MS);
+		expect(bar(TOP)).not.toBeNull();
+		answerWithBids(pbjs);
+		return ads;
+	}
+
+	/** `/api/bid` calls made so far. */
+	const bidRequests = () =>
+		vi
+			.mocked(fetch)
+			.mock.calls.filter(([url]) => String(url).startsWith("/api/bid")).length;
+
+	it("a slot that mounts later gets an auction; the bar stays, at its slim height", async () => {
+		const { initAds } = await topEndsAsBar();
+		const requestsBefore = bidRequests();
+
+		// The feed arrives and mounts its in-feed slot
+		mountSlot(SIDE);
+		await start(initAds());
+
+		expect(pbjs.requestBids).toHaveBeenCalledTimes(2);
+		expect(pbjs.requestBids.mock.calls[1][0].adUnitCodes).toEqual([SIDE]);
+		expect(bidRequests() - requestsBefore).toBe(1);
+		expect(bar(TOP)).not.toBeNull();
+		expect(document.getElementById(TOP)?.style.height).toBe(
+			`${EMPTY_SLOT_HEIGHT_PX}px`,
+		);
+	});
+
+	it("with only bars and ads on the page, a slot change runs no auction", async () => {
+		const { initAds } = await topEndsAsBar();
+
+		await settle(initAds());
+
+		expect(pbjs.requestBids).toHaveBeenCalledTimes(1);
+		expect(bar(TOP)).not.toBeNull();
+	});
+
+	it("on another page the slot is tried again, back at full size", async () => {
+		const { initAds } = await topEndsAsBar();
+
+		history.pushState({}, "", "/news/x");
+		await start(initAds());
+		await answerAuction(pbjs, 1);
+
+		expect(pbjs.requestBids.mock.calls[1][0].adUnitCodes).toEqual([TOP]);
+		expect(bar(TOP)).toBeNull();
+		expect(
+			document.getElementById(TOP)?.querySelector("iframe"),
+		).not.toBeNull();
+		expect(document.getElementById(TOP)?.style.height).not.toBe(
+			`${EMPTY_SLOT_HEIGHT_PX}px`,
+		);
+	});
+
+	it("Refresh still asks for every slot, the bar's too", async () => {
+		const { refreshAds } = await topEndsAsBar();
+
+		await start(refreshAds());
+
+		expect(pbjs.requestBids.mock.calls[1][0].adUnitCodes).toEqual([TOP]);
+	});
+
+	it("a query string or a hash on the same path is the same page: the bar stays", async () => {
+		const { initAds } = await topEndsAsBar();
+
+		history.pushState({}, "", "/?view=all#top");
+		mountSlot(SIDE);
+		await start(initAds());
+
+		expect(pbjs.requestBids.mock.calls[1][0].adUnitCodes).toEqual([SIDE]);
+		expect(bar(TOP)).not.toBeNull();
+	});
+
+	it("back on the page the bar was drawn on, with no auction between, the bar stays (accepted)", async () => {
+		const { initAds } = await topEndsAsBar();
+
+		// A story where the slot set does not change: no auction runs there
+		history.pushState({}, "", "/news/x");
+		history.pushState({}, "", "/");
+		await settle(initAds());
+
+		expect(pbjs.requestBids).toHaveBeenCalledTimes(1);
+		expect(bar(TOP)).not.toBeNull();
+	});
+
+	it("a bar with no page mark (an older build) is cleared and filled", async () => {
+		const el = mountSlot(TOP);
+		const legacy = document.createElement("div");
+		legacy.dataset.adFallback = "";
+		legacy.textContent = EMPTY_SLOT_TEXT;
+		el.replaceChildren(legacy);
+		const { initAds } = await loadModule();
+
+		await start(initAds());
+
+		expect(pbjs.requestBids.mock.calls[0][0].adUnitCodes).toEqual([TOP]);
+		expect(bar(TOP)).toBeNull();
+	});
+
+	it("leftover text that is not the bar is still cleared and filled", async () => {
+		const el = mountSlot(TOP);
+		const leftover = document.createElement("div");
+		leftover.textContent = "Loading ad";
+		el.replaceChildren(leftover);
+		const { initAds } = await loadModule();
+
+		await start(initAds());
+
+		expect(pbjs.requestBids.mock.calls[0][0].adUnitCodes).toEqual([TOP]);
+		expect(el.textContent).toBe("");
 	});
 });
 
