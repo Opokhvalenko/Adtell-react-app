@@ -4,6 +4,9 @@ import { expect, SAVED_VIEWS, signIn, test } from "./fixtures";
 import { USER } from "./mockData";
 
 const HTTP_OK = 200;
+const HTTP_UNAUTHORIZED = 401;
+/** Sub-pixel rounding between two layouts of the same box. */
+const SAME_WIDTH_PX = 1;
 const HTTP_BAD_REQUEST = 400;
 const LIST = "GET /api/adserver/line-items";
 const ARTICLE = "GET /api/article/e2e-1";
@@ -497,6 +500,53 @@ test.describe("on a touch screen the header bar shows only where it fits", () =>
 			.getByRole("button", { name: "Sign out" });
 		await expect(signOut).toBeVisible();
 		expect(waiting?.height).toBe((await signOut.boundingBox())?.height);
+	});
+
+	test("the header's sign-in area keeps its width when the session check ends (AFE-R72)", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize({ width: XL_WIDTH, height: DESKTOP_HEIGHT });
+		await signIn(page, api);
+		const release = await holdSession(page);
+		await page.goto("/");
+		const banner = page.getByRole("banner");
+		await expect(banner.getByTestId("auth-placeholder")).toBeVisible();
+		const actions = banner.getByTestId("header-actions");
+		const waiting = await actions.boundingBox();
+
+		release();
+		await expect(
+			banner.getByRole("button", { name: "Sign out" }),
+		).toBeVisible();
+		const after = await actions.boundingBox();
+		expect(waiting).not.toBeNull();
+		expect(after).not.toBeNull();
+		expect(
+			Math.abs((after?.width ?? 0) - (waiting?.width ?? 0)),
+		).toBeLessThanOrEqual(SAME_WIDTH_PX);
+	});
+
+	test("an expired session: the guest buttons replace the placeholder, no Sign out", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize({ width: XL_WIDTH, height: DESKTOP_HEIGHT });
+		// The hint says signed in, the server says no
+		await signIn(page, api);
+		api.set("GET /api/auth/me", {
+			status: HTTP_UNAUTHORIZED,
+			body: { error: "Unauthorized" },
+		});
+		await page.goto("/");
+		const banner = page.getByRole("banner");
+		await expect(
+			banner.getByRole("link", { name: "Sign in", exact: true }),
+		).toBeVisible();
+		await expect(banner.getByTestId("auth-placeholder")).toHaveCount(0);
+		await expect(banner.getByRole("button", { name: "Sign out" })).toHaveCount(
+			0,
+		);
 	});
 });
 

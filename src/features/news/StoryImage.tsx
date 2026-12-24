@@ -8,10 +8,12 @@ export type StoryImageVariant = "lead" | "row";
 /**
  * Sized before anything loads (width + ratio), so a slow picture never moves the feed.
  * Shared by the stories and the skeleton, so the skeleton has the same shape.
- * The lead gets lower on wider screens, so its title stays in the first screen.
+ * The lead gets lower on wider screens, so its title stays in the first screen: from lg the
+ * card is as wide as it gets (max-w-3xl), and 3/1 keeps a 2-line title inside 1024×768 under
+ * the top banner.
  */
 export const STORY_IMAGE_BOX: Record<StoryImageVariant, string> = {
-	lead: "aspect-video w-full sm:aspect-[2/1] lg:aspect-[21/9]",
+	lead: "aspect-video w-full sm:aspect-[2/1] lg:aspect-[3/1]",
 	row: "aspect-video w-24 shrink-0 sm:w-32",
 };
 

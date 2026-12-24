@@ -1,9 +1,10 @@
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import type { RawFeedResponse } from "../src/types/feed";
-import { expect, test } from "./fixtures";
+import { expect, type MockResponse, test } from "./fixtures";
 import {
 	EMPTY_FEED,
 	FEED,
+	OWN_AD,
 	PNG_1X1,
 	STORY_IMAGE_ORIGIN,
 	UNICODE_TITLE,
@@ -206,12 +207,77 @@ function topInMain(selector: string) {
 	return el.getBoundingClientRect().top - main.getBoundingClientRect().top;
 }
 
+/** A lead title of the usual length: 3 lines on a phone, 2 from `sm`, like most real ones. */
+const COLD_LEAD_TITLE =
+	"Lead story with a picture and a headline of a usual length";
+/**
+ * Row titles of the usual length: 2 lines next to the picture on a phone, 1 on a laptop.
+ * Usual, not every: a longer title, a tag pill or an excerpt still makes a real row taller
+ * than its skeleton row, and the rows below move down (accepted in the plan).
+ */
+const COLD_ROW_TITLES = [
+	"Row story with a title of usual length",
+	"Row story with no picture, usual length",
+	"Row story with an http picture, usual",
+];
+
+/** The picture feed with titles of the usual length, so the skeleton can match them. */
+const COLD_FEED: RawFeedResponse = {
+	...PICTURE_FEED,
+	items: (PICTURE_FEED.items ?? []).map((item, index) => ({
+		...item,
+		title:
+			index === 0
+				? COLD_LEAD_TITLE
+				: (COLD_ROW_TITLES[index - 1] ?? item.title),
+	})),
+};
+
 /** A phone and a laptop, each its full first screen; the laptop also with a feed that has no title. */
 const COLD_LOADS = [
-	{ width: 375, height: 812, feedTitle: true },
-	{ width: 1280, height: 800, feedTitle: true },
-	{ width: 1280, height: 800, feedTitle: false },
+	{ width: 375, height: 812, feedTitle: true, leadLines: 3, rowLines: 2 },
+	{ width: 1280, height: 800, feedTitle: true, leadLines: 2, rowLines: 1 },
+	{ width: 1280, height: 800, feedTitle: false, leadLines: 2, rowLines: 1 },
 ] as const;
+
+/** The smallest laptop screen the lead title must fit in. */
+const SMALL_LAPTOP = { width: 1024, height: 768 };
+/**
+ * The top slot's banner at 1024, as on the live site: it sets how far down the lead starts.
+ * Written out, not taken from WIDE_BANNER_SIZES (src/components/ads/placements.ts): the test
+ * stands for the live page, so a change there must fail here, not move with it.
+ */
+const BILLBOARD = { w: 970, h: 90 } as const;
+
+/** Our own ad server fills the top banner; the other slots get «no ad». */
+function billboardOnly(request: Request): MockResponse {
+	const size = new URL(request.url()).searchParams.get("size");
+	return size === `${BILLBOARD.w}x${BILLBOARD.h}`
+		? { status: 200, body: { ...OWN_AD, ...BILLBOARD } }
+		: { status: 204 };
+}
+
+/** How far a story row may land from its skeleton row: real titles vary, the mock's match. */
+const ROW_SHIFT_PX = 8;
+/** The first rows checked: the ones a phone shows in its first screen or just below. */
+const CHECKED_ROWS = 2;
+
+/** Tops of every match relative to <main>, in document order. */
+function topsInMain(selector: string) {
+	const main = document.querySelector("main");
+	if (!main) return [];
+	const mainTop = main.getBoundingClientRect().top;
+	return Array.from(
+		document.querySelectorAll(selector),
+		(el) => el.getBoundingClientRect().top - mainTop,
+	);
+}
+
+/** How many lines a title takes: its height over its line height. */
+function lineCount(el: Element) {
+	const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight);
+	return Math.round(el.getBoundingClientRect().height / lineHeight);
+}
 
 /** True once the picture has loaded (a broken one has no natural width). */
 const isLoaded = (page: Page, title: string) =>
@@ -340,14 +406,16 @@ test.describe("story pictures", () => {
 		});
 	}
 
-	for (const { width, height, feedTitle } of COLD_LOADS) {
+	for (const { width, height, feedTitle, leadLines, rowLines } of COLD_LOADS) {
 		test(`at ${width} px a cold load does not move the page: slow feed code, then slow stories${feedTitle ? "" : " (no feed title)"}`, async ({
 			page,
 			api,
 		}) => {
 			await page.setViewportSize({ width, height });
-			if (!feedTitle) {
-				const { title: _omitted, ...untitled } = PICTURE_FEED;
+			if (feedTitle) {
+				api.set("GET /api/feed", { status: 200, body: COLD_FEED });
+			} else {
+				const { title: _omitted, ...untitled } = COLD_FEED;
 				api.set("GET /api/feed", { status: 200, body: untitled });
 			}
 			// The feed's code arrives late, so the shell first shows its small loader
@@ -378,11 +446,32 @@ test.describe("story pictures", () => {
 				topInMain,
 				'[data-testid="feed-skeleton-lead"]',
 			);
+			const skeletonRowTops = await page.evaluate(
+				topsInMain,
+				'[data-testid="feed-skeleton-row"]',
+			);
 
 			releaseFeed();
-			await expect
-				.poll(() => isLoaded(page, "Lead story with a picture"))
-				.toBe(true);
+			await expect.poll(() => isLoaded(page, COLD_LEAD_TITLE)).toBe(true);
+			// The mock titles take the usual number of lines, so the skeleton can match them
+			const titles = page.getByRole("main").locator("article h2");
+			expect(await titles.first().evaluate(lineCount)).toBe(leadLines);
+			for (let row = 1; row <= CHECKED_ROWS; row++) {
+				expect(await titles.nth(row).evaluate(lineCount)).toBe(rowLines);
+			}
+			// Every skeleton row stood where its story row lands. Article 0 is the lead card, so
+			// story row N is article N
+			const rowTops = (await page.evaluate(topsInMain, "main article")).slice(
+				1,
+				1 + CHECKED_ROWS,
+			);
+			expect(skeletonRowTops.length).toBeGreaterThanOrEqual(CHECKED_ROWS);
+			rowTops.forEach((top, row) => {
+				expect(
+					Math.abs(top - (skeletonRowTops[row] ?? Number.NaN)),
+					`row ${row + 1}`,
+				).toBeLessThanOrEqual(ROW_SHIFT_PX);
+			});
 			// The skeleton's lead card stood where the real one lands
 			expect(skeletonTop).not.toBeNull();
 			expect(await page.evaluate(topInMain, "main article")).toBeCloseTo(
@@ -392,6 +481,35 @@ test.describe("story pictures", () => {
 			expect(await page.evaluate(shiftsSince, shellShifts)).toEqual([]);
 		});
 	}
+
+	test("at 1024×768 a 2-line lead title ends inside the first screen (AFE-R71)", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(SMALL_LAPTOP);
+		api.set("GET /api/feed", { status: 200, body: COLD_FEED });
+		api.set("GET /api/bid", billboardOnly);
+		await page.addInitScript(watchLayoutShifts);
+		await page.goto("/");
+		await expect.poll(() => isLoaded(page, COLD_LEAD_TITLE)).toBe(true);
+		// The top ad slot settles first: its height moves the lead
+		await expect
+			.poll(() => page.evaluate(msSinceLastShift), { intervals: [250] })
+			.toBeGreaterThan(SHELL_STILL_MS);
+		const title = page.getByRole("main").locator("article h2").first();
+		expect(await title.evaluate(lineCount)).toBe(2);
+		// The top banner, at its full size, is what pushes the lead down on the live site
+		const banner = page.locator("aside iframe").first();
+		await expect(banner).toBeVisible();
+		const bannerBox = await banner.boundingBox();
+		expect(bannerBox?.width).toBe(BILLBOARD.w);
+		expect(bannerBox?.height).toBe(BILLBOARD.h);
+		const box = await title.boundingBox();
+		expect(box).not.toBeNull();
+		expect((box?.y ?? Number.NaN) + (box?.height ?? 0)).toBeLessThanOrEqual(
+			SMALL_LAPTOP.height,
+		);
+	});
 
 	for (const width of [320, 375, 768, 1024, 1280]) {
 		test(`at ${width} px: no sideways scroll, and the picture leaves the title most of the row`, async ({
