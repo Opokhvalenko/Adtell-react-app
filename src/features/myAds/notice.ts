@@ -1,4 +1,5 @@
-import { isSessionExpired, myAdsErrorMessage } from "./api";
+import { isSessionExpired } from "@/lib/requestError";
+import { myAdsErrorMessage } from "./api";
 
 /** A message about the last action: shown in the live region or inside the delete dialog. */
 export type Notice = {

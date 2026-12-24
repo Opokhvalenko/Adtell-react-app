@@ -16,6 +16,7 @@ const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 const HTTP_BAD_REQUEST = 400;
+const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_SERVER_ERROR = 500;
@@ -62,6 +63,9 @@ const NEW_INPUT: SavedViewInput = {
 	groupBy: ["day", "adapter"],
 	metrics: ["count"],
 };
+
+/** The one refresh `apiFetch` tries after a 401. */
+const REFRESH = "/api/auth/refresh";
 
 const server = createFakeServer();
 const { sent, answer, expectSentOnce } = server;
@@ -285,6 +289,18 @@ describe("useSavedViews: save", () => {
 		expect(result.current.views).toEqual([]);
 	});
 
+	it("401 after the refresh: the session text, with Sign in", async () => {
+		const { result } = await renderLoaded([DAILY]);
+		const saving = press(() => result.current.saveView(NEW_INPUT));
+		await answer("POST", LIST, json(HTTP_UNAUTHORIZED, {}));
+		await answer("POST", REFRESH, json(HTTP_UNAUTHORIZED, {}));
+		expect(await saving).toEqual({
+			kind: "failed",
+			message: SAVED_VIEWS_ERROR_TEXT.session,
+			signIn: true,
+		});
+	});
+
 	it("400: not accepted, nothing asked again", async () => {
 		const { result } = await renderLoaded([DAILY]);
 		const saving = press(() => result.current.saveView(NEW_INPUT));
@@ -350,6 +366,19 @@ describe("useSavedViews: delete", () => {
 		await answer("DELETE", itemUrl(DAILY.id), json(HTTP_NOT_FOUND, {}));
 		expect(await deleting).toEqual({ kind: "deleted" });
 		expect(result.current.views).toEqual([]);
+	});
+
+	it("401 after the refresh: the session text, with Sign in, the view stays", async () => {
+		const { result } = await renderLoaded([DAILY]);
+		const deleting = press(() => result.current.deleteView(DAILY.id));
+		await answer("DELETE", itemUrl(DAILY.id), json(HTTP_UNAUTHORIZED, {}));
+		await answer("POST", REFRESH, json(HTTP_UNAUTHORIZED, {}));
+		expect(await deleting).toEqual({
+			kind: "failed",
+			message: SAVED_VIEWS_ERROR_TEXT.session,
+			signIn: true,
+		});
+		expect(result.current.views).toEqual([DAILY]);
 	});
 
 	it("500: the delete text, the view stays", async () => {

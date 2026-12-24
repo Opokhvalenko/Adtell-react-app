@@ -17,6 +17,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { NAV_TEXT } from "@/components/nav/navText";
 import { queryClient } from "@/lib/query";
 import { BUSY_TEXT } from "@/lib/requestError";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
@@ -235,7 +236,7 @@ describe("MyAdsPage — states", () => {
 			screen.queryByRole("button", { name: MY_ADS_TEXT.retry }),
 		).toBeNull();
 
-		fireEvent.click(button(MY_ADS_TEXT.signIn));
+		fireEvent.click(button(NAV_TEXT.signIn));
 		expect(useAuth.getState().isLoggedIn).toBe(false);
 		expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
 	});
@@ -426,7 +427,7 @@ describe("MyAdsPage — Pause / Resume", () => {
 			expect(liveRegion()).toHaveTextContent(MY_ADS_ERROR_TEXT.session),
 		);
 		expect(
-			within(liveRegion()).getByRole("button", { name: MY_ADS_TEXT.signIn }),
+			within(liveRegion()).getByRole("button", { name: NAV_TEXT.signIn }),
 		).toBeVisible();
 	});
 });
@@ -577,7 +578,7 @@ describe("MyAdsPage — Delete", () => {
 		const alert = await within(dialog).findByRole("alert");
 		expect(alert).toHaveTextContent(MY_ADS_ERROR_TEXT.session);
 		fireEvent.click(
-			within(alert).getByRole("button", { name: MY_ADS_TEXT.signIn }),
+			within(alert).getByRole("button", { name: NAV_TEXT.signIn }),
 		);
 		expect(useAuth.getState().isLoggedIn).toBe(false);
 		expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();

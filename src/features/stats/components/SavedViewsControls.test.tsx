@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NAV_TEXT } from "@/components/nav/navText";
 import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
 import { queryClient } from "@/lib/query";
 import { useAuth } from "@/store/auth";
@@ -27,6 +28,7 @@ const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 const HTTP_BAD_REQUEST = 400;
+const HTTP_UNAUTHORIZED = 401;
 const HTTP_CONFLICT = 409;
 
 const USER_A = "user-a";
@@ -777,5 +779,102 @@ describe("SavedViewsControls: delete", () => {
 		);
 		expect(select()).toHaveValue(DAILY.id);
 		expect(nameField()).toHaveValue(DAILY.name);
+	});
+});
+
+/** The one refresh `apiFetch` tries after a 401. */
+const REFRESH = "/api/auth/refresh";
+
+/** A string name matches the whole name, so «Please sign in again» never counts. */
+const signInButtons = () =>
+	screen.queryAllByRole("button", { name: NAV_TEXT.signIn });
+
+async function answerExpired(method: string, url: string) {
+	await answer(method, url, json(HTTP_UNAUTHORIZED, {}));
+	await answer("POST", REFRESH, json(HTTP_UNAUTHORIZED, {}));
+}
+
+async function saveExpired() {
+	typeName("New");
+	fireEvent.click(saveButton());
+	await answerExpired("POST", LIST);
+	await waitFor(() =>
+		expect(line()).toHaveTextContent(SAVED_VIEWS_ERROR_TEXT.session),
+	);
+}
+
+describe("SavedViewsControls: an expired session", () => {
+	it("a failed load offers Sign in in place of Try again", async () => {
+		renderBlock();
+		await answerExpired("GET", LIST);
+		expect(
+			await screen.findByText(SAVED_VIEWS_ERROR_TEXT.session),
+		).toBeVisible();
+		expect(
+			screen.queryByRole("button", { name: SAVED_VIEWS_TEXT.retry }),
+		).toBeNull();
+		expect(signInButtons()).toHaveLength(1);
+		fireEvent.click(signInButtons()[0]);
+		expect(useAuth.getState().isLoggedIn).toBe(false);
+	});
+
+	it("a failed save offers one Sign in beside the line, not inside it", async () => {
+		await renderLoaded([DAILY]);
+		await saveExpired();
+		expect(within(line()).queryByRole("button")).toBeNull();
+		expect(signInButtons()).toHaveLength(1);
+		fireEvent.click(signInButtons()[0]);
+		expect(useAuth.getState().isLoggedIn).toBe(false);
+	});
+
+	it("a failed delete offers one Sign in", async () => {
+		await renderLoaded([DAILY]);
+		load(DAILY);
+		fireEvent.click(deleteButton());
+		await answerExpired("DELETE", itemUrl(DAILY.id));
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_ERROR_TEXT.session),
+		);
+		expect(signInButtons()).toHaveLength(1);
+	});
+
+	it("a failed reload and a failed save: still one Sign in", async () => {
+		await renderLoaded([DAILY]);
+		act(() => {
+			void queryClient.invalidateQueries({ queryKey: savedViewsKey(USER_A) });
+		});
+		await answerExpired("GET", LIST);
+		expect(
+			await screen.findByText(SAVED_VIEWS_ERROR_TEXT.session),
+		).toBeVisible();
+		await saveExpired();
+		expect(signInButtons()).toHaveLength(1);
+	});
+
+	it("another failure of a save offers no Sign in", async () => {
+		await renderLoaded([DAILY]);
+		typeName("New");
+		fireEvent.click(saveButton());
+		await answer("POST", LIST, json(HTTP_BAD_REQUEST, {}));
+		await waitFor(() =>
+			expect(line()).toHaveTextContent(SAVED_VIEWS_ERROR_TEXT.notAccepted),
+		);
+		expect(signInButtons()).toHaveLength(0);
+	});
+
+	it("typing a name takes Sign in away with the line", async () => {
+		await renderLoaded([DAILY]);
+		await saveExpired();
+		typeName("Newer");
+		expect(line()).toHaveTextContent("");
+		expect(signInButtons()).toHaveLength(0);
+	});
+
+	it("loading a view takes Sign in away with the line", async () => {
+		await renderLoaded([DAILY]);
+		await saveExpired();
+		load(DAILY);
+		expect(line()).toHaveTextContent("");
+		expect(signInButtons()).toHaveLength(0);
 	});
 });

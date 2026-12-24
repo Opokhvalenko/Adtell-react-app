@@ -118,6 +118,15 @@ html.dark {
     var(--app-surface);
 }
 
+/* A message row in a table wider than the screen: its content stays in the visible part and wraps
+   there, so the text and its button need no sideways scroll. Needs an `@container` scroll frame;
+   the 2 × 4 spacing is the cell's `p-4` on both sides. */
+@utility table-message {
+  position: sticky;
+  left: --spacing(4);
+  max-width: calc(100cqw - --spacing(8));
+}
+
 @layer base {
   body { @apply bg-page text-fg antialiased; }
 }

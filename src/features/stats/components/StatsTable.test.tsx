@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NAV_TEXT } from "@/components/nav/navText";
+import { HTTP_TOO_MANY, HTTP_UNAUTHORIZED } from "@/lib/requestError";
+import { useAuth } from "@/store/auth";
+import { StatsRequestError } from "../api";
 import { useColumns } from "../hooks/useColumns";
 import {
 	GROUP_KEYS,
@@ -194,6 +198,65 @@ describe("StatsTable", () => {
 		fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
 		expect(onRetry).toHaveBeenCalledTimes(1);
 	});
+});
+
+const HTTP_UNAVAILABLE = 503;
+
+describe("StatsTable on an expired session", () => {
+	beforeEach(() => {
+		useAuth.setState({ isLoggedIn: true, isLoading: false, userId: "u1" });
+	});
+
+	it("offers Sign in in place of Try again, which ends the session and retries nothing", () => {
+		const onRetry = vi.fn();
+		render(
+			<Table
+				data={[]}
+				error={new StatsRequestError(HTTP_UNAUTHORIZED)}
+				onRetry={onRetry}
+			/>,
+		);
+		const alert = screen.getByRole("alert");
+		expect(
+			within(alert).queryByRole("button", { name: "Try again" }),
+		).toBeNull();
+		fireEvent.click(
+			within(alert).getByRole("button", { name: NAV_TEXT.signIn }),
+		);
+		expect(useAuth.getState().isLoggedIn).toBe(false);
+		expect(onRetry).not.toHaveBeenCalled();
+	});
+
+	it("offers Sign in even when the page passes no retry", () => {
+		render(
+			<Table data={[]} error={new StatsRequestError(HTTP_UNAUTHORIZED)} />,
+		);
+		expect(
+			within(screen.getByRole("alert")).getByRole("button", {
+				name: NAV_TEXT.signIn,
+			}),
+		).toBeVisible();
+	});
+
+	it.each([HTTP_TOO_MANY, HTTP_UNAVAILABLE])(
+		"a %i keeps Try again and has no Sign in",
+		(status) => {
+			render(
+				<Table
+					data={[]}
+					error={new StatsRequestError(status)}
+					onRetry={vi.fn()}
+				/>,
+			);
+			const alert = screen.getByRole("alert");
+			expect(
+				within(alert).getByRole("button", { name: "Try again" }),
+			).toBeVisible();
+			expect(
+				within(alert).queryByRole("button", { name: NAV_TEXT.signIn }),
+			).toBeNull();
+		},
+	);
 });
 
 // Sample rows from the plan (§3): known, unknown, prototype and empty names, a day that does not exist

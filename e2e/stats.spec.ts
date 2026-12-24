@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { ApiMock } from "./fixtures";
 import {
 	expect,
@@ -8,6 +8,7 @@ import {
 	signIn,
 	test,
 } from "./fixtures";
+import { USER } from "./mockData";
 
 const STATS = "GET /api/analytics/stats";
 const HTTP_OK = 200;
@@ -216,6 +217,7 @@ test.describe("Stats", () => {
 const EXPORT = "GET /api/analytics/stats/export";
 const HTTP_UNAVAILABLE = 503;
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_BAD_REQUEST = 400;
 /** What the backend sends: BOM, CRLF, a Cyrillic and emoji cell. */
 const CSV_FILE = Buffer.concat([
 	Buffer.from([0xef, 0xbb, 0xbf]),
@@ -240,6 +242,11 @@ const csvButton = (page: Page) =>
 	page.getByRole("button", { name: "CSV", exact: true });
 const notice = (page: Page) =>
 	page.locator("output").filter({ hasText: /CSV/ });
+/** Exact: «Please sign in again» also contains «sign in», and the header has its own Sign in. */
+const exportSignIn = (page: Page) =>
+	page
+		.getByTestId("export-notice")
+		.getByRole("button", { name: "Sign in", exact: true });
 
 test.describe("Stats CSV export", () => {
 	test("saves the backend's file byte for byte, named by the range on screen", async ({
@@ -298,6 +305,7 @@ test.describe("Stats CSV export", () => {
 			),
 		).toBeVisible();
 		expect(downloaded).toBe(false);
+		await expect(exportSignIn(page)).toHaveCount(0);
 		await expect(csvButton(page)).not.toHaveAttribute("aria-disabled");
 	});
 
@@ -325,34 +333,57 @@ test.describe("Stats CSV export", () => {
 	});
 
 	for (const size of [SMALL_PHONE, PHONE]) {
-		test(`at ${size.width} px the longest notice moves neither the table nor its own first line`, async ({
+		test(`at ${size.width} px the longest notice and its Sign in move neither the table nor its own first line`, async ({
 			page,
 			api,
 		}) => {
-			await page.setViewportSize(size);
-			await openStats(page, api);
-			api.set(EXPORT, {
-				status: HTTP_UNAUTHORIZED,
-				body: { error: "Unauthorized" },
-			});
-			const release = api.hold(EXPORT);
-			const before = await frame(page).boundingBox();
-			await csvButton(page).click();
-			// One line while it is prepared, two once it fails: the text starts at the same place
-			await expect(notice(page)).toHaveText("Preparing the CSV…");
-			await expect(notice(page)).toHaveCount(1);
-			const preparing = await notice(page).boundingBox();
-			release();
-			await expect(notice(page)).toHaveText(
-				"CSV not downloaded: your session has expired. Please sign in again.",
-			);
-			const failed = await notice(page).boundingBox();
-			expect(failed?.y).toBe(preparing?.y);
-			const after = await frame(page).boundingBox();
-			expect(after?.y).toBe(before?.y);
+			await longestNoticeKeepsPlace(page, api, size);
 		});
 	}
 });
+
+// A touch screen gives text buttons 44 px: the Sign in inside the sentence must not get them
+test.describe("Stats CSV export on touch", () => {
+	test.use({ hasTouch: true, isMobile: true });
+	for (const size of [SMALL_PHONE, PHONE]) {
+		test(`at ${size.width} px the longest notice and its Sign in move neither the table nor its own first line`, async ({
+			page,
+			api,
+		}) => {
+			await longestNoticeKeepsPlace(page, api, size);
+		});
+	}
+});
+
+/** The 401 notice wraps to two lines on a phone and ends with Sign in, inside the reserved space. */
+async function longestNoticeKeepsPlace(
+	page: Page,
+	api: ApiMock,
+	size: { width: number; height: number },
+): Promise<void> {
+	await page.setViewportSize(size);
+	await openStats(page, api);
+	api.set(EXPORT, {
+		status: HTTP_UNAUTHORIZED,
+		body: { error: "Unauthorized" },
+	});
+	const release = api.hold(EXPORT);
+	const before = await frame(page).boundingBox();
+	await csvButton(page).click();
+	// One line while it is prepared, two once it fails: the text starts at the same place
+	await expect(notice(page)).toHaveText("Preparing the CSV…");
+	await expect(notice(page)).toHaveCount(1);
+	const preparing = await notice(page).boundingBox();
+	release();
+	await expect(notice(page)).toHaveText(
+		"CSV not downloaded: your session has expired. Please sign in again.",
+	);
+	await expect(exportSignIn(page)).toBeVisible();
+	const failed = await notice(page).boundingBox();
+	expect(failed?.y).toBe(preparing?.y);
+	const after = await frame(page).boundingBox();
+	expect(after?.y).toBe(before?.y);
+}
 
 const LIST_VIEWS = `GET ${SAVED_VIEWS}`;
 const ADD_VIEW = `POST ${SAVED_VIEWS}`;
@@ -645,6 +676,136 @@ test.describe("Stats saved views", () => {
 				(el) => el.scrollWidth - el.clientWidth,
 			);
 			expect(sideways).toBeLessThanOrEqual(0);
+		});
+	}
+});
+
+const STATS_ROWS = {
+	status: HTTP_OK,
+	body: [{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1.25 }],
+};
+const UNAUTHORIZED = {
+	status: HTTP_UNAUTHORIZED,
+	body: { error: "Unauthorized" },
+};
+const SESSION_TEXT = "Your session has expired. Please sign in again.";
+const RANGE_TEXT = "Choose a valid date range of up to 90 days.";
+/** Exact: «Please sign in again» also contains «sign in». */
+const signInIn = (scope: Locator) =>
+	scope.getByRole("button", { name: "Sign in", exact: true });
+
+/** Box edges are fractions of a pixel: allow for rounding. */
+const SUBPIXEL = 1;
+/** A sideways scroll of the table frame, as a reader on a phone makes to see more columns. */
+const SCROLLED_PX = 120;
+
+/** The element lies inside the part of the table frame on screen, so no scrolling is needed. */
+async function expectInFrame(page: Page, target: Locator): Promise<void> {
+	const box = await target.boundingBox();
+	const frameBox = await frame(page).boundingBox();
+	if (!box || !frameBox) throw new Error("no box");
+	expect(box.x).toBeGreaterThanOrEqual(frameBox.x - SUBPIXEL);
+	expect(box.x + box.width).toBeLessThanOrEqual(
+		frameBox.x + frameBox.width + SUBPIXEL,
+	);
+}
+
+test.describe("Stats after the session ended", () => {
+	test("the table and Saved views offer Sign in; signing in brings the reader back to Statistics", async ({
+		page,
+		api,
+	}) => {
+		await signIn(page, api);
+		api.set(STATS, UNAUTHORIZED);
+		api.set(LIST_VIEWS, UNAUTHORIZED);
+		await page.goto("/stats");
+
+		const alert = frame(page).getByRole("alert");
+		await expect(alert).toContainText(SESSION_TEXT);
+		await expect(signInIn(alert)).toBeVisible();
+		await expect(
+			alert.getByRole("button", { name: "Try again", exact: true }),
+		).toHaveCount(0);
+		await expect(savedViews(page)).toContainText(SESSION_TEXT);
+		await expect(signInIn(savedViews(page))).toBeVisible();
+		await expect(
+			savedViews(page).getByRole("button", { name: "Try again", exact: true }),
+		).toHaveCount(0);
+
+		// The backend takes the new session
+		api.set(STATS, STATS_ROWS);
+		api.set(LIST_VIEWS, { status: HTTP_OK, body: { items: [] } });
+		await signInIn(alert).click();
+		await expect(page).toHaveURL("/login");
+		// Through the form, as the reader does: a new page load would lose where they came from
+		const main = page.getByRole("main");
+		await main.getByLabel("Email", { exact: true }).fill(USER.email);
+		await main.getByLabel("Password", { exact: true }).fill("Correct-horse-1");
+		await signInIn(main).click();
+
+		await expect(page).toHaveURL("/stats");
+		await expect(
+			frame(page).getByRole("cell", { name: "Bid won" }),
+		).toBeVisible();
+		await expect(page.getByText(SESSION_TEXT)).toHaveCount(0);
+	});
+
+	for (const size of [SMALL_PHONE, PHONE]) {
+		for (const { status, button, message } of [
+			{ status: UNAUTHORIZED, button: "Sign in", message: SESSION_TEXT },
+			// A 400 is not retried, so «Try again» shows at once
+			{
+				status: { status: HTTP_BAD_REQUEST, body: {} },
+				button: "Try again",
+				message: RANGE_TEXT,
+			},
+		]) {
+			test(`at ${size.width} px the table's ${button} and its message are in view without scrolling the table`, async ({
+				page,
+				api,
+			}) => {
+				await page.setViewportSize(size);
+				await signIn(page, api);
+				api.set(STATS, status);
+				await page.goto("/stats");
+
+				const alert = frame(page).getByRole("alert");
+				const action = alert.getByRole("button", { name: button, exact: true });
+				await expect(action).toBeVisible();
+				const text = alert.getByText(message, { exact: true });
+				expect(await frame(page).evaluate((el) => el.scrollLeft)).toBe(0);
+				await expectInFrame(page, action);
+				await expectInFrame(page, text);
+
+				// It stays in view while the reader scrolls the table sideways
+				await frame(page).evaluate((el, px) => {
+					el.scrollLeft = px;
+				}, SCROLLED_PX);
+				expect(await frame(page).evaluate((el) => el.scrollLeft)).toBe(
+					SCROLLED_PX,
+				);
+				await expectInFrame(page, action);
+				await expectInFrame(page, text);
+			});
+		}
+	}
+
+	for (const size of [SMALL_PHONE, PHONE, DESKTOP]) {
+		test(`at ${size.width} px a save that finds the session gone offers Sign in and keeps the table in place`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openViews(page, api);
+			api.set(ADD_VIEW, UNAUTHORIZED);
+			const before = await tableTop(page);
+			await viewName(page).fill("Weekly");
+			await saveButton(page).click();
+
+			await expect(viewsNotice(page)).toHaveText(SESSION_TEXT);
+			await expect(signInIn(savedViews(page))).toHaveCount(1);
+			await expect(signInIn(viewsNotice(page))).toHaveCount(0);
+			expect(await tableTop(page)).toBe(before);
 		});
 	}
 });

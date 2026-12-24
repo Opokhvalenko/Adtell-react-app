@@ -1,6 +1,8 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { SignInAgain } from "@/features/auth/SignInAgain";
+import { isSessionExpired } from "@/lib/requestError";
 import { STATS_ROW_LIMIT, type StatsQuery, statsErrorMessage } from "./api";
 import { ChartModal } from "./components/ChartModal";
 import { Controls, ExportActions } from "./components/Controls";
@@ -35,6 +37,10 @@ const PAGE_TEXT = {
 
 /** Stable empty list: a new `[]` on every render would re-run the memos below. */
 const NO_ROWS: StatRow[] = [];
+
+/** The copy or export message. `signIn`: the export found the session gone. */
+type Notice = { text: string; signIn?: boolean };
+const NO_NOTICE: Notice = { text: "" };
 /** All metrics are requested once, so the tiles always have totals and a toggle does not refetch. */
 const ALL_METRICS = [...METRIC_KEYS];
 
@@ -66,7 +72,7 @@ export default function StatsPage() {
 		addDays(utcToday(), -DEFAULT_RANGE_DAYS),
 	);
 	// One polite line for the copy and export messages; the latest one wins
-	const [notice, setNotice] = useState("");
+	const [notice, setNotice] = useState<Notice>(NO_NOTICE);
 	// Always canonical (`groupByParam`), so equal choices are equal strings for the query key
 	const [groupBy, setGroupBy] = useState(() => groupByParam(GROUP_KEYS));
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
@@ -156,7 +162,7 @@ export default function StatsPage() {
 
 	// A notice about the previous filters (range, Group by, shown metrics) must not stay under new ones
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change only
-	useEffect(() => setNotice(""), [from, to, groupBy, metricsKey]);
+	useEffect(() => setNotice(NO_NOTICE), [from, to, groupBy, metricsKey]);
 
 	// The filters on screen, Group by before its debounce: an export or copy pressed under other
 	// filters keeps its file or clipboard text but not its notice
@@ -173,8 +179,14 @@ export default function StatsPage() {
 	const { exportStats, exporting } = useStatsExport({
 		isCurrent: (q) => filtersKeyRef.current === statsFiltersKey(q),
 		onDone: ({ rowLimitReached }) =>
-			setNotice(rowLimitReached ? EXPORT_NOTICE.mayBeMore : EXPORT_NOTICE.done),
-		onFailed: (e) => setNotice(EXPORT_NOTICE.failed(statsErrorMessage(e))),
+			setNotice({
+				text: rowLimitReached ? EXPORT_NOTICE.mayBeMore : EXPORT_NOTICE.done,
+			}),
+		onFailed: (e) =>
+			setNotice({
+				text: EXPORT_NOTICE.failed(statsErrorMessage(e)),
+				signIn: isSessionExpired(e),
+			}),
 	});
 
 	function toggleMetric(m: MetricKey) {
@@ -197,11 +209,11 @@ export default function StatsPage() {
 			groupBy: debouncedGroupBy,
 			metrics: selectedMetrics,
 		};
-		if (exportStats(q)) setNotice(EXPORT_NOTICE.preparing);
+		if (exportStats(q)) setNotice({ text: EXPORT_NOTICE.preparing });
 	};
 	const copyCSV = async () => {
 		// Clear first, so the same message is announced again on a second copy
-		setNotice("");
+		setNotice(NO_NOTICE);
 		const pressedKey = filtersKey;
 		let copied = true;
 		try {
@@ -212,7 +224,7 @@ export default function StatsPage() {
 			copied = false;
 		}
 		if (filtersKeyRef.current !== pressedKey) return;
-		setNotice(copied ? COPY_TEXT.done : COPY_TEXT.failed);
+		setNotice({ text: copied ? COPY_TEXT.done : COPY_TEXT.failed });
 	};
 
 	return (
@@ -264,7 +276,17 @@ export default function StatsPage() {
 				    lines on a phone, where the longest export notice wraps; there the text starts at the
 				    top, so one line and two lines begin at the same place (e2e checks both) */}
 				<div className="flex min-h-10 flex-wrap content-start items-start gap-x-4 text-sm text-muted sm:min-h-5 sm:content-normal sm:items-center">
-					<output>{notice}</output>
+					{/* One flex item, so Sign in follows the text inside the reserved lines; beside the
+					    polite line, not in it, so only the message is read out */}
+					<span data-testid="export-notice">
+						<output>{notice.text}</output>
+						{notice.signIn && (
+							<>
+								{" "}
+								<SignInAgain variant="inline" />
+							</>
+						)}
+					</span>
 					{refreshing && (
 						<span className="flex items-center gap-1.5">
 							<LoaderCircle

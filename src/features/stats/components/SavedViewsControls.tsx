@@ -2,6 +2,9 @@ import { LoaderCircle, Save, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
+import { TEXT_BUTTON_CLASSES } from "@/components/ui/textButton";
+import { SignInAgain } from "@/features/auth/SignInAgain";
+import { isSessionExpired } from "@/lib/requestError";
 import { useAuth } from "@/store/auth";
 import { type SavedView, savedViewsErrorMessage } from "../savedViewsApi";
 import { SAVED_VIEWS_TEXT } from "../savedViewsText";
@@ -23,13 +26,11 @@ type SavedViewsControlsProps = {
 	onLoad: (view: SavedView) => void;
 };
 
-type Notice = { text: string; error: boolean };
+/** `signIn`: a write found the session gone, so «Sign in» stands beside the text. */
+type Notice = { text: string; error: boolean; signIn?: boolean };
 type Pressed = "save" | "delete" | null;
 
 const NO_NOTICE: Notice = { text: "", error: false };
-
-const RETRY_CLASSES =
-	"rounded-control font-medium text-accent-ink underline pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 function sameKeys(a: readonly string[], b: readonly string[]): boolean {
 	return a.length === b.length && a.every((key, i) => key === b[i]);
@@ -86,6 +87,8 @@ function SavedViewsBlock({
 	const showDeleteHint = deleteHint && shownView === undefined;
 	// A failed background reload keeps the list usable; its line stays next to any write result
 	const loadFailed = query.isError;
+	// A reload cannot bring a dead session back: the line offers Sign in instead of Try again
+	const loadExpired = loadFailed && isSessionExpired(query.error);
 	// Any reload while the error shows: Try again waits for it (one request at a time)
 	const reloading = loadFailed && query.isFetching;
 	// Only a reload the user asked for clears the text, so its failure is announced again; a
@@ -139,7 +142,11 @@ function SavedViewsBlock({
 		setPressed(null);
 		if (outcome.kind === "ignored") return;
 		if (outcome.kind === "failed") {
-			setNotice({ text: outcome.message, error: true });
+			setNotice({
+				text: outcome.message,
+				error: true,
+				signIn: outcome.signIn === true,
+			});
 			return;
 		}
 		if (editsRef.current === edits) {
@@ -169,7 +176,11 @@ function SavedViewsBlock({
 		setPressed(null);
 		if (outcome.kind === "ignored") return;
 		if (outcome.kind === "failed") {
-			setNotice({ text: outcome.message, error: true });
+			setNotice({
+				text: outcome.message,
+				error: true,
+				signIn: outcome.signIn === true,
+			});
 			return;
 		}
 		// A pointer still over the button (no blur after a click in Safari) must not bring the hint
@@ -290,13 +301,23 @@ function SavedViewsBlock({
 						{SAVED_VIEWS_TEXT.deleteHint}
 					</p>
 				)}
-				{/* Clamped on screen only: a screen reader still reads the whole text */}
-				<p
-					role="status"
-					className={`line-clamp-2 wrap-anywhere ${notice.error ? "text-danger" : "text-muted"}`}
-				>
-					{notice.text}
-				</p>
+				{/* Sign in beside the line, not under it: the block grows to the taller of the two,
+				    so the table stays put; outside the status, so it is not read out with the text */}
+				<div className="flex items-start gap-2">
+					{/* Clamped on screen only: a screen reader still reads the whole text */}
+					<p
+						role="status"
+						className={`min-w-0 flex-1 line-clamp-2 wrap-anywhere ${notice.error ? "text-danger" : "text-muted"}`}
+					>
+						{notice.text}
+					</p>
+					{/* One Sign in: the load line below offers it when the list also found the session gone */}
+					{notice.signIn && !loadExpired && (
+						<span className="shrink-0">
+							<SignInAgain variant="link" />
+						</span>
+					)}
+				</div>
 				<div className="flex items-center gap-2">
 					{/* Always mounted: a live region inserted with its text is often not announced */}
 					<p aria-live="polite" className="text-danger">
@@ -305,10 +326,11 @@ function SavedViewsBlock({
 							? savedViewsErrorMessage(query.error, "load")
 							: ""}
 					</p>
-					{loadFailed && (
+					{loadExpired && <SignInAgain variant="link" />}
+					{loadFailed && !loadExpired && (
 						<button
 							type="button"
-							className={RETRY_CLASSES}
+							className={TEXT_BUTTON_CLASSES}
 							// The error stays until a reload succeeds: say it runs, and send one at a time
 							aria-disabled={reloading || undefined}
 							aria-busy={reloading || undefined}
