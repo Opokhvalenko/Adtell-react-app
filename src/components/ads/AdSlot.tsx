@@ -66,7 +66,8 @@ function renderFallbackAd(element: HTMLElement) {
 	const box = document.createElement("div");
 	box.className =
 		"flex h-full w-full items-center justify-center text-xs text-muted";
-	box.dataset.adFallback = "";
+	// The page it was drawn on: the ad module keeps such a bar for the rest of that page view
+	box.dataset.adFallback = window.location.pathname;
 	box.textContent = AD_SLOT_TEXT.empty;
 	// The bar's height includes its frame
 	element.style.boxSizing = "border-box";
