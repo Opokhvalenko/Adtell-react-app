@@ -12,7 +12,7 @@ import {
 	type MetricKey,
 	type StatRow,
 } from "../types";
-import { DEFAULT_PAGE_SIZE, StatsTable } from "./StatsTable";
+import { DEFAULT_PAGE_SIZE, StatsTable, TABLE_TEXT } from "./StatsTable";
 
 const METRICS_SHOWN: MetricKey[] = ["count", "wins"];
 /** Column order of `useColumns`: day, event, adapter, then the selected metrics. */
@@ -24,12 +24,16 @@ function Table({
 	groupKeys = GROUP_KEYS,
 	error,
 	onRetry,
+	retrying,
+	isLoading,
 }: {
 	data: StatRow[];
 	metrics?: MetricKey[];
 	groupKeys?: readonly GroupKey[];
 	error?: unknown;
 	onRetry?: () => void;
+	retrying?: boolean;
+	isLoading?: boolean;
 }) {
 	const { columns } = useColumns(groupKeys, metrics);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
@@ -40,6 +44,8 @@ function Table({
 			selectedMetrics={metrics}
 			error={error}
 			onRetry={onRetry}
+			retrying={retrying}
+			isLoading={isLoading}
 			pageSize={pageSize}
 			setPageSize={setPageSize}
 		/>
@@ -257,6 +263,129 @@ describe("StatsTable on an expired session", () => {
 			).toBeNull();
 		},
 	);
+});
+
+// More rows than one page of 25, so the footer has a page 2
+const ROW_COUNT = 33;
+const MANY_ROWS: StatRow[] = Array.from({ length: ROW_COUNT }, (_, i) => ({
+	day: "2026-12-09",
+	event: "bidWon",
+	adapter: `ad-${i}`,
+	count: i,
+}));
+const FIRST_PAGE = `1–25 of ${ROW_COUNT}`;
+const SECOND_PAGE = `26–${ROW_COUNT} of ${ROW_COUNT}`;
+const NO_PAGE = "0 of 0";
+const FAILED = new StatsRequestError(HTTP_UNAVAILABLE);
+
+function previousButton(): HTMLElement {
+	return screen.getByRole("button", { name: "Previous page" });
+}
+
+function nextButton(): HTMLElement {
+	return screen.getByRole("button", { name: "Next page" });
+}
+
+/** Footer says «0 of 0» and neither button moves through rows nobody sees. */
+function expectNoPage(): void {
+	expect(screen.getByText(NO_PAGE, { exact: true })).toBeVisible();
+	expect(previousButton()).toBeDisabled();
+	expect(nextButton()).toBeDisabled();
+}
+
+// The query keeps the old rows when a refetch fails; the table shows only its error row then
+describe("StatsTable footer under the error row", () => {
+	beforeEach(() => {
+		useAuth.setState({ isLoggedIn: true, isLoading: false, userId: "u1" });
+	});
+
+	it("an error over kept rows: «0 of 0», Previous and Next off", () => {
+		render(<Table data={MANY_ROWS} error={FAILED} onRetry={vi.fn()} />);
+		expect(screen.getByRole("alert")).toBeVisible();
+		expectNoPage();
+	});
+
+	it("an expired session over kept rows: the same", () => {
+		render(
+			<Table
+				data={MANY_ROWS}
+				error={new StatsRequestError(HTTP_UNAUTHORIZED)}
+			/>,
+		);
+		expectNoPage();
+	});
+
+	it("«Trying again…» over kept rows: the same", () => {
+		render(
+			<Table data={MANY_ROWS} error={FAILED} onRetry={vi.fn()} retrying />,
+		);
+		expect(screen.getByRole("alert")).toHaveTextContent(TABLE_TEXT.retrying);
+		expectNoPage();
+	});
+
+	it("the same rows back after the error: the count and Next come back", () => {
+		const { rerender } = render(
+			<Table data={MANY_ROWS} error={FAILED} onRetry={vi.fn()} />,
+		);
+		rerender(<Table data={MANY_ROWS} />);
+		expect(screen.getByText(FIRST_PAGE, { exact: true })).toBeVisible();
+		expect(previousButton()).toBeDisabled();
+		expect(nextButton()).toBeEnabled();
+	});
+
+	it("page 2, an error, then the same rows: back on page 2", () => {
+		const { rerender } = render(<Table data={MANY_ROWS} />);
+		fireEvent.click(nextButton());
+		expect(screen.getByText(SECOND_PAGE, { exact: true })).toBeVisible();
+		rerender(<Table data={MANY_ROWS} error={FAILED} onRetry={vi.fn()} />);
+		expectNoPage();
+		rerender(<Table data={MANY_ROWS} />);
+		expect(screen.getByText(SECOND_PAGE, { exact: true })).toBeVisible();
+		expect(previousButton()).toBeEnabled();
+	});
+
+	it("a first-load error with no rows: «0 of 0», both off", () => {
+		render(<Table data={[]} error={FAILED} onRetry={vi.fn()} />);
+		expectNoPage();
+	});
+
+	it("no rows and no error: the empty row, «0 of 0», both off", () => {
+		render(<Table data={[]} />);
+		expect(screen.getByText(TABLE_TEXT.empty)).toBeVisible();
+		expectNoPage();
+	});
+
+	it("loading, also with an old error: «0 of 0», both off", () => {
+		const { rerender } = render(<Table data={[]} isLoading />);
+		expectNoPage();
+		rerender(<Table data={[]} isLoading error={FAILED} />);
+		expect(screen.getByText(TABLE_TEXT.loading)).toBeVisible();
+		expectNoPage();
+	});
+
+	it("a filter, then an error: «0 of 0», not the filtered count", () => {
+		const { rerender } = render(<Table data={MANY_ROWS} />);
+		fireEvent.change(screen.getByRole("textbox", { name: "Filter Adapter" }), {
+			target: { value: "ad-1" },
+		});
+		expect(screen.getByText("1–11 of 11", { exact: true })).toBeVisible();
+		rerender(<Table data={MANY_ROWS} error={FAILED} onRetry={vi.fn()} />);
+		expectNoPage();
+	});
+
+	it("Rows per page still works under the error and moves nothing", () => {
+		const { rerender } = render(
+			<Table data={MANY_ROWS} error={FAILED} onRetry={vi.fn()} />,
+		);
+		const select = screen.getByRole("combobox", { name: TABLE_TEXT.rows });
+		expect(select).toBeEnabled();
+		fireEvent.change(select, { target: { value: "50" } });
+		expectNoPage();
+		rerender(<Table data={MANY_ROWS} />);
+		expect(
+			screen.getByText(`1–${ROW_COUNT} of ${ROW_COUNT}`, { exact: true }),
+		).toBeVisible();
+	});
 });
 
 // Sample rows from the plan (§3): known, unknown, prototype and empty names, a day that does not exist
