@@ -5,6 +5,7 @@ import { USER } from "./mockData";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_SERVICE_UNAVAILABLE = 503;
 /** Sub-pixel rounding between two layouts of the same box. */
 const SAME_WIDTH_PX = 1;
 const HTTP_BAD_REQUEST = 400;
@@ -377,8 +378,27 @@ test.describe("touch targets are 44 px on a touch screen (DES14-13)", () => {
 	}
 });
 
+/** What the held session check answers: signed in by default. */
+const SIGNED_IN_ANSWER = { status: HTTP_OK, body: USER };
+/** Answers that end the check signed out: the session has expired, or the server is down. */
+const SIGNED_OUT_ANSWERS = [
+	{
+		name: "an expired session",
+		status: HTTP_UNAUTHORIZED,
+		body: { error: "Unauthorized" },
+	},
+	{
+		name: "a server that is down",
+		status: HTTP_SERVICE_UNAVAILABLE,
+		body: { error: "Service Unavailable" },
+	},
+];
+
 /** Holds the session check open until `release` is called. Registered after the fixture's handler, so it answers /me first. */
-async function holdSession(page: Page): Promise<() => void> {
+async function holdSession(
+	page: Page,
+	answer: { status: number; body: unknown } = SIGNED_IN_ANSWER,
+): Promise<() => void> {
 	let release = () => {};
 	const held = new Promise<void>((resolve) => {
 		release = resolve;
@@ -386,9 +406,9 @@ async function holdSession(page: Page): Promise<() => void> {
 	await page.route("**/api/auth/me", async (route) => {
 		await held;
 		await route.fulfill({
-			status: HTTP_OK,
+			status: answer.status,
 			contentType: "application/json",
-			body: JSON.stringify(USER),
+			body: JSON.stringify(answer.body),
 		});
 	});
 	return release;
@@ -638,6 +658,37 @@ test.describe("with a mouse every size stays as it was", () => {
 /** The layout shift so far, counting shifts still queued in the observer. */
 type ShiftWindow = Window & { __cls?: () => number };
 
+/** Sums layout shifts not caused by input (as CLS does) from the first paint on. */
+async function trackShifts(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const w = window as ShiftWindow;
+		let total = 0;
+		const add = (entries: PerformanceEntryList) => {
+			for (const entry of entries) {
+				const shift = entry as PerformanceEntry & {
+					value: number;
+					hadRecentInput: boolean;
+				};
+				if (!shift.hadRecentInput) total += shift.value;
+			}
+		};
+		const observer = new PerformanceObserver((list) => add(list.getEntries()));
+		observer.observe({ type: "layout-shift", buffered: true });
+		w.__cls = () => {
+			add(observer.takeRecords());
+			return total;
+		};
+	});
+}
+
+/** The shifts so far; one more frame first, so a shift from the last render is recorded too. */
+async function readShifts(page: Page): Promise<number> {
+	return page.evaluate(async () => {
+		await new Promise((done) => requestAnimationFrame(() => done(null)));
+		return (window as ShiftWindow).__cls?.() ?? Number.NaN;
+	});
+}
+
 test.describe("opening a tool page while the session is checked (DES14-12)", () => {
 	for (const width of [PHONE_WIDTH, XL_WIDTH]) {
 		test(`/ads/mine at ${width}: header stays, the footer stays below, no jump`, async ({
@@ -647,27 +698,7 @@ test.describe("opening a tool page while the session is checked (DES14-12)", () 
 			await page.setViewportSize({ width, height: DESKTOP_HEIGHT });
 			await signIn(page, api);
 			serveTools(api);
-			await page.addInitScript(() => {
-				const w = window as ShiftWindow;
-				let total = 0;
-				const add = (entries: PerformanceEntryList) => {
-					for (const entry of entries) {
-						const shift = entry as PerformanceEntry & {
-							value: number;
-							hadRecentInput: boolean;
-						};
-						if (!shift.hadRecentInput) total += shift.value;
-					}
-				};
-				const observer = new PerformanceObserver((list) =>
-					add(list.getEntries()),
-				);
-				observer.observe({ type: "layout-shift", buffered: true });
-				w.__cls = () => {
-					add(observer.takeRecords());
-					return total;
-				};
-			});
+			await trackShifts(page);
 			const release = await holdSession(page);
 			await page.goto("/ads/mine");
 
@@ -683,12 +714,72 @@ test.describe("opening a tool page while the session is checked (DES14-12)", () 
 			await expect(
 				page.getByRole("row", { name: /Winter banner/ }),
 			).toBeVisible();
-			// One more frame, so a shift from the last render is recorded too
-			const cls = await page.evaluate(async () => {
-				await new Promise((done) => requestAnimationFrame(() => done(null)));
-				return (window as ShiftWindow).__cls?.() ?? Number.NaN;
+			expect(await readShifts(page)).toBeLessThanOrEqual(CLS_LIMIT);
+		});
+	}
+});
+
+/** Chrome marks shifts within 500 ms of a tap as `hadRecentInput` and leaves them out of CLS. */
+const PAST_RECENT_INPUT_MS = 600;
+
+test.describe("the phone menu opened while the session is checked", () => {
+	test.use({ hasTouch: true, isMobile: true });
+
+	test("the signed-in links take their places without moving the page", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize({ width: PHONE_WIDTH, height: DESKTOP_HEIGHT });
+		await signIn(page, api);
+		await trackShifts(page);
+		const release = await holdSession(page);
+		// No ads on this page: only the menu can move it
+		await page.goto("/privacy");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await page.getByRole("button", { name: "Menu", exact: true }).click();
+		const panel = page.getByRole("navigation", { name: "Main menu" });
+		const placeholders = panel.getByTestId("nav-placeholder");
+		await expect(placeholders.first()).toBeVisible();
+		// The words keep the size but are not seen
+		await expect(placeholders.first().locator("span").last()).toHaveCSS(
+			"visibility",
+			"hidden",
+		);
+		const main = page.getByRole("main");
+		const before = await main.evaluate((el) => el.getBoundingClientRect().top);
+		// A shift right after the tap would not count as CLS and the check below would pass for nothing
+		await page.waitForTimeout(PAST_RECENT_INPUT_MS);
+
+		release();
+		await expect(panel.getByRole("link", { name: "Stats" })).toBeVisible();
+		await expect(placeholders).toHaveCount(0);
+		const after = await main.evaluate((el) => el.getBoundingClientRect().top);
+		expect(Math.abs(after - before)).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
+		expect(await readShifts(page)).toBeLessThanOrEqual(CLS_LIMIT);
+	});
+
+	for (const answer of SIGNED_OUT_ANSWERS) {
+		test(`${answer.name}: the places go, the guest buttons come`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize({
+				width: PHONE_WIDTH,
+				height: DESKTOP_HEIGHT,
 			});
-			expect(cls).toBeLessThanOrEqual(CLS_LIMIT);
+			await signIn(page, api);
+			const release = await holdSession(page, answer);
+			await page.goto("/privacy");
+			await page.getByRole("button", { name: "Menu", exact: true }).click();
+			const panel = page.getByRole("navigation", { name: "Main menu" });
+			await expect(panel.getByTestId("nav-placeholder").first()).toBeVisible();
+
+			release();
+			await expect(
+				panel.getByRole("link", { name: "Sign in", exact: true }),
+			).toBeVisible();
+			await expect(panel.getByTestId("nav-placeholder")).toHaveCount(0);
+			await expect(panel.getByRole("link", { name: "Stats" })).toHaveCount(0);
 		});
 	}
 });
