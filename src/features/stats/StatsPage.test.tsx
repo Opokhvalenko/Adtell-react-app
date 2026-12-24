@@ -12,6 +12,7 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NAV_TEXT } from "@/components/nav/navText";
 import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
 import { useAuth } from "@/store/auth";
 import {
@@ -80,6 +81,12 @@ describe("StatsPage", () => {
 		renderPage();
 		const alert = await within(tableBody()).findByRole("alert");
 		expect(alert).toHaveTextContent(STATS_ERROR_TEXT.session);
+		expect(
+			within(alert).getByRole("button", { name: NAV_TEXT.signIn }),
+		).toBeVisible();
+		expect(
+			within(alert).queryByRole("button", { name: TABLE_TEXT.retry }),
+		).toBeNull();
 		expect(screen.queryByText(/jwt expired/)).not.toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "CSV" })).toBeDisabled();
 	});
@@ -453,6 +460,28 @@ describe("StatsPage retry and refresh", () => {
 		expect(button).not.toHaveAttribute("aria-disabled");
 	});
 
+	it("keeps focus on the same button, now Sign in, when the retry finds the session gone", async () => {
+		const retry = heldResponse();
+		mockFetch
+			// A 400 is not retried, so the first error shows at once
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockReturnValueOnce(retry.promise)
+			// The refresh `apiFetch` tries after the 401
+			.mockResolvedValue(jsonResponse(HTTP_UNAUTHORIZED, {}));
+		renderPage();
+		const button = await pressTryAgain();
+		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+
+		await retry.send(jsonResponse(HTTP_UNAUTHORIZED, {}));
+		const alert = within(tableBody()).getByRole("alert");
+		await waitFor(() =>
+			expect(alert).toHaveTextContent(STATS_ERROR_TEXT.session),
+		);
+		expect(button).toHaveAccessibleName(NAV_TEXT.signIn);
+		expect(button).toHaveFocus();
+		expect(button).not.toHaveAttribute("aria-disabled");
+	});
+
 	it("leaves focus where the user moved it while the retry ran", async () => {
 		const retry = heldResponse();
 		mockFetch
@@ -687,6 +716,31 @@ function answerStatsAnd(exportAnswer: () => Promise<Response>): void {
 
 const csvButton = () => screen.getByRole("button", { name: "CSV" });
 const noticeLine = () => document.querySelector("output");
+const exportNotice = () => screen.getByTestId("export-notice");
+const exportSignIn = () =>
+	within(exportNotice()).queryByRole("button", { name: NAV_TEXT.signIn });
+
+/** Rows for the table; the export and the refresh after it answer 401. */
+function answerExportExpired(): void {
+	mockFetch.mockImplementation(async (input) => {
+		const url = String(input);
+		if (url.startsWith(EXPORT_PATH) || url === "/api/auth/refresh")
+			return jsonResponse(HTTP_UNAUTHORIZED, {});
+		return jsonResponse(HTTP_OK, [
+			{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1 },
+		]);
+	});
+}
+
+async function exportExpired(): Promise<void> {
+	fireEvent.click(csvButton());
+	await waitFor(() =>
+		expect(noticeLine()).toHaveTextContent(
+			"CSV not downloaded: your session has expired. Please sign in again.",
+		),
+	);
+	expect(exportSignIn()).toBeVisible();
+}
 const tile = (label: RegExp) =>
 	within(screen.getByRole("group", { name: TILE_TEXT.group })).getByRole(
 		"button",
@@ -833,6 +887,7 @@ describe("StatsPage CSV export", () => {
 			);
 			expect(download.clicked).toHaveLength(0);
 			expect(csvButton()).not.toHaveAttribute("aria-disabled");
+			expect(exportSignIn()).toBeNull();
 		},
 	);
 
@@ -849,26 +904,45 @@ describe("StatsPage CSV export", () => {
 		expect(download.clicked).toHaveLength(0);
 	});
 
-	it("a session gone after the refresh says sign in again", async () => {
-		mockFetch.mockImplementation(async (input) => {
-			const url = String(input);
-			if (url.startsWith(EXPORT_PATH))
-				return jsonResponse(HTTP_UNAUTHORIZED, {});
-			if (url === "/api/auth/refresh")
-				return jsonResponse(HTTP_UNAUTHORIZED, {});
-			return jsonResponse(HTTP_OK, [
-				{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1 },
-			]);
-		});
+	it("a session gone after the refresh says sign in again and offers Sign in after the text", async () => {
+		useAuth.setState({ isLoggedIn: true, isLoading: false });
+		answerExportExpired();
 		renderPage();
 		await shown();
-		fireEvent.click(csvButton());
-		await waitFor(() =>
-			expect(noticeLine()).toHaveTextContent(
-				"CSV not downloaded: your session has expired. Please sign in again.",
-			),
-		);
+		await exportExpired();
 		expect(download.clicked).toHaveLength(0);
+		// Beside the polite line, not inside it: the line reads only the message
+		expect(within(exportNotice()).queryAllByRole("button")).toHaveLength(1);
+		expect(noticeLine()?.querySelector("button")).toBeNull();
+		fireEvent.click(exportSignIn() as HTMLElement);
+		expect(useAuth.getState().isLoggedIn).toBe(false);
+	});
+
+	it("a range change takes Sign in away with the notice", async () => {
+		answerExportExpired();
+		renderPage();
+		await shown();
+		await exportExpired();
+		fireEvent.click(screen.getByRole("button", { name: /Dates \(UTC\)/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
+		expect(noticeLine()).toHaveTextContent("");
+		expect(exportSignIn()).toBeNull();
+	});
+
+	it("Copy takes Sign in away with the export notice", async () => {
+		const writeText = vi.fn(() => Promise.resolve());
+		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+		answerExportExpired();
+		renderPage();
+		await shown();
+		await exportExpired();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Copy CSV to clipboard" }),
+		);
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent("CSV copied to the clipboard."),
+		);
+		expect(exportSignIn()).toBeNull();
 	});
 
 	it("the same failure twice is announced twice (the line is cleared on start)", async () => {

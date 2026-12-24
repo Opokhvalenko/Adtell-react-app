@@ -151,10 +151,6 @@ export function isRateLimited(error: unknown): boolean {
 	return statusOf(error) === HTTP_TOO_MANY;
 }
 
-export function isSessionExpired(error: unknown): boolean {
-	return statusOf(error) === HTTP_UNAUTHORIZED;
-}
-
 export function isAdGone(error: unknown): boolean {
 	return statusOf(error) === HTTP_NOT_FOUND;
 }

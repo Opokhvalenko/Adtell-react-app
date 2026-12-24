@@ -6,7 +6,11 @@ import {
 } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { userQueryKey, writeQueryList } from "@/lib/query";
-import { HTTP_NOT_FOUND, retryUnlessClientError } from "@/lib/requestError";
+import {
+	HTTP_NOT_FOUND,
+	isSessionExpired,
+	retryUnlessClientError,
+} from "@/lib/requestError";
 import { safeLocalStorage } from "@/lib/safe-storage";
 import { useAuth } from "@/store/auth";
 import {
@@ -32,15 +36,21 @@ export function savedViewsKey(userId: string): QueryKey {
 	return userQueryKey(userId, SAVED_VIEWS_SCOPE);
 }
 
+/** A write that failed. `signIn`: the session is gone, so the page offers «Sign in». */
+type Failed = { kind: "failed"; message: string; signIn?: true };
+
 /** What a press of Save or Delete view led to. `ignored`: another write was running. */
 export type SaveOutcome =
 	| { kind: "ignored" }
 	| { kind: "saved"; updated: boolean; id: string | null }
-	| { kind: "failed"; message: string };
-export type DeleteOutcome =
-	| { kind: "ignored" }
-	| { kind: "deleted" }
-	| { kind: "failed"; message: string };
+	| Failed;
+export type DeleteOutcome = { kind: "ignored" } | { kind: "deleted" } | Failed;
+
+function failed(message: string, error: unknown): Failed {
+	return isSessionExpired(error)
+		? { kind: "failed", message, signIn: true }
+		: { kind: "failed", message };
+}
 
 type SaveVars = { input: SavedViewInput; targetId: string | null };
 
@@ -150,7 +160,7 @@ export function useSavedViews() {
 				);
 				return { kind: "saved", updated, id: view.id };
 			} catch (error) {
-				return { kind: "failed", message: await saveFailure(error, input) };
+				return failed(await saveFailure(error, input), error);
 			}
 		});
 		return outcome ?? { kind: "ignored" };
@@ -179,10 +189,7 @@ export function useSavedViews() {
 			try {
 				await remove.mutateAsync(id);
 			} catch (error) {
-				return {
-					kind: "failed",
-					message: savedViewsErrorMessage(error, "delete"),
-				};
+				return failed(savedViewsErrorMessage(error, "delete"), error);
 			}
 			await writeQueryList<SavedView>(
 				queryClient,

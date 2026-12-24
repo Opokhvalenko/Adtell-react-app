@@ -20,6 +20,11 @@ export const HTTP_CONFLICT = 409;
 /** Rate limit: the visitor should wait, not retry at once. */
 export const HTTP_TOO_MANY = 429;
 
+/** The session is gone (a 401 after the refresh): offer «Sign in», never «Try again». */
+export function isSessionExpired(error: unknown): boolean {
+	return error instanceof RequestError && error.status === HTTP_UNAUTHORIZED;
+}
+
 /** Shown for a 429 on every page, so the visitor reads one message for one situation. */
 export const BUSY_TEXT = "Too many requests. Try again in a minute.";
 

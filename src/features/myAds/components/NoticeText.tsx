@@ -1,6 +1,6 @@
+import { SignInAgain } from "@/features/auth/SignInAgain";
 import { cn } from "@/lib/cn";
 import type { Notice } from "../notice";
-import { SignInAgain } from "./SignInAgain";
 
 export function NoticeText({ notice }: { notice: Notice }) {
 	return (

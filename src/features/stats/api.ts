@@ -1,7 +1,13 @@
 import { ANALYTICS_STATS, ANALYTICS_STATS_EXPORT } from "@/config/analytics";
 import { apiFetch } from "@/lib/http";
 import { isRecord } from "@/lib/isRecord";
-import { BUSY_TEXT, HTTP_TOO_MANY, RequestError } from "@/lib/requestError";
+import {
+	BUSY_TEXT,
+	HTTP_BAD_REQUEST,
+	HTTP_TOO_MANY,
+	HTTP_UNAUTHORIZED,
+	RequestError,
+} from "@/lib/requestError";
 import { reportError } from "@/reporting/errors";
 import { GROUP_KEYS, type MetricKey, type StatRow } from "./types";
 
@@ -141,9 +147,6 @@ export async function fetchStatsExport(q: StatsQuery): Promise<StatsExport> {
 export function statsFileName(q: Pick<StatsQuery, "from" | "to">): string {
 	return `stats_${q.from}_${q.to}.csv`;
 }
-
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_BAD_REQUEST = 400;
 
 export const STATS_ERROR_TEXT = {
 	session: "Your session has expired. Please sign in again.",

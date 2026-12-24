@@ -16,7 +16,10 @@ import {
 	LoaderCircle,
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
+import { NAV_TEXT } from "@/components/nav/navText";
 import { Button } from "@/components/ui/Button";
+import { isSessionExpired } from "@/lib/requestError";
+import { useAuth } from "@/store/auth";
 import { statsErrorMessage } from "../api";
 import type { MetricKey, StatCell, StatRow } from "../types";
 import { pageRangeLabel } from "../utils/summary";
@@ -87,6 +90,9 @@ export function StatsTable({
 	setPageSize,
 }: Props) {
 	const pageSizeId = useId();
+	const endExpiredSession = useAuth((s) => s.endExpiredSession);
+	// A retry cannot bring a dead session back: the row offers Sign in instead
+	const expired = !retrying && isSessionExpired(error);
 	const [pageIndex, setPageIndex] = useState(0);
 
 	const table = useReactTable({
@@ -120,7 +126,7 @@ export function StatsTable({
 				aria-busy={refreshing || undefined}
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable table must be reachable by keyboard (WCAG 2.1.1)
 				tabIndex={0}
-				className="scroll-fade-x overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+				className="@container scroll-fade-x overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
 			>
 				<table className="min-w-full table-auto border-separate border-spacing-0 text-sm">
 					<colgroup>
@@ -224,7 +230,8 @@ export function StatsTable({
 									className={`border-t border-border p-4 ${retrying ? "text-muted" : "text-danger"}`}
 									colSpan={columns.length}
 								>
-									<div className="flex flex-wrap items-center gap-3">
+									{/* In view on a phone too: the row is as wide as the table, the screen is not */}
+									<div className="table-message flex flex-wrap items-center gap-3">
 										<span className="flex items-center gap-2">
 											{retrying && (
 												<LoaderCircle
@@ -236,17 +243,29 @@ export function StatsTable({
 												? TABLE_TEXT.retrying
 												: statsErrorMessage(error)}
 										</span>
-										{onRetry && (
+										{/* Both branches are a Button in the same place, so a focused Try
+										    whose retry ends in a 401 keeps focus as Sign in */}
+										{expired ? (
 											<Button
 												variant="secondary"
 												size="sm"
-												aria-disabled={retrying || undefined}
-												onClick={() => {
-													if (!retrying) onRetry();
-												}}
+												onClick={endExpiredSession}
 											>
-												{TABLE_TEXT.retry}
+												{NAV_TEXT.signIn}
 											</Button>
+										) : (
+											onRetry && (
+												<Button
+													variant="secondary"
+													size="sm"
+													aria-disabled={retrying || undefined}
+													onClick={() => {
+														if (!retrying) onRetry();
+													}}
+												>
+													{TABLE_TEXT.retry}
+												</Button>
+											)
 										)}
 									</div>
 								</td>

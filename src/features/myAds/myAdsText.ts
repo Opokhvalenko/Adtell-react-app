@@ -10,7 +10,6 @@ export const MY_ADS_TEXT = {
 	emptyTitle: "You have no ads yet.",
 	emptyBody: "Create one and it will appear here.",
 	retry: "Try again",
-	signIn: "Sign in",
 	columnAd: "Ad",
 	columnSize: "Size",
 	columnStatus: "Status",

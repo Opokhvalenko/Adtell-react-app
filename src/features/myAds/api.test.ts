@@ -5,7 +5,6 @@ import {
 	deleteAd,
 	fetchMyAds,
 	isAdGone,
-	isSessionExpired,
 	MY_ADS_URL,
 	MyAdsRequestError,
 	myAdsErrorMessage,
@@ -322,11 +321,9 @@ describe("myAdsErrorMessage", () => {
 		expect(myAdsErrorMessage(new TypeError("x"), "load")).toBe(
 			MY_ADS_ERROR_TEXT.loadFailed,
 		);
-		expect(isSessionExpired(new TypeError("x"))).toBe(false);
 	});
 
-	it("tells an expired session and a gone ad apart", () => {
-		expect(isSessionExpired(err(HTTP_UNAUTHORIZED))).toBe(true);
+	it("tells a gone ad from other errors", () => {
 		expect(isAdGone(err(HTTP_NOT_FOUND))).toBe(true);
 		expect(isAdGone(err(HTTP_SERVER_ERROR))).toBe(false);
 	});
