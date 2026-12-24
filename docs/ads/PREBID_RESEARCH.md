@@ -135,8 +135,14 @@ to demo bids. Both APIs see the adjusted `cpm`, so any "highest CPM" here is the
 
 ## Note: the «sandboxed … cookie» console error is expected
 
-On `/` DevTools shows one `SecurityError: Failed to read the 'cookie' property from 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag` per Adtelligent banner.
+DevTools shows one `SecurityError: Failed to read the 'cookie' property from 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag` each time an Adtelligent creative loads.
 
-- **Who throws it:** `https://ads123.adtelligent.com/sync.js` (`getCookie` → `get_gdpr_consent`), the bidder's user-sync script. The bidder's creative loads it inside our ad iframe (`srcdoc`, `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"`). Checked on production 09.12.2026 with the stack of the `pageerror`.
-- **Why:** the iframe has no `allow-same-origin` on purpose. Its document has an opaque origin, so it has no cookies and reading `document.cookie` throws.
-- **Why we leave it:** the error is the sandbox doing its job. It stops the bidder's cookie sync on our page. A `document.cookie` shim in the frame would hide the error, but the sync script would then go on and send its cookie-sync requests. Our own code never reads `document.cookie`.
+- **When it shows:** only when an Adtelligent bid wins a slot. The own line item is drawn first, so usually the slots hold AdTell ads and the console is clean.
+- **Who throws it:** Adtelligent's user-sync script `https://<adHost>/sync.js?aid=…` (the host varies per bid, for example `ads122.adtelligent.com`). The creative's `display.js` appends it. Its `getCookie` is called from `get_gdpr_consent` with no `try`. Our own code never reads `document.cookie`: not `public/ad-frame.html`, not `connectAdFrame`.
+- **Why:** the creative runs in `/ad-frame.html`, sandboxed without `allow-same-origin` on purpose (`AD_SANDBOX` in `modules/prebid.auction.js`). Its document has an opaque origin, so it has no cookies and reading `document.cookie` throws.
+- **Effect:** the throw stops `sync.js` before `syncIframe` and before its 2-second retry, so Adtelligent's user sync never runs. The ad itself renders and counts its impression. The Privacy page's «User syncing is off» (`src/features/info/infoText.ts`) depends on this for Adtelligent's script: if Adtelligent ever wraps the read in a `try`, the error disappears and the sync starts. Recheck this whenever ads or Privacy change.
+- **Why we leave it:**
+  - a `document.cookie` stub in the frame would hide the error, but `sync.js` would then go on, find no CMP and load a hidden `/sync/?aid=…&gdpr_source=none&refer=` iframe: user syncing (`refer` is empty because the frame has `referrerpolicy="no-referrer"`, but the sync request and Adtelligent's ID matching still happen);
+  - `allow-same-origin` would give creatives the site's origin, a security hole;
+  - blocking `sync.js` with a path-based `script-src` in the frame's CSP is possible but fragile (paths are ignored after a redirect, the host varies), would narrow `script-src` for other creatives, and still logs an error (a CSP violation).
+- **How to reproduce:** on production, sign in to the demo account, answer `/api/bid` with 204 in the browser (for example a Playwright route), so Adtelligent wins, and open `/ads/demo`. Expect one cookie error per creative load (`display.js` appends `sync.js` once at start; a slot refresh does not add it as far as the code shows, not checked past 30 s), no other page errors, and no requests to `ads…adtelligent.com/sync/` within 30 s. Checked on production 24.12.2026 (`ce4b9d2`).

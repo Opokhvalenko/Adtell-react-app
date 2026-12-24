@@ -7,6 +7,8 @@
   (() => {
     // Only as a frame, inside a sandbox without allow-same-origin (opaque origin). Opened as a
     // page, or framed on the site's own origin, it renders nothing.
+    // Without allow-same-origin there are no cookies: a creative script that reads document.cookie
+    // throws here, as expected (docs/ads/PREBID_RESEARCH.md).
     if (window.origin !== "null" || window.parent === window) return;
 
     const CONNECT = "adtell:ad-frame:connect";
