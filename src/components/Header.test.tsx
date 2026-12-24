@@ -450,6 +450,23 @@ describe("Header mobile menu", () => {
 		).toBeVisible();
 	});
 
+	it("the session placeholder has the Sign out button's content, hidden, and is no button (AFE-R72)", () => {
+		useAuth.setState({ isLoggedIn: true, isLoading: true });
+		renderHeaderAt("/");
+		openMenu();
+
+		// One in the bar, one in the open menu
+		const placeholders = screen.getAllByTestId("auth-placeholder");
+		expect(placeholders).toHaveLength(2);
+		for (const placeholder of placeholders) {
+			expect(placeholder).toHaveAttribute("aria-hidden", "true");
+			// Same words and icon as the button, so it is just as wide
+			expect(placeholder).toHaveTextContent(NAV_TEXT.signOut);
+			expect(placeholder.querySelector("svg")).not.toBeNull();
+		}
+		expect(screen.queryByRole("button", { name: NAV_TEXT.signOut })).toBeNull();
+	});
+
 	it("says Sign out, not Logout", () => {
 		renderHeaderAt("/");
 		expect(

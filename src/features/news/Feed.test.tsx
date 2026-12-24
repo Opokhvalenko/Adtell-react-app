@@ -9,6 +9,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -589,5 +590,20 @@ describe("Feed story pictures", () => {
 		renderFeed();
 		expect(screen.getByTestId("feed-skeleton-lead")).toBeInTheDocument();
 		expect(screen.getAllByTestId("feed-skeleton-picture")).toHaveLength(5);
+	});
+
+	it("the skeleton lead card has the meta line and the stats row of the real card (AFE-R70)", () => {
+		mockFetch.mockReturnValueOnce(new Promise(() => {}));
+		renderFeed();
+		const lead = screen.getByTestId("feed-skeleton-lead");
+		expect(within(lead).getByTestId("feed-skeleton-meta")).toBeInTheDocument();
+		expect(within(lead).getByTestId("feed-skeleton-stats")).toBeInTheDocument();
+		const rows = screen.getAllByTestId("feed-skeleton-row");
+		expect(rows).toHaveLength(5);
+		for (const row of rows) {
+			expect(
+				within(row).getByTestId("feed-skeleton-picture"),
+			).toBeInTheDocument();
+		}
 	});
 });

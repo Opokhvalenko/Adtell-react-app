@@ -42,8 +42,10 @@ type NavLink = {
 	isActive: boolean;
 };
 
-const SMALL_ACTION =
-	"inline-flex items-center gap-2 whitespace-nowrap h-8 pointer-coarse:min-h-11 px-3 rounded-card text-sm font-medium transition-colors duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
+/** The size of a small action: shared with the session placeholder, so it is just as big. */
+const SMALL_ACTION_BOX =
+	"inline-flex items-center gap-2 whitespace-nowrap h-8 pointer-coarse:min-h-11 px-3 rounded-card text-sm font-medium";
+const SMALL_ACTION = `${SMALL_ACTION_BOX} transition-colors duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface`;
 /** The one filled action a guest sees: the demo account. */
 const PRIMARY_ACTION_CLASSES = `${SMALL_ACTION} bg-accent-solid font-semibold text-on-accent hover:bg-accent-solid-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-accent-solid`;
 const SECONDARY_ACTION_CLASSES = `${SMALL_ACTION} border border-border text-fg hover:bg-surface-2`;
@@ -168,6 +170,7 @@ function HeaderActions({
 }) {
 	return (
 		<div
+			data-testid="header-actions"
 			className={cn(
 				"flex items-center gap-2",
 				stacked && "mt-2 justify-between border-t border-border pt-3",
@@ -175,12 +178,18 @@ function HeaderActions({
 		>
 			<ThemeToggle />
 			{isChecking ? (
-				// Keeps the buttons' place while the session check runs, so nothing jumps
+				// Keeps the buttons' place while the session check runs, so nothing jumps. Only a
+				// visitor with the session hint waits here, so it takes Sign out's shape: the same
+				// box and words, unseen, so it is exactly as wide at any font size. Hidden from
+				// screen readers, so «Sign out» is not read out before it is a button
 				<span
 					aria-hidden="true"
 					data-testid="auth-placeholder"
-					className="h-8 pointer-coarse:h-11 w-36 rounded-card bg-surface-2 animate-pulse"
-				/>
+					className={`${SMALL_ACTION_BOX} border border-transparent bg-surface-2 animate-pulse`}
+				>
+					<LogOut className="invisible size-4 shrink-0" />
+					<span className="invisible">{NAV_TEXT.signOut}</span>
+				</span>
 			) : isLoggedIn ? (
 				<button
 					ref={signOutRef}
