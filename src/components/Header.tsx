@@ -28,7 +28,7 @@ import { reportError } from "@/reporting/errors";
 import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
 import { Logo } from "./Logo";
-import { NavItem, type NavLayout } from "./nav/NavItem";
+import { NavItem, NavItemPlaceholder, type NavLayout } from "./nav/NavItem";
 import { NAV_TEXT } from "./nav/navText";
 import { useMobileMenu } from "./nav/useMobileMenu";
 import ThemeToggle from "./ThemeToggle";
@@ -40,6 +40,8 @@ type NavLink = {
 	icon: LucideIcon;
 	label: string;
 	isActive: boolean;
+	/** A signed-in link while the session check runs: the phone menu keeps its place */
+	isPending?: boolean;
 };
 
 /** The size of a small action: shared with the session placeholder, so it is just as big. */
@@ -53,7 +55,11 @@ const SECONDARY_ACTION_CLASSES = `${SMALL_ACTION} border border-border text-fg h
 /** "public": the reader site (feed, articles); "advertiser": Stats, Create ad, Ad Demo. */
 export type HeaderVariant = "public" | "advertiser";
 
-function useNavLinks(isLoggedIn: boolean, variant: HeaderVariant): NavLink[] {
+function useNavLinks(
+	isLoggedIn: boolean,
+	isChecking: boolean,
+	variant: HeaderVariant,
+): NavLink[] {
 	const { pathname } = useLocation();
 	const on = (prefix: string) => pathname.startsWith(prefix);
 
@@ -124,6 +130,12 @@ function useNavLinks(isLoggedIn: boolean, variant: HeaderVariant): NavLink[] {
 		return [...tools, backToSite];
 	}
 
+	// A visitor with the session hint is most likely signed in: the phone menu keeps a place for
+	// each signed-in link, so the answer does not push the page down (as the Sign out placeholder)
+	if (!isLoggedIn && isChecking) {
+		const pending = tools.map((link) => ({ ...link, isPending: true }));
+		return [news, advertise, ...pending];
+	}
 	// Signing in and up are buttons on the right (HeaderActions), not pages of the site
 	if (!isLoggedIn) return [news, advertise];
 	return [news, advertise, ...tools];
@@ -136,9 +148,13 @@ type NavLinksProps = {
 };
 
 function NavLinks({ links, layout, onSelect }: NavLinksProps) {
-	return links.map((link) => (
-		<NavItem key={link.to} {...link} layout={layout} onSelect={onSelect} />
-	));
+	return links.map(({ isPending, ...link }) =>
+		isPending ? (
+			<NavItemPlaceholder key={link.to} icon={link.icon} label={link.label} />
+		) : (
+			<NavItem key={link.to} {...link} layout={layout} onSelect={onSelect} />
+		),
+	);
 }
 
 /** Theme switch plus sign in / up or sign out: right side of the bar, end of the phone menu. */
@@ -317,7 +333,9 @@ export default function Header({
 		clearLogoutError,
 	} = useAuth();
 	const navigate = useNavigate();
-	const links = useNavLinks(isLoggedIn, variant);
+	const links = useNavLinks(isLoggedIn, isLoading, variant);
+	// No placeholders in the bar: links arriving in its one row do not move the page down
+	const barLinks = links.filter((link) => !link.isPending);
 	const { pathname } = useLocation();
 	const menu = useMobileMenu();
 	const panelId = useId();
@@ -423,7 +441,7 @@ export default function Header({
 						}
 						className="hidden lg:flex pointer-coarse:max-xl:hidden items-center gap-1"
 					>
-						<NavLinks links={links} layout="row" />
+						<NavLinks links={barLinks} layout="row" />
 					</nav>
 				</div>
 

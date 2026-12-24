@@ -467,6 +467,157 @@ describe("Header mobile menu", () => {
 		expect(screen.queryByRole("button", { name: NAV_TEXT.signOut })).toBeNull();
 	});
 
+	describe("the signed-in links while the session is checked", () => {
+		/** The menu's tool links once signed in: what the placeholders stand for. */
+		function signedInToolLinks(): HTMLElement[] {
+			useAuth.setState({ isLoggedIn: true, isLoading: false });
+			const { unmount } = render(
+				<MemoryRouter initialEntries={["/"]}>
+					<Header />
+				</MemoryRouter>,
+			);
+			openMenu();
+			const menu = screen.getByRole("navigation", {
+				name: NAV_TEXT.mobileNav,
+			});
+			const guestNames = new Set<string>([NAV_TEXT.news, NAV_TEXT.advertise]);
+			const tools = within(menu)
+				.getAllByRole("link")
+				.filter((link) => !guestNames.has(link.textContent ?? ""));
+			unmount();
+			return tools;
+		}
+
+		function checking() {
+			useAuth.setState({ isLoggedIn: false, isLoading: true });
+		}
+
+		it("the open menu keeps a place for each signed-in link, hidden and not a link", () => {
+			const tools = signedInToolLinks();
+			expect(tools.length).toBeGreaterThan(0);
+
+			checking();
+			renderHeaderAt("/");
+			openMenu();
+			const menu = screen.getByRole("navigation", {
+				name: NAV_TEXT.mobileNav,
+			});
+			const placeholders = within(menu).getAllByTestId("nav-placeholder");
+			// Same count and words as the links they stand for, in the same order
+			expect(placeholders.map((p) => p.textContent)).toEqual(
+				tools.map((link) => link.textContent),
+			);
+			for (const placeholder of placeholders) {
+				expect(placeholder).toHaveAttribute("aria-hidden", "true");
+				expect(placeholder.tagName).not.toBe("A");
+				expect(placeholder).not.toHaveAttribute("tabindex");
+				expect(placeholder.querySelector("a, button, [tabindex]")).toBeNull();
+			}
+			// Only the guest links are links, each once
+			expect(
+				within(menu)
+					.getAllByRole("link")
+					.map((link) => link.textContent),
+			).toEqual([NAV_TEXT.news, NAV_TEXT.advertise]);
+		});
+
+		it("the bar gets no placeholders: nothing moves down there", () => {
+			checking();
+			renderHeaderAt("/");
+			const bar = screen.getByRole("navigation", { name: NAV_TEXT.mainNav });
+			expect(within(bar).queryAllByTestId("nav-placeholder")).toHaveLength(0);
+		});
+
+		it("the real links take the placeholders' places when the check says signed in", () => {
+			checking();
+			renderHeaderAt("/");
+			openMenu();
+			act(() => {
+				useAuth.setState({ isLoggedIn: true, isLoading: false });
+			});
+			const menu = screen.getByRole("navigation", {
+				name: NAV_TEXT.mobileNav,
+			});
+			expect(within(menu).queryAllByTestId("nav-placeholder")).toHaveLength(0);
+			expect(
+				within(menu).getByRole("link", { name: NAV_TEXT.stats }),
+			).toBeVisible();
+		});
+
+		it("the placeholders go when the check says signed out", () => {
+			checking();
+			renderHeaderAt("/");
+			openMenu();
+			act(() => {
+				useAuth.setState({ isLoggedIn: false, isLoading: false });
+			});
+			const menu = screen.getByRole("navigation", {
+				name: NAV_TEXT.mobileNav,
+			});
+			expect(within(menu).queryAllByTestId("nav-placeholder")).toHaveLength(0);
+			expect(
+				within(menu).queryByRole("link", { name: NAV_TEXT.stats }),
+			).toBeNull();
+			expect(
+				within(menu).getByRole("link", { name: NAV_TEXT.signIn }),
+			).toBeVisible();
+		});
+
+		it("already signed in while loading: the real links, no placeholders", () => {
+			useAuth.setState({ isLoggedIn: true, isLoading: true });
+			renderHeaderAt("/");
+			openMenu();
+			const menu = screen.getByRole("navigation", {
+				name: NAV_TEXT.mobileNav,
+			});
+			expect(within(menu).queryAllByTestId("nav-placeholder")).toHaveLength(0);
+			expect(
+				within(menu).getByRole("link", { name: NAV_TEXT.stats }),
+			).toBeVisible();
+		});
+
+		it("a guest never sees placeholders", () => {
+			useAuth.setState({ isLoggedIn: false, isLoading: false });
+			renderHeaderAt("/");
+			openMenu();
+			expect(screen.queryAllByTestId("nav-placeholder")).toHaveLength(0);
+		});
+
+		it("the advertiser shell shows its tools during the check, no placeholders", () => {
+			checking();
+			render(
+				<MemoryRouter initialEntries={[PATHS.myAds]}>
+					<Header variant="advertiser" />
+				</MemoryRouter>,
+			);
+			openMenu();
+			const menu = screen.getByRole("navigation", {
+				name: NAV_TEXT.mobileNav,
+			});
+			expect(within(menu).queryAllByTestId("nav-placeholder")).toHaveLength(0);
+			expect(
+				within(menu).getByRole("link", { name: NAV_TEXT.stats }),
+			).toBeVisible();
+		});
+
+		it("a route change during the check closes the menu; reopened, the places are back", () => {
+			checking();
+			const router = renderHeaderAt("/");
+			openMenu();
+			act(() => {
+				void router.navigate("/elsewhere");
+			});
+			expect(
+				screen.queryByRole("navigation", { name: NAV_TEXT.mobileNav }),
+			).toBeNull();
+			openMenu();
+			const menu = screen.getByRole("navigation", { name: NAV_TEXT.mobileNav });
+			expect(
+				within(menu).getAllByTestId("nav-placeholder").length,
+			).toBeGreaterThan(0);
+		});
+	});
+
 	it("says Sign out, not Logout", () => {
 		renderHeaderAt("/");
 		expect(
