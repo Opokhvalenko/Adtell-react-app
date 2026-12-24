@@ -342,9 +342,9 @@ describe("Feed layout", () => {
 		expect(await screen.findByText("Story 0")).toBeInTheDocument();
 		expect(document.querySelectorAll(`#${INLINE_SLOT_ID}`)).toHaveLength(1);
 		// Newest of the stories, not the first one
-		expect(
-			screen.getByText(/Latest story 5 Oct 2025, 10:00$/),
-		).toBeInTheDocument();
+		expect(screen.getByTestId("feed-count")).toHaveTextContent(
+			/^8 stories · Latest 5 Oct 2025, 10:00$/,
+		);
 		// The newest story date is not a refresh time, so the header never claims one
 		expect(screen.queryByText(/updated/i)).toBeNull();
 	});
@@ -358,9 +358,9 @@ describe("Feed layout", () => {
 			renderFeed();
 			expect(await screen.findByText("Story 1")).toBeInTheDocument();
 			// Summer time in Prague: UTC+2
-			expect(
-				screen.getByText(/Latest story 5 Oct 2025, 12:00$/),
-			).toBeInTheDocument();
+			expect(screen.getByTestId("feed-count")).toHaveTextContent(
+				/^1 story · Latest 5 Oct 2025, 12:00$/,
+			);
 			const time = screen.getByText("5 Oct 2025, 12:00");
 			expect(time).toHaveAttribute("datetime", "2025-10-05T10:00:00.000Z");
 			expect(screen.queryByText(/UTC/)).toBeNull();
@@ -378,7 +378,9 @@ describe("Feed layout", () => {
 		await withTimeZone("America/Los_Angeles", async () => {
 			renderFeed();
 			expect(await screen.findByText("Story 2")).toBeInTheDocument();
-			expect(screen.getByText(/Latest story 7 Oct 2025$/)).toBeInTheDocument();
+			expect(screen.getByTestId("feed-count")).toHaveTextContent(
+				/^2 stories · Latest 7 Oct 2025$/,
+			);
 		});
 	});
 
@@ -392,9 +394,9 @@ describe("Feed layout", () => {
 		);
 		renderFeed();
 		expect(await screen.findByText("Story 1")).toBeInTheDocument();
-		expect(
-			screen.getByText(/Latest story 7 Oct 2025, 03:00$/),
-		).toBeInTheDocument();
+		expect(screen.getByTestId("feed-count")).toHaveTextContent(
+			/^2 stories · Latest 7 Oct 2025, 03:00$/,
+		);
 	});
 
 	it("skips a story dated far in the future when naming the newest one", async () => {
@@ -411,9 +413,9 @@ describe("Feed layout", () => {
 		renderFeed();
 
 		expect(await screen.findByText("Story 1")).toBeInTheDocument();
-		expect(
-			screen.getByText(/Latest story 1 Oct 2025, 10:00$/),
-		).toBeInTheDocument();
+		expect(screen.getByTestId("feed-count")).toHaveTextContent(
+			/^2 stories · Latest 1 Oct 2025, 10:00$/,
+		);
 		expect(screen.queryByText("Just now")).toBeNull();
 	});
 
@@ -428,7 +430,24 @@ describe("Feed layout", () => {
 		renderFeed();
 
 		expect(await screen.findByText("No date")).toBeInTheDocument();
-		expect(screen.queryByText(/Latest story/)).toBeNull();
+		expect(screen.getByTestId("feed-count")).toHaveTextContent(/^1 story$/);
+	});
+
+	it("keeps the widest count line on one line: short label, truncated if ever too long", async () => {
+		useAuth.setState({ isLoading: false, isLoggedIn: true });
+		// 30 Sept 00:00 is the widest en-GB stamp («Sept» has four letters)
+		const items = Array.from({ length: 120 }, (_, i) =>
+			story(i, "2026-09-30T00:00:00Z"),
+		);
+		mockFetch.mockImplementation(() => reply(200, { ...FEED, items }));
+		renderFeed();
+
+		expect(await screen.findByText("Story 0")).toBeInTheDocument();
+		const count = screen.getByTestId("feed-count");
+		expect(count).toHaveTextContent(
+			/^120 stories · Latest 30 Sept 2026, 00:00$/,
+		);
+		expect(count).toHaveClass("truncate");
 	});
 
 	it("shows no in-feed ad in a short feed", async () => {

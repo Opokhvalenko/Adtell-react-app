@@ -152,6 +152,8 @@ const FEED_CHUNK = /\/assets\/Feed-[\w-]+\.js$/;
 
 /** How long the shell must be still before the feed's part of a cold load is measured. */
 const SHELL_STILL_MS = 1000;
+/** Layout shift a page load may add, as in design-polish.spec.ts. */
+const CLS_LIMIT = 0.01;
 
 type ShiftWindow = Window & {
 	__shifts?: { value: number; at: number }[];
@@ -542,4 +544,119 @@ test.describe("story pictures", () => {
 			if (width < 768) expect(lines).toBe(2);
 		});
 	}
+
+	/**
+	 * The count line on the narrowest phones. Zone and language are fixed: the stamp is printed
+	 * in the visitor's own, and «30 Sept 2026, 00:00» is the widest en-GB one (a two-digit day;
+	 * «Sept», four letters, is how Chromium's ICU data writes September). 120 stories gives the
+	 * count three digits.
+	 */
+	test.describe("count line", () => {
+		test.use({ timezoneId: "UTC", locale: "en-GB" });
+
+		const WIDEST_STAMP = "2026-09-30T00:00:00Z";
+		const WIDEST_COUNT = 120;
+		/** Room the line keeps to its right edge, so a wider font or count still fits. */
+		const SPARE_PX = 8;
+		const coldItems = COLD_FEED.items ?? [];
+		/** The cold-load feed, every story stamped with the widest date, filled up to 120 stories. */
+		const WIDEST_FEED: RawFeedResponse = {
+			...COLD_FEED,
+			items: Array.from({ length: WIDEST_COUNT }, (_, index) => ({
+				...(coldItems[index] ?? {
+					id: `count-${index}`,
+					title: `Filler story ${index}`,
+					link: `https://news.example/count-${index}`,
+				}),
+				pubDate: WIDEST_STAMP,
+			})),
+		};
+		const COUNT_TEXT = `${WIDEST_COUNT} stories · Latest 30 Sept 2026, 00:00`;
+
+		test.beforeEach(({ api }) => {
+			api.set("GET /api/feed", { status: 200, body: WIDEST_FEED });
+		});
+
+		for (const width of [320, 375, 1280]) {
+			test(`at ${width} px the widest count line stays on one line, whole, with room to spare`, async ({
+				page,
+			}) => {
+				await page.setViewportSize({ width, height: 900 });
+				await page.goto("/");
+				const count = page.getByTestId("feed-count");
+				await expect(count).toHaveText(COUNT_TEXT);
+				// The measure below is for the real font, not the fallback
+				await page.evaluate(() => document.fonts.ready);
+				expect(
+					await page.evaluate(() => {
+						let loaded = false;
+						document.fonts.forEach((face) => {
+							if (
+								face.family.replaceAll('"', "") === "Inter" &&
+								face.weight === "400" &&
+								face.status === "loaded"
+							)
+								loaded = true;
+						});
+						return loaded;
+					}),
+				).toBe(true);
+
+				const box = await count.evaluate((el) => {
+					const range = document.createRange();
+					range.selectNodeContents(el);
+					return {
+						lines: Math.round(
+							el.getBoundingClientRect().height /
+								Number.parseFloat(getComputedStyle(el).lineHeight),
+						),
+						scroll: el.scrollWidth,
+						client: el.clientWidth,
+						text: range.getBoundingClientRect().width,
+					};
+				});
+				expect(box.lines).toBe(1);
+				// Not cut by the ellipsis: the whole text fits its box
+				expect(box.scroll).toBeLessThanOrEqual(box.client);
+				expect(box.client - box.text).toBeGreaterThanOrEqual(SPARE_PX);
+				const overflow = await page.evaluate(
+					() => document.documentElement.scrollWidth - window.innerWidth,
+				);
+				expect(overflow).toBeLessThanOrEqual(0);
+			});
+		}
+
+		test("at 320 px the lead card lands where its skeleton stood, and the load adds no layout shift", async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize({ width: 320, height: 700 });
+			const releaseFeed = api.hold("GET /api/feed");
+			await page.addInitScript(watchLayoutShifts);
+			await page.goto("/");
+			await expect(page.getByTestId("feed-skeleton-lead")).toBeVisible();
+			// The shell's own moves (the top ad slot) are not the count line's
+			await expect
+				.poll(() => page.evaluate(msSinceLastShift), { intervals: [250] })
+				.toBeGreaterThan(SHELL_STILL_MS);
+			const shellShifts = await page.evaluate(shiftCount);
+			const skeletonTop = await page.evaluate(
+				topInMain,
+				'[data-testid="feed-skeleton-lead"]',
+			);
+
+			releaseFeed();
+			await expect(page.getByTestId("feed-count")).toHaveText(COUNT_TEXT);
+			await expect.poll(() => isLoaded(page, COLD_LEAD_TITLE)).toBe(true);
+			expect(skeletonTop).not.toBeNull();
+			expect(await page.evaluate(topInMain, "main article")).toBeCloseTo(
+				skeletonTop ?? Number.NaN,
+				0,
+			);
+			const shifts = await page.evaluate(shiftsSince, shellShifts);
+			expect(shifts.reduce((sum, value) => sum + value, 0)).toBeLessThanOrEqual(
+				CLS_LIMIT,
+			);
+		});
+	});
 });
