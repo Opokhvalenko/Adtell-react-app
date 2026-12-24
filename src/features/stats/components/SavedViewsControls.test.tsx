@@ -133,6 +133,16 @@ describe("SavedViewsControls: list states", () => {
 		expect(sent("POST", LIST)).toHaveLength(0);
 	});
 
+	it("failed load: «Try again» shows once, on the button", async () => {
+		renderBlock();
+		await answer("GET", LIST, json(HTTP_BAD_REQUEST, {}));
+		const text = await screen.findByText(SAVED_VIEWS_ERROR_TEXT.loadFailed);
+		expect(text.textContent).not.toContain(SAVED_VIEWS_TEXT.retry);
+		expect(
+			screen.getByRole("button", { name: SAVED_VIEWS_TEXT.retry }),
+		).toBeVisible();
+	});
+
 	it("failed with no list: the load text, Try again asks once more", async () => {
 		renderBlock();
 		await answer("GET", LIST, json(HTTP_BAD_REQUEST, {}));

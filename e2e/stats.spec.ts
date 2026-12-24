@@ -545,7 +545,9 @@ test.describe("Stats saved views", () => {
 		api.addSavedView({ name: "Weekly", groupBy: ["day"], metrics: ["count"] });
 		await openStats(page, api);
 		await expect(
-			savedViews(page).getByText("Could not load saved views. Try again."),
+			savedViews(page).getByText("Could not load saved views.", {
+				exact: true,
+			}),
 		).toBeVisible();
 		await expect(saveButton(page)).toHaveAttribute("aria-disabled", "true");
 

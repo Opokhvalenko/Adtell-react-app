@@ -25,7 +25,7 @@ export const SAVED_VIEWS_TEXT = {
 export const SAVED_VIEWS_ERROR_TEXT = {
 	session: STATS_ERROR_TEXT.session,
 	busy: BUSY_TEXT,
-	loadFailed: "Could not load saved views. Try again.",
+	loadFailed: "Could not load saved views.",
 	saveFailed: "Could not save the view. Try again.",
 	deleteFailed: "Could not delete the view. Try again.",
 	notAccepted: "This name is not accepted. Try other characters.",
