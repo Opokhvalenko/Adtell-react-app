@@ -175,6 +175,20 @@ html.dark {
   --tw-prose-th-borders: var(--app-border);
   --tw-prose-td-borders: var(--app-border);
 }
+/* Inline code in an article: the typography plugin draws a backtick on each side, which reads
+ * as broken Markdown, so a quiet chip marks it instead. Block code is left out on purpose:
+ * this rule is unlayered and would beat the plugin's plain `pre code` look. */
+.prose :where(code):not(:where(pre *, [class~="not-prose"] *)) {
+  background-color: var(--app-surface-2);
+  border-radius: var(--radius-control);
+  padding: 0.15em 0.3em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.prose :where(code):not(:where(pre *, [class~="not-prose"] *))::before,
+.prose :where(code):not(:where(pre *, [class~="not-prose"] *))::after {
+  content: none;
+}
 /* Users who ask for less motion get none: no hover slides, no spinners racing */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -21,6 +21,18 @@ describe("renderSafeHtml (article body)", () => {
 		);
 	});
 
+	// The article styles give inline code a chip (index.css): it must reach the page as code
+	it("keeps inline code in a paragraph, a heading and a link, and code in a block", () => {
+		const out = html(
+			"<p>Run <code>npm ci</code></p><h2>Use <code>vite</code></h2>" +
+				'<p><a href="https://news.test/"><code>docs</code></a></p><pre><code>x = 1</code></pre>',
+		);
+		expect(out).toContain("<p>Run <code>npm ci</code></p>");
+		expect(out).toMatch(/<h[2-4]>Use <code>vite<\/code><\/h[2-4]>/);
+		expect(out).toMatch(/<a [^>]*><code>docs<\/code><\/a>/);
+		expect(out).toContain("<pre><code>x = 1</code></pre>");
+	});
+
 	it("sends no referrer when it loads an article image", () => {
 		expect(html('<img src="https://cdn.test/p.png">')).toContain(
 			'referrerpolicy="no-referrer"',
