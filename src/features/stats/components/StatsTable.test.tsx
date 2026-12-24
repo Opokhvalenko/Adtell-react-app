@@ -265,16 +265,17 @@ describe("StatsTable on an expired session", () => {
 	);
 });
 
-// More rows than one page of 25, so the footer has a page 2
-const ROW_COUNT = 33;
+// More rows than one page, so the footer has a page 2 (and fewer than the 50 option)
+const SECOND_PAGE_ROWS = 8;
+const ROW_COUNT = DEFAULT_PAGE_SIZE + SECOND_PAGE_ROWS;
 const MANY_ROWS: StatRow[] = Array.from({ length: ROW_COUNT }, (_, i) => ({
 	day: "2026-12-09",
 	event: "bidWon",
 	adapter: `ad-${i}`,
 	count: i,
 }));
-const FIRST_PAGE = `1–25 of ${ROW_COUNT}`;
-const SECOND_PAGE = `26–${ROW_COUNT} of ${ROW_COUNT}`;
+const FIRST_PAGE = `1–${DEFAULT_PAGE_SIZE} of ${ROW_COUNT}`;
+const SECOND_PAGE = `${DEFAULT_PAGE_SIZE + 1}–${ROW_COUNT} of ${ROW_COUNT}`;
 const NO_PAGE = "0 of 0";
 const FAILED = new StatsRequestError(HTTP_UNAVAILABLE);
 

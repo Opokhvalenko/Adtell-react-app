@@ -25,7 +25,7 @@ import {
 import { STATS_ERROR_TEXT } from "./api";
 import { EXPORT_TEXT } from "./components/Controls";
 import { TILE_TEXT } from "./components/MetricTiles";
-import { TABLE_TEXT } from "./components/StatsTable";
+import { DEFAULT_PAGE_SIZE, TABLE_TEXT } from "./components/StatsTable";
 import StatsPage, { EXPORT_NOTICE } from "./StatsPage";
 import type { StatRow } from "./types";
 
@@ -555,7 +555,8 @@ describe("StatsPage retry and refresh", () => {
 
 	it("a failed refetch of more than a page: the footer counts no hidden rows", async () => {
 		const client = new QueryClient();
-		const MANY = 33;
+		// One full page and a few rows on page 2
+		const MANY = DEFAULT_PAGE_SIZE + 8;
 		mockFetch
 			.mockResolvedValueOnce(
 				jsonResponse(
@@ -573,7 +574,9 @@ describe("StatsPage retry and refresh", () => {
 			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}));
 		renderPage(client);
 		expect(
-			await screen.findByText(`1–25 of ${MANY}`, { exact: true }),
+			await screen.findByText(`1–${DEFAULT_PAGE_SIZE} of ${MANY}`, {
+				exact: true,
+			}),
 		).toBeVisible();
 		await act(async () => {
 			await client.refetchQueries({ queryKey: ["stats"] });
