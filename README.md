@@ -13,43 +13,34 @@ To look around without registering, press **Try the demo account**: it is in the
 
 ## Screenshots
 
-![News Feed — light theme](screenshots/feed-light.png)
+![News feed, light theme](screenshots/feed-light.png)
 
 <details>
-<summary>More screenshots (13 total)</summary>
+<summary>More screenshots (10 total)</summary>
 
-### News Feed & Ad Auction
+### News and ad auction
 
-| Page            | Screenshot                                      |
-| --------------- | ----------------------------------------------- |
-| Feed (light)    | ![Feed light](screenshots/feed-light.png)       |
-| Feed (dark)     | ![Feed dark](screenshots/feed-dark.png)         |
-| Ad Demo (light) | ![Ad Demo light](screenshots/ad-demo-light.png) |
-| Ad Demo (dark)  | ![Ad Demo dark](screenshots/ad-demo-dark.png)   |
+| Page                 | Screenshot                                                               |
+| -------------------- | ------------------------------------------------------------------------ |
+| Feed (dark)          | ![Feed, dark theme](screenshots/feed-dark.png)                           |
+| Feed (phone, 375 px) | <img src="screenshots/feed-phone.png" alt="Feed on a phone" width="300"> |
+| Article              | ![Article page](screenshots/article.png)                                 |
+| Ad Demo (light)      | ![Ad Demo, light theme](screenshots/ad-demo-light.png)                   |
+| Ad Demo (dark)       | ![Ad Demo, dark theme](screenshots/ad-demo-dark.png)                     |
 
-### Analytics & Debug
+### Advertiser tools (demo account)
 
-| Page                             | Screenshot                                  |
-| -------------------------------- | ------------------------------------------- |
-| Stats Dashboard (dark)           | ![Stats](screenshots/stats-dark.png)        |
-| Auction Debug, dev build (light) | ![Debug light](screenshots/debug-light.png) |
-| Auction Debug, dev build (dark)  | ![Debug dark](screenshots/debug-dark.png)   |
+| Page      | Screenshot                                   |
+| --------- | -------------------------------------------- |
+| Stats     | ![Stats dashboard](screenshots/stats.png)    |
+| Create ad | ![Create ad form](screenshots/create-ad.png) |
+| My ads    | ![My ads list](screenshots/my-ads.png)       |
 
-### Auth & Validation
+### Sign in
 
-| Page                         | Screenshot                                                  |
-| ---------------------------- | ----------------------------------------------------------- |
-| Login                        | ![Login](screenshots/login.png)                             |
-| Login (validation errors)    | ![Login validation](screenshots/login-validation.png)       |
-| Register                     | ![Register](screenshots/register.png)                       |
-| Register (validation errors) | ![Register validation](screenshots/register-validation.png) |
-
-### Create Advertisement
-
-| Page              | Screenshot                                          |
-| ----------------- | --------------------------------------------------- |
-| Create Ad (light) | ![Create Ad light](screenshots/create-ad-light.png) |
-| Create Ad (dark)  | ![Create Ad dark](screenshots/create-ad-dark.png)   |
+| Page    | Screenshot                             |
+| ------- | -------------------------------------- |
+| Sign in | ![Sign in form](screenshots/login.png) |
 
 </details>
 
