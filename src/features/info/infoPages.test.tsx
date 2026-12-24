@@ -65,6 +65,21 @@ describe("Privacy page", () => {
 		expect(region.textContent).toContain(name);
 	});
 
+	it("says Adtelligent's ad server may set its own cookie (AFE-R78)", () => {
+		render(<PrivacyPage />);
+		const region = screen.getByRole("region", {
+			name: PRIVACY_TEXT.othersTitle,
+		});
+		const item = within(region)
+			.getAllByRole("listitem")
+			.find((li) => li.textContent?.startsWith("Adtelligent"));
+		expect(item).toBeDefined();
+		expect(item?.textContent).toContain("Adtelligent's ad server (not ours)");
+		expect(item?.textContent).toContain("may set a cookie");
+		expect(item?.textContent).toContain("about 3 months");
+		expect(region.textContent).not.toContain("no bidder sets its own ids");
+	});
+
 	it("no page names the removed ad id", () => {
 		expect(JSON.stringify([ABOUT_TEXT, PRIVACY_TEXT])).not.toContain(
 			OLD_AD_UID_KEY,

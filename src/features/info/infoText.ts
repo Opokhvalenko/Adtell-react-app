@@ -119,7 +119,7 @@ export const PRIVACY_TEXT = {
 		},
 		{
 			label: "Adtelligent",
-			text: "the test ad bidder, gets the page address, your IP address and your browser's user agent with each auction. User syncing is off, so no bidder sets its own ids here.",
+			text: "the test ad bidder, gets the page address, your IP address and your browser's user agent with each auction. User syncing is off, but when Adtelligent's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies.",
 		},
 		{
 			label: "News images",
