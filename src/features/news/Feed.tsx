@@ -38,7 +38,7 @@ export const FEED_TEXT = {
 	loading: "Loading news...",
 	wakeUp: "Waking up the news server (free hosting, up to a minute)…",
 	readMore: "Read more",
-	latestStory: "Latest story",
+	latest: "Latest",
 	topStory: "Top story",
 	errorTitle: "Failed to load feed",
 	errorBody: "The news server did not answer. It may still be waking up.",
@@ -144,12 +144,17 @@ export default function Feed() {
 				<h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
 					{FEED_TEXT.title}
 				</h1>
-				<p className="mt-2 text-sm text-muted">
+				{/* One line at any width: the label is short enough for a 320 px phone, and the
+				    ellipsis catches anything wider, so the header keeps the skeleton's height */}
+				<p
+					data-testid="feed-count"
+					className="mt-2 truncate text-sm text-muted"
+				>
 					{storyCount(items.length)}
 					{latest && (
 						<>
 							{" "}
-							· {FEED_TEXT.latestStory} {latest}
+							· {FEED_TEXT.latest} {latest}
 						</>
 					)}
 				</p>

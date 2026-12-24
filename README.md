@@ -1,4 +1,4 @@
-# AdTell — News App with Ad Auction System
+# AdTell — news with a live ad auction
 
 A news application with a built-in programmatic advertising platform. Features real-time header bidding via Prebid.js, multi-adapter auction system, analytics dashboard, and full user authentication.
 
