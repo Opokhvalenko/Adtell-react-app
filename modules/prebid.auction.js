@@ -1059,6 +1059,8 @@ function reportWin(winner) {
  * so it runs in a sandboxed iframe WITHOUT `allow-same-origin`: its scripts get an opaque
  * origin and cannot read this page, its cookies or localStorage. An iframe filled with
  * document.write would share the page's origin instead.
+ * The frame has no cookies at all, so a creative script that reads document.cookie throws
+ * (expected, see docs/ads/PREBID_RESEARCH.md).
  * Clicks may open the advertiser in a NEW tab (popups escape the sandbox, so the landing page
  * works), but no `allow-top-navigation*`: a creative can never move this tab to a phishing page.
  */
