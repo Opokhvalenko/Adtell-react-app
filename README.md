@@ -127,7 +127,6 @@ flowchart LR
 
 - No money moves: no advertiser pays and the site earns nothing.
 - The bundle also holds my own bidder adapter (`pokhvalenko`) and a Bidmatic alias; the live ad units never ask them ([why](docs/ads/POKHVALENKO_ADAPTER.md#status-in-the-demo)).
-- `modules/prebid.auction.js` passes `bidCpmAdjustment` (+0.5 USD for Adtelligent) inside `setConfig`, where Prebid does not read it, so it has no effect: the CPM the site shows and records is Adtelligent's own bid.
 - Consent is a stub that tells partners GDPR does not apply; a real site needs a consent platform (see **Privacy** under Features).
 - The shared demo account is reset at each demo sign-in (see [Demo](#demo)).
 

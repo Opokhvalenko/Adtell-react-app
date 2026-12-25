@@ -367,6 +367,18 @@ describe("page targeting per auction", () => {
 		});
 	});
 
+	it("passes no bidder price adjustment: the CPM shown and recorded is the bidder's own bid", async () => {
+		mountSlot(SIDE);
+		const { initAds } = await loadModule();
+		await start(initAds());
+
+		// Prebid reads bidder settings only from the global `pbjs.bidderSettings`; inside
+		// `setConfig` they were ignored, and setting the global would change every CPM.
+		expect(pbjs.setConfig).toHaveBeenCalledTimes(1);
+		expect(firstConfig(pbjs)).not.toHaveProperty("bidderSettings");
+		expect(pbjs).not.toHaveProperty("bidderSettings");
+	});
+
 	it("currentSection: a short ad-server value from any path", async () => {
 		const { currentSection } = await loadModule();
 
