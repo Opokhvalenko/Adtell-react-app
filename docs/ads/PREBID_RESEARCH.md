@@ -26,7 +26,7 @@ Short name for that source below: **Prebid `src/…`**.
 4. `drawOnce` (one per auction: each slot is drawn and counted once, whichever pass comes first)
    → `renderDirect` → `createAdFrame` loads `/ad-frame.html` in a sandboxed iframe
    (no `allow-same-origin`), and `connectAdFrame` hands it `winner.ad` through a `MessagePort`
-   (until 14.12.2026 it was `srcdoc`; see "Рамка креативу" in [README](README.md)).
+   (until 14.12.2026 it was `srcdoc`; see [Creative frame](README.md#creative-frame-ad-framehtml-and-csp)).
 5. Slots still empty get one more pass after `LATE_PASS_MS`, then `finishWithoutWinner`
    (Adtelligent's bid or the empty bar).
 
@@ -130,8 +130,9 @@ unlike `getHighestCpmBids`. Our renderer never marks bids `rendered`, so after a
 the late pass and the Adtelligent fallback). Checked live on Prebid 10.11.0-pre: the id passed in is
 the one on every bid of that auction.
 
-**Also worth knowing.** `bidderSettings.*.bidCpmAdjustment` in `ensurePrebid` adds +0.5 / +0.6 / +0.7
-to demo bids. Both APIs see the adjusted `cpm`, so any "highest CPM" here is the adjusted one.
+**Also worth knowing.** `ensurePrebid` passes `bidderSettings` (`bidCpmAdjustment` +0.5 / +0.6 / +0.7)
+to `setConfig`, but Prebid reads bidder settings only from the global `pbjs.bidderSettings`, so the
+adjustment does nothing: every `cpm` both APIs see is the bidder's own bid.
 
 ## Note: the «sandboxed … cookie» console error is expected
 

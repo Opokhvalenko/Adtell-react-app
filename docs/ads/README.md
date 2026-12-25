@@ -1,115 +1,47 @@
-# Ads: Prebid + Google Ad Manager (GAM)
+# Ads: how the ad modules work
 
-Коротко: показ відбувається **через GPT (Google Publisher Tag)**. Prebid робить аукціон, пише `hb_*` у GPT, далі **тільки** `googletag.pubads().refresh()` виконує мережевий запит та рендер. Якщо інвентар порожній або мережа вимкнена — показуємо **плейсхолдер / house-креатив**, слот **не колапсить**.
+What the live site runs: a Prebid.js auction in the browser (own bundle, see [PREBID_BUNDLE.md](PREBID_BUNDLE.md)) plus line items from AdTell's own ad server (`/api/bid`, `modules/ownAdServer.js`). The winner is drawn in a sandboxed frame, `/ad-frame.html`. Google Ad Manager is an optional mode and is **off** on the live site.
 
----
+What is real and what is demo: see [the main README](../../README.md#ads-what-is-real-and-what-is-demo). Setup, scripts and variables: see [Getting Started](../../README.md#getting-started).
 
-## Quick start
+## Module choice
 
-```bash
-# встановити залежності
-npm i
-```
-# dev
+`VITE_ADS_MODULE` picks the module behind `virtual:ads-module` at build time (`vite.config.ts`):
 
-```bash
-npm run dev
-```
-# перевірка та авто-стіксування стилю коду
+| Value    | Module                                         | Used on the live site |
+| -------- | ---------------------------------------------- | --------------------- |
+| `prebid` | `modules/prebid.auction.js`                    | yes                   |
+| `google` | `modules/google.only.js` (GPT only, no Prebid) | no                    |
+| empty    | ads off                                        | no                    |
 
-```bash
-npm run biome
-npm run biome:fix
-.env (приклад)
-dotenv
-Копіювати код
-```
-# вибір модуля
+## Prebid flow (live)
 
-```bash
-VITE_ADS_MODULE=prebid          # prebid | google
-```
-# GAM
+1. A page with ad slots loads `/prebid/prebid.js` from the site's own origin (pages without slots never download it).
+2. Each slot asks Adtelligent (`ghb*.adtelligent.com`) and, at the same time, the own ad server (`/api/bid`, up to `REQUEST_TIMEOUT_MS`).
+3. Winner (`pickWinner`): an own ad server line item always wins; otherwise the Adtelligent bid.
+4. The winner is drawn in `/ad-frame.html` (see below). An impression and a win count only after the frame answers `rendered`.
+5. No bid: the slot shrinks to a slim "No ad right now" bar (`renderEmptySlot`), it does not collapse.
+6. Ad events go to `/api/analytics/events` in batches (`modules/analytics.module.js`); the Stats page reads them.
 
-```bash
-VITE_ENABLE_GAM=true            # вмикає GPT/Google
-VITE_GAM_NETWORK=false          # false = локальна перевірка без мережі (без червоних CORS у консолі)
-VITE_ADS_DEBUG=true
-```
-# Prebid / Bidmatic
+## Optional GAM mode
 
-```bash
-VITE_ENABLE_BIDMATIC=true
-VITE_BIDMATIC_SOURCE=886409
-VITE_BIDMATIC_SPN=my-partner    # передається в bidmatic як params.spn
-У проді замініть демо-юніти /1234567/ad-top|ad-side на реальні: /NETWORK_CODE/ad-top|ad-side.
-```
-| Режим                           | Налаштування                                                              | Очікувана поведінка                                                                                            |
-| ------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Full path через GAM**         | `VITE_ADS_MODULE=prebid`, `VITE_ENABLE_GAM=true`, `VITE_GAM_NETWORK=true` | Prebid → `setTargetingForGPTAsync()` → GPT `refresh()` → рендер оголошення; або house при порожньому інвентарі |
-| **Prebid + GPT (без мережі)**   | `VITE_ENABLE_GAM=true`, `VITE_GAM_NETWORK=false`                          | Мережі немає; плейсхолдер/house лишається; івенти логуються                                                    |
-| **Prebid-only (прямий рендер)** | `VITE_ENABLE_GAM=false`                                                   | Виграшні креативи рендеряться напряму `pbjs.renderAd`                                                          |
-| **Чистий GAM (demo)**           | `VITE_ADS_MODULE=google`, `VITE_ENABLE_GAM=true`, `VITE_GAM_NETWORK=true` | Лише GPT; при `isEmpty` — house/плейсхолдер; слот не колапсить                                                 |
+Off on the live site: `VITE_ENABLE_GAM=false` in `.env.example`, and the site's CSP in `vercel.json` does not allow Google's ad hosts. Background: [research-google-only.md](research-google-only.md).
 
-## Що реалізовано
+With `VITE_ADS_MODULE=prebid`, `VITE_ENABLE_GAM=true` and `VITE_GAM_NETWORK=true`, Prebid writes `hb_*` keys with `setTargetingForGPTAsync()` and asks GPT for the slots with `pubads().refresh()`; after `GPT_SAFE_FALLBACK_DELAY` the module still draws the Prebid winner itself (`modules/prebid.auction.js`). `VITE_ADS_MODULE=google` uses GPT alone; an empty GAM slot shows a placeholder.
 
-- modules/prebid.auction.js: аукціон, лог подій, setTargetingForGPTAsync(), googletag.pubads().refresh() (коли ввімкнено GAM), фолбек на прямий рендер, плейсхолдери, spn для Bidmatic.
+To turn it on for a real site:
 
-- modules/google.only.js: ініціалізація GPT, слоти, slotRenderEnded, house/плейсхолдер, без collapseEmptyDivs() (слот не зникає), підтримка VITE_GAM_NETWORK=false.
+- add the GPT hosts (`securepubads.g.doubleclick.net` and others) to `script-src`, `connect-src` and `frame-src` of the site's CSP in `vercel.json`, or GPT is blocked;
+- replace the demo ad units `/1234567/ad-top`, `/1234567/ad-side` and `/1234567/ad-beautiful` (the last one only in `modules/google.only.js`) with `/NETWORK_CODE/…`;
+- in GAM: allow the Prebid keys (`hb_bidder`, `hb_pb`, `hb_adid`, `hb_size`, `hb_format`, `hb_source`, `hb_uuid`), add line items that target `hb_*`, and add the site's domain under Sites.
 
-- Сітковий таргетинг: page-level site, section, env, prebid + slot-level pos.
+`VITE_ENABLE_BIDMATIC`, `VITE_BIDMATIC_SOURCE` and `VITE_BIDMATIC_SPN` belong to the Bidmatic alias, which the live ad units do not ask (see [POKHVALENKO_ADAPTER.md](POKHVALENKO_ADAPTER.md#status-in-the-demo) for the same state of the own adapter).
 
-## QA-скрипт (як перевіряти)
+## Creative frame (`/ad-frame.html`) and CSP
 
-1. Full GAM: переконайтесь, що після pbjs.requestBids викликається setTargetingForGPTAsync() і далі pubads().refresh(); при isEmpty бачимо house/плейсхолдер.
-
-2. No-network: VITE_GAM_NETWORK=false — мережевих запитів до gampad/ads немає, плейсхолдер/house на місці.
-
-3. Prebid-only: VITE_ENABLE_GAM=false — виграшні креативи рендеряться в iframe; без ставок — сірий банер лишається.
-
-4. Чистий GAM: без Prebid — при isEmpty показуємо house/плейсхолдер.
-
-У логах має бути послідовність:
-pbjs.requestBids → setTargetingForGPTAsync → googletag.pubads().refresh() → slotRenderEnded.
-
-## Необхідно в GAM (прод)
-
-- Ad units: /NETWORK_CODE/ad-top (970×90, 728×90, 468×60, 320×50) та /NETWORK_CODE/ad-side (300×600, 300×250).
-
-- KV під Prebid: дозволити hb_bidder, hb_pb, hb_adid, hb_size, hb_format, hb_source, hb_uuid (або відповідно до вашої версії Prebid).
-
-- Line items з таргетингом на hb_*.
-
-- Додати домен сайту у Sites (GAM).
-
-## Типові повідомлення/помилки
-
-- gampad/ads … 400 + CORS у деві — очікувано для демо-юнітів або без валідного сеансу. На UX не впливає: слот закриваємо house/плейсхолдером.
-
-- isEmpty: true у slotRenderEnded — немає матчу в line item: показуємо house, слот не колапсить.
-
-## Acceptance Criteria
-
-- Показ з Prebid+GAM виконується лише через GPT (googletag.*), без власних fetch до gampad/ads.
-
-- При відсутності інвентаря слот не зникає (house/плейсхолдер).
-
-- Видно чіткий ланцюжок у логах: requestBids → setTargetingForGPTAsync → refresh → slotRenderEnded.
-
-- Page/slot таргетинг застосовується (перевірка через GPT Debug/консоль).
-
-## Примітки
-
-- Для house-креативів покладіть зображення в /public/house/* або змініть шляхи в modules/google.only.js.
-
-- Якщо лінтер лається на forEach з поверненням значення — замініть виклик на for..of або forEach(() => { ... }).
-
-## Рамка креативу (`/ad-frame.html`) і CSP
-
-- Розмітка ставки більше не йде в `srcdoc`: така рамка успадковує CSP сторінки, а в CSP сайту немає `'unsafe-inline'`. Креатив рендериться в `public/ad-frame.html`, і в нього своя політика у `vercel.json`. Вона дозволяє вбудовані скрипти й стилі креативу лише по https і сама вмикає `sandbox` (непрозоре походження, без `allow-same-origin`).
-- Порядок: сторінка створює `<iframe src="/ad-frame.html" sandbox="…">`. Після `load` вона передає один `MessagePort` (через `postMessage(…, "*")`, бо походження рамки `null`), а через порт — увесь документ (`AD_DOC_HEAD` + креатив). Рамка пише його одним `document.write` і відповідає `rendered`. Лише тоді зараховується показ (`reportWin`). Немає відповіді за `AD_FRAME_RENDER_TIMEOUT_MS` → слот показує порожню смужку.
-- Для скриптів креативу `location` тепер `/ad-frame.html`, а не `about:srcdoc`.
-- Очікувана помилка в консолі: `Failed to read the 'cookie' property … sandboxed` — це `sync.js` Adtelligent усередині рамки; через неї не працює їхня синхронізація користувачів. Не виправляти, див. [PREBID_RESEARCH.md](./PREBID_RESEARCH.md#note-the-sandboxed--cookie-console-error-is-expected).
-- Увімкнути GAM: спершу додати хости GPT (`securepubads.g.doubleclick.net` тощо) у `script-src`, `connect-src` і `frame-src` CSP сайту у `vercel.json`. Без цього GPT заблокується.
-- Новий біддер: його хости потрібні в `connect-src` CSP сайту (зараз це `ghb`, `ghb1`, `ghb2.adtelligent.com`).
-- CSP сторінки `/create-lineitem` у `vercel.json` — копія `pageCsp` з бекенду (`security-headers.plugin.ts`). Vercel замінює заголовки бекенду на проксованих шляхах. Зміна на одному боці потребує зміни на іншому. `npm run check:headers` порівнює обидва боки на деплої.
+- Bid markup does not go into `srcdoc`: such a frame would inherit the page's CSP, and the site's CSP has no `'unsafe-inline'`. The creative is drawn in `public/ad-frame.html`, which has its own policy in `vercel.json`. That policy allows the creative's inline scripts and styles over https only and turns on `sandbox` itself (opaque origin, no `allow-same-origin`).
+- Order: the page creates `<iframe src="/ad-frame.html" sandbox="…">`. After `load` it hands over one `MessagePort` (through `postMessage(…, "*")`, because the frame's origin is `null`), and through the port the whole document (`AD_DOC_HEAD` + creative). The frame writes it with one `document.write` and answers `rendered`. Only then is the impression counted (`reportWin`). No answer within `AD_FRAME_RENDER_TIMEOUT_MS` → the slot shows the empty bar.
+- For creative scripts, `location` is `/ad-frame.html`, not `about:srcdoc`.
+- Expected console error: `Failed to read the 'cookie' property … sandboxed`. It is Adtelligent's `sync.js` inside the frame; because of it their user sync does not run. Do not fix, see [PREBID_RESEARCH.md](./PREBID_RESEARCH.md#note-the-sandboxed--cookie-console-error-is-expected).
+- A new bidder: its hosts are needed in `connect-src` of the site's CSP (today `ghb`, `ghb1`, `ghb2.adtelligent.com`).
+- The CSP of the `/create-lineitem` page in `vercel.json` is a copy of `pageCsp` from the backend (`security-headers.plugin.ts`). Vercel replaces the backend's headers on proxied paths, so a change on one side needs the same change on the other. `npm run check:headers` compares both sides on a deployment.
