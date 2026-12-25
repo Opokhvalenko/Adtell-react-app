@@ -181,6 +181,9 @@ export default function AdSlot({
 					// content-box: the 1px frame sits outside the reserved size, as the module sizes it
 					"ad-slot box-content max-w-full rounded-control border border-border bg-surface",
 					"flex items-center justify-center text-center relative overflow-hidden",
+					// Below ad-fit the phone banner spans the screen (index.css): a side frame
+					// would push it 1 px past each edge, round corners would clip the creative
+					type === "banner" && "max-ad-fit:rounded-none max-ad-fit:border-x-0",
 				)}
 				style={{ width: first.w, height: first.h, minHeight: first.h }}
 			/>

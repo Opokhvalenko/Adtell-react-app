@@ -1,6 +1,11 @@
-import type { Request } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { OWN_AD } from "./mockData";
+import {
+	AD_WAIT_MS,
+	INLINE_SLOT_ID,
+	numberedStories,
+	ownAdAtAskedSize,
+	TOP_SLOT_ID,
+} from "./mockData";
 
 /**
  * AFE-R79: the top slot ends as the «No ad right now» bar when nothing answers in time. When the
@@ -8,36 +13,12 @@ import { OWN_AD } from "./mockData";
  * moved the whole page (56 px at 1024, 16 px at 375). Another page tries the slot again.
  */
 
-/** Slot ids as in `placements.ts`; importing it here needs the app's global types. */
-const TOP_SLOT_ID = "ad-top-adtelligent";
-const INLINE_SLOT_ID = "ad-mobile-bidmatic";
-/** Enough stories for the in-feed slot (`IN_FEED_AD_AFTER` in Feed is 6). */
-const STORY_COUNT = 12;
-/** Longer than the own ad server's 2 s limit plus the auction's end, well inside a test. */
-const AD_WAIT_MS = 10_000;
 /** Sub-pixel noise in a layout box; a real shift is whole pixels (the bug moved 16–56 px). */
 const LAYOUT_TOLERANCE_PX = 0.5;
 /** Frames to wait after the in-feed ad, so a move it causes is drawn and sampled. */
 const SETTLE_FRAMES = 2;
 
-const STORIES = Array.from({ length: STORY_COUNT }, (_, i) => ({
-	id: `bar-${i}`,
-	title: `Story number ${i}`,
-	link: `https://news.example/bar-${i}`,
-	pubDate: "2026-12-08T10:00:00Z",
-	content: null,
-}));
-
-/** The own ad server's ad at the size the slot asks for. */
-function ownAdAtAskedSize(request: Request) {
-	const [w, h] = (new URL(request.url()).searchParams.get("size") ?? "")
-		.split("x")
-		.map(Number);
-	return {
-		status: 200,
-		body: { ...OWN_AD, w: w || OWN_AD.w, h: h || OWN_AD.h },
-	};
-}
+const STORIES = numberedStories("bar");
 
 type BarWindow = Window & { __mainTops?: number[] };
 

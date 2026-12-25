@@ -124,6 +124,22 @@ describe("AdSlot fallback timing (AFE-R76)", () => {
 });
 
 describe("AdSlot", () => {
+	// AFE-R86: below ad-fit the banner spans the screen; the 300×250 keeps its frame
+	it("only the banner drops its side frame and corners on a narrow phone", () => {
+		const { unmount } = render(
+			<AdSlot id={SLOT_ID} sizes={["320x50"]} type="banner" />,
+		);
+		const banner = document.getElementById(SLOT_ID);
+		expect(banner).toHaveClass(
+			"max-ad-fit:border-x-0",
+			"max-ad-fit:rounded-none",
+		);
+		unmount();
+		render(<AdSlot id={SIDEBAR_ID} sizes={RECTANGLE_SIZES} type="inline" />);
+		const rectangle = document.getElementById(SIDEBAR_ID);
+		expect(rectangle?.className).not.toMatch(/max-ad-fit:/);
+	});
+
 	it("shows a plain empty box at the first size while the auction runs", () => {
 		render(<AdSlot id={SLOT_ID} sizes={["320x50"]} />);
 		const slot = document.getElementById(SLOT_ID);

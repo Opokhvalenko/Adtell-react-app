@@ -1,6 +1,6 @@
 import type { Page, Request } from "@playwright/test";
 import type { RawFeedResponse } from "../src/types/feed";
-import { expect, type MockResponse, test } from "./fixtures";
+import { CLS_LIMIT, expect, type MockResponse, test } from "./fixtures";
 import {
 	EMPTY_FEED,
 	FEED,
@@ -152,8 +152,6 @@ const FEED_CHUNK = /\/assets\/Feed-[\w-]+\.js$/;
 
 /** How long the shell must be still before the feed's part of a cold load is measured. */
 const SHELL_STILL_MS = 1000;
-/** Layout shift a page load may add, as in design-polish.spec.ts. */
-const CLS_LIMIT = 0.01;
 
 type ShiftWindow = Window & {
 	__shifts?: { value: number; at: number }[];

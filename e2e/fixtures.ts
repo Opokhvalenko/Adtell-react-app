@@ -448,6 +448,43 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 
+/** Layout shift a page may add: a rounding error only (the same limit for every spec). */
+export const CLS_LIMIT = 0.01;
+
+/** The layout shift so far, counting shifts still queued in the observer. */
+type ShiftWindow = Window & { __cls?: () => number };
+
+/** Sums layout shifts not caused by input (as CLS does) from the first paint on. */
+export async function trackShifts(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const w = window as ShiftWindow;
+		let total = 0;
+		const add = (entries: PerformanceEntryList) => {
+			for (const entry of entries) {
+				const shift = entry as PerformanceEntry & {
+					value: number;
+					hadRecentInput: boolean;
+				};
+				if (!shift.hadRecentInput) total += shift.value;
+			}
+		};
+		const observer = new PerformanceObserver((list) => add(list.getEntries()));
+		observer.observe({ type: "layout-shift", buffered: true });
+		w.__cls = () => {
+			add(observer.takeRecords());
+			return total;
+		};
+	});
+}
+
+/** The shifts so far; one more frame first, so a shift from the last render is recorded too. */
+export async function readShifts(page: Page): Promise<number> {
+	return page.evaluate(async () => {
+		await new Promise((done) => requestAnimationFrame(() => done(null)));
+		return (window as ShiftWindow).__cls?.() ?? Number.NaN;
+	});
+}
+
 /**
  * Signs in the mocked way: the session hint the app sets after sign-in, and `/auth/me` = the user.
  * The hint is set again on every navigation, so a spec that tests sign-out must not use this.

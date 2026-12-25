@@ -1,3 +1,4 @@
+import type { Request } from "@playwright/test";
 import type { RawFeedResponse } from "../src/types/feed";
 
 /** Mock answers for the backend. Typed against the app's own response types where it has them. */
@@ -56,6 +57,38 @@ export const OWN_AD = {
 	cpm: 5,
 	lineItemId: "li-e2e",
 } as const;
+
+/** Ad slot ids as in `placements.ts`; importing it here needs the app's global types. */
+export const TOP_SLOT_ID = "ad-top-adtelligent";
+export const INLINE_SLOT_ID = "ad-mobile-bidmatic";
+/** The 300×250 beside the page on wide screens and on Ad Demo. */
+export const RIGHT_SLOT_ID = "ad-right-bidmatic";
+/** Longer than the own ad server's 2 s limit plus the auction's end, well inside a test. */
+export const AD_WAIT_MS = 10_000;
+/** Enough stories for the in-feed slot (`IN_FEED_AD_AFTER` in Feed is 6). */
+export const AD_FEED_STORY_COUNT = 12;
+
+/** Feed stories titled «Story number N», with ids `<prefix>-N`. */
+export function numberedStories(prefix: string, count = AD_FEED_STORY_COUNT) {
+	return Array.from({ length: count }, (_, i) => ({
+		id: `${prefix}-${i}`,
+		title: `Story number ${i}`,
+		link: `https://news.example/${prefix}-${i}`,
+		pubDate: "2026-12-08T10:00:00Z",
+		content: null,
+	}));
+}
+
+/** The own ad server's ad at the size the slot asks for (`?size=WxH`). */
+export function ownAdAtAskedSize(request: Request) {
+	const [w, h] = (new URL(request.url()).searchParams.get("size") ?? "")
+		.split("x")
+		.map(Number);
+	return {
+		status: 200,
+		body: { ...OWN_AD, w: w || OWN_AD.w, h: h || OWN_AD.h },
+	};
+}
 
 export const AUDIENCE_SUMMARY = {
 	from: "2026-12-03",

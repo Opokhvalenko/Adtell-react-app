@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 import type { ApiMock } from "./fixtures";
-import { expect, SAVED_VIEWS, signIn, test } from "./fixtures";
+import {
+	CLS_LIMIT,
+	expect,
+	readShifts,
+	SAVED_VIEWS,
+	signIn,
+	test,
+	trackShifts,
+} from "./fixtures";
 import { USER } from "./mockData";
 
 const HTTP_OK = 200;
@@ -19,8 +27,6 @@ const TOUCH_TARGET_PX = 44;
 const EDGE_TOLERANCE_PX = 1;
 /** The slot is content-box with a 1 px frame on each side. */
 const SLOT_FRAME_PX = 2;
-/** Nothing on the page may move once the session is known: a rounding error only. */
-const CLS_LIMIT = 0.01;
 const DESKTOP_HEIGHT = 800;
 /** Tailwind lg: from here a mouse gets the header bar. */
 const LG_WIDTH = 1024;
@@ -654,40 +660,6 @@ test.describe("with a mouse every size stays as it was", () => {
 		).toBe(MOUSE_FIELD_PX);
 	});
 });
-
-/** The layout shift so far, counting shifts still queued in the observer. */
-type ShiftWindow = Window & { __cls?: () => number };
-
-/** Sums layout shifts not caused by input (as CLS does) from the first paint on. */
-async function trackShifts(page: Page): Promise<void> {
-	await page.addInitScript(() => {
-		const w = window as ShiftWindow;
-		let total = 0;
-		const add = (entries: PerformanceEntryList) => {
-			for (const entry of entries) {
-				const shift = entry as PerformanceEntry & {
-					value: number;
-					hadRecentInput: boolean;
-				};
-				if (!shift.hadRecentInput) total += shift.value;
-			}
-		};
-		const observer = new PerformanceObserver((list) => add(list.getEntries()));
-		observer.observe({ type: "layout-shift", buffered: true });
-		w.__cls = () => {
-			add(observer.takeRecords());
-			return total;
-		};
-	});
-}
-
-/** The shifts so far; one more frame first, so a shift from the last render is recorded too. */
-async function readShifts(page: Page): Promise<number> {
-	return page.evaluate(async () => {
-		await new Promise((done) => requestAnimationFrame(() => done(null)));
-		return (window as ShiftWindow).__cls?.() ?? Number.NaN;
-	});
-}
 
 test.describe("opening a tool page while the session is checked (DES14-12)", () => {
 	for (const width of [PHONE_WIDTH, XL_WIDTH]) {
