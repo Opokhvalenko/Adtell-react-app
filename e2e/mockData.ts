@@ -47,6 +47,12 @@ export const FEED: RawFeedResponse = {
 	],
 };
 
+/** The count line of the full mock feed. */
+export const FULL_COUNT = `${(FEED.items ?? []).length} stories`;
+
+/** The feed page's own code chunk, built by Vite as `Feed-<hash>.js`. */
+export const FEED_CHUNK = /\/assets\/Feed-[\w-]+\.js$/;
+
 export const EMPTY_FEED: RawFeedResponse = { items: [], cursor: null };
 
 /** What the own ad server answers for `/api/bid` when it has a direct-sold ad. */

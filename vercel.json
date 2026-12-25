@@ -40,6 +40,15 @@
 			]
 		},
 		{
+			"source": "/",
+			"headers": [
+				{
+					"key": "Link",
+					"value": "</api/feed>; rel=preload; as=fetch; crossorigin=use-credentials"
+				}
+			]
+		},
+		{
 			"source": "/(.*)",
 			"headers": [
 				{

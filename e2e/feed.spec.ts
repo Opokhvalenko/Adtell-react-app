@@ -4,6 +4,8 @@ import { CLS_LIMIT, expect, type MockResponse, test } from "./fixtures";
 import {
 	EMPTY_FEED,
 	FEED,
+	FEED_CHUNK,
+	FULL_COUNT,
 	OWN_AD,
 	PNG_1X1,
 	STORY_IMAGE_ORIGIN,
@@ -11,8 +13,6 @@ import {
 } from "./mockData";
 
 const ITEMS = FEED.items ?? [];
-/** The count line of the full mock feed. */
-const FULL_COUNT = `${ITEMS.length} stories`;
 
 const HTTP_SERVER_ERROR = 500;
 
@@ -146,9 +146,6 @@ const storyCard = (page: Page, title: string) =>
 		});
 
 const PLACEHOLDER = '[data-testid="story-image-placeholder"]';
-
-/** The feed page's own code chunk, built by Vite as `Feed-<hash>.js`. */
-const FEED_CHUNK = /\/assets\/Feed-[\w-]+\.js$/;
 
 /** How long the shell must be still before the feed's part of a cold load is measured. */
 const SHELL_STILL_MS = 1000;
