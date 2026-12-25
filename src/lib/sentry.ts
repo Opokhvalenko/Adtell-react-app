@@ -10,6 +10,10 @@ const BROWSER_EXTENSION_URLS = [
 
 /** Name of the Sentry 11 default integration that adds `contexts.culture` */
 const CULTURE_CONTEXT = "CultureContext";
+/** Name of the default integration that sends a session on every page load once the page has a release */
+const BROWSER_SESSION = "BrowserSession";
+/** Default integrations left out: Privacy names only error reports, and no language or time zone */
+const DROPPED_INTEGRATIONS = new Set([CULTURE_CONTEXT, BROWSER_SESSION]);
 
 /** Everything `initSentry` passes to `Sentry.init`; exported so tests run the real SDK with it. */
 export function sentryOptions(dsn: string): Sentry.BrowserOptions {
@@ -26,9 +30,10 @@ export function sentryOptions(dsn: string): Sentry.BrowserOptions {
 			httpBodies: [],
 			urlQueryParams: false,
 		},
-		// Sentry 11 adds the user's language and time zone to every event; Privacy names no language or time zone
 		integrations: (defaults) =>
-			defaults.filter((integration) => integration.name !== CULTURE_CONTEXT),
+			defaults.filter(
+				(integration) => !DROPPED_INTEGRATIONS.has(integration.name),
+			),
 		// Errors from browser extensions are not ours
 		denyUrls: BROWSER_EXTENSION_URLS,
 		// Also scrubs breadcrumbs. No session replay: it would record what users type.
@@ -49,7 +54,7 @@ export function initSentry() {
 }
 
 export const captureException = Sentry.captureException;
-// No setUser on purpose: release-health sessions send user.id/email without beforeSend
+// No setUser on purpose: reports carry no user id or email
 
 export const SentryErrorBoundary = Sentry.ErrorBoundary;
 export const withProfiler = Sentry.withProfiler;
