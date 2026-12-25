@@ -8,23 +8,36 @@ const BROWSER_EXTENSION_URLS = [
 	/^safari-(web-)?extension:\/\//,
 ];
 
-export function initSentry() {
-	// Without a DSN there is nowhere to send events
-	if (!import.meta.env.VITE_SENTRY_DSN) return;
-
-	Sentry.init({
-		dsn: import.meta.env.VITE_SENTRY_DSN,
+/** Everything `initSentry` passes to `Sentry.init`; exported so tests run the real SDK with it. */
+export function sentryOptions(dsn: string): Sentry.BrowserOptions {
+	return {
+		dsn,
 		environment: import.meta.env.MODE || "development",
 		debug: import.meta.env.MODE === "development",
-		// No IP, cookies or user data from the SDK; scrubEvent removes the rest
-		sendDefaultPii: false,
+		// Sentry 11 collects all of these by default. Privacy promises no IP and no cookies,
+		// and that the report keeps the browser and system (from User-Agent).
+		dataCollection: {
+			userInfo: false,
+			cookies: false,
+			httpHeaders: { request: { allow: ["User-Agent"] }, response: false },
+			httpBodies: [],
+			urlQueryParams: false,
+		},
 		// Errors from browser extensions are not ours
 		denyUrls: BROWSER_EXTENSION_URLS,
 		// Also scrubs breadcrumbs. No session replay: it would record what users type.
 		// No tracing either: transactions would need their own beforeSendTransaction scrub.
 		beforeSend: scrubEvent,
 		initialScope: { tags: { component: "frontend", version: APP_VERSION } },
-	});
+	};
+}
+
+export function initSentry() {
+	const dsn = import.meta.env.VITE_SENTRY_DSN;
+	// Without a DSN there is nowhere to send events
+	if (!dsn) return;
+
+	Sentry.init(sentryOptions(dsn));
 
 	Sentry.setTag("service", "adtell-frontend");
 }
