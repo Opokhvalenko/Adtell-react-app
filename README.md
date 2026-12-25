@@ -175,7 +175,7 @@ Ads deep dives: [How the ad modules work](docs/ads/README.md) · [Prebid bundle:
 
 ## Getting Started
 
-Needs Node 22.12 or newer. Start the [backend](https://github.com/Opokhvalenko/addtell-parser) first (by default on `http://localhost:3000`), or the `/api` calls fail.
+Needs Node 22.22.2+ or 24.15+. Start the [backend](https://github.com/Opokhvalenko/addtell-parser) first (by default on `http://localhost:3000`), or the `/api` calls fail.
 
 ```bash
 git clone https://github.com/Opokhvalenko/Adtell-react-app.git

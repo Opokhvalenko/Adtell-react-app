@@ -58,7 +58,8 @@ describe("createAdFrame (third-party bid markup)", () => {
 		// The head travels with the creative: the frame writes both in one go
 		expect(AD_DOC_HEAD).toContain('<meta name="color-scheme" content="light">');
 		expect(AD_DOC_HEAD).toContain("background:transparent");
-		expect(frame.style.background).toBe("transparent");
+		// The shorthand reads back as `none`; the colour is what keeps the frame see-through
+		expect(frame.style.backgroundColor).toBe("transparent");
 	});
 
 	it("is exactly the creative's size, not stretched to its slot", () => {
