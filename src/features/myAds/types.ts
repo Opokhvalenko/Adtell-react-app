@@ -25,6 +25,4 @@ export type UpdatedAd = Omit<MyAd, "preview"> & { preview?: MyAdPreview };
  * creative image on this site (`/api/creative-images/<uuid>`); an HTML ad's markup is never sent.
  */
 export type MyAdPreview =
-	| { kind: "image"; url: string }
-	| { kind: "html" }
-	| { kind: "none" };
+	{ kind: "image"; url: string } | { kind: "html" } | { kind: "none" };
