@@ -120,14 +120,14 @@ flowchart LR
 
 - The Prebid.js auction runs in your browser, from an own bundle built in a [Prebid fork](docs/ads/PREBID_BUNDLE.md).
 - Bid requests go to Adtelligent's bid server (account `aid 350975`); it is the one demand partner the live ad units ask.
-- Ads you create on **Create ad** are line items on AdTell's own ad server (`/api/bid`); they always win over Prebid bids, like direct deals.
+- AdTell's own ad server (`/api/bid`) has a house ad for every slot size the site uses, and ads you create on **Create ad** are line items there too. Its bid always wins over Prebid's, like a direct deal, even when Adtelligent bids more, so a visitor mostly sees AdTell's own ads; an Adtelligent creative shows only when the own server has no bid for that slot, or none arrives within 2 seconds.
 - An impression and a win count only after the sandboxed frame reports the creative as drawn; **Stats** is built from those events.
 
 **Demo or not active**
 
 - No money moves: no advertiser pays and the site earns nothing.
 - The bundle also holds my own bidder adapter (`pokhvalenko`) and a Bidmatic alias; the live ad units never ask them ([why](docs/ads/POKHVALENKO_ADAPTER.md#status-in-the-demo)).
-- The CPM the site shows and records is Adtelligent's bid **+ 0.5 USD** (`bidCpmAdjustment` in `modules/prebid.auction.js`), a demo setting.
+- `modules/prebid.auction.js` passes `bidCpmAdjustment` (+0.5 USD for Adtelligent) inside `setConfig`, where Prebid does not read it, so it has no effect: the CPM the site shows and records is Adtelligent's own bid.
 - Consent is a stub that tells partners GDPR does not apply; a real site needs a consent platform (see **Privacy** under Features).
 - The shared demo account is reset at each demo sign-in (see [Demo](#demo)).
 
