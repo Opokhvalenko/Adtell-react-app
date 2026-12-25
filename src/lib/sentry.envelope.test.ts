@@ -15,6 +15,7 @@ type Envelope = [Record<string, unknown>, Item[]];
 type SentEvent = {
 	sdk?: { settings?: { infer_ip?: string } };
 	request?: { headers?: Record<string, string> };
+	contexts?: Record<string, unknown>;
 };
 
 const DSN = "https://key@example.invalid/1";
@@ -78,6 +79,14 @@ describe("what Sentry sends from the browser", () => {
 		expect(sessions.length).toBeGreaterThan(0);
 		expect(JSON.stringify(sessions)).not.toContain("ip_address");
 		expect(JSON.stringify(sent)).not.toContain("{{auto}}");
+	});
+
+	it("sends only the react and trace contexts, so no language or time zone", () => {
+		// A new SDK default context turns this red; Privacy names only browser and system
+		expect(Object.keys(theEvent().contexts ?? {}).sort()).toEqual([
+			"react",
+			"trace",
+		]);
 	});
 
 	it("keeps the browser name (User-Agent) in the event", () => {

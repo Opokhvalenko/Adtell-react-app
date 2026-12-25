@@ -8,6 +8,9 @@ const BROWSER_EXTENSION_URLS = [
 	/^safari-(web-)?extension:\/\//,
 ];
 
+/** Name of the Sentry 11 default integration that adds `contexts.culture` */
+const CULTURE_CONTEXT = "CultureContext";
+
 /** Everything `initSentry` passes to `Sentry.init`; exported so tests run the real SDK with it. */
 export function sentryOptions(dsn: string): Sentry.BrowserOptions {
 	return {
@@ -23,6 +26,9 @@ export function sentryOptions(dsn: string): Sentry.BrowserOptions {
 			httpBodies: [],
 			urlQueryParams: false,
 		},
+		// Sentry 11 adds the user's language and time zone to every event; Privacy names only browser and system
+		integrations: (defaults) =>
+			defaults.filter((integration) => integration.name !== CULTURE_CONTEXT),
 		// Errors from browser extensions are not ours
 		denyUrls: BROWSER_EXTENSION_URLS,
 		// Also scrubs breadcrumbs. No session replay: it would record what users type.
