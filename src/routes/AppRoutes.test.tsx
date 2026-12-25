@@ -271,7 +271,7 @@ const awakeBackend = vi.fn((input: RequestInfo | URL) => {
 
 describe("after signing in", () => {
 	// The forms are lazy routes: load them once up front so the first findBy does not race a
-	// cold transform (react-hook-form + zod) against its 1 s default timeout
+	// cold transform (react-hook-form + zod) against its wait time (3 s, src/test/setup.ts)
 	beforeAll(async () => {
 		await Promise.all([
 			import("@/features/auth/LoginForm"),

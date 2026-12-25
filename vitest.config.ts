@@ -30,6 +30,10 @@ export default defineConfig({
 		pool: "forks",
 		globals: true,
 		setupFiles: "src/test/setup.ts",
+		// A page test waits several times in a row (findBy / waitFor, 3 s each in setup.ts). On a
+		// busy machine two slow waits can pass Vitest's 5 s default; setup.test.ts fails if there is
+		// no room for several.
+		testTimeout: 15_000,
 		include: ["src/**/*.{test,spec}.{ts,tsx,js,jsx}"],
 		exclude: ["e2e/**", "node_modules/**"],
 		coverage: {
