@@ -39,7 +39,7 @@ build
 .env.*
 !.env.example
 
-# OS/Editor extras (доповнення) 
+# OS/Editor extras (more)
 *.orig
 *.rej
 

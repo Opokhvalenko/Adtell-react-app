@@ -8,9 +8,9 @@ reports
 public/prebid
 
 
-# згенерований/вбудований CSS
+# generated or vendored CSS
 src/tailwind.css
 **/*.min.css
 
-# інше сміття
+# other clutter
 *.log

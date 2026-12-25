@@ -1,6 +1,10 @@
 # AdTell — news with a live ad auction
 
-A news application with a built-in programmatic advertising platform. Features real-time header bidding via Prebid.js, multi-adapter auction system, analytics dashboard, and full user authentication.
+[![CI](https://github.com/Opokhvalenko/Adtell-react-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Opokhvalenko/Adtell-react-app/actions/workflows/ci.yml)
+
+A news application with a built-in advertising platform: a Prebid.js auction in the browser, AdTell's own ad server for direct-sold ads, an analytics dashboard and user accounts.
+
+**Why I built it.** It started as an internship task: a news site that earns from a real header-bidding auction, plus the advertiser's side (create an ad, see its stats). I wanted to learn how ad tech works end to end, from the bid request to the counted impression, and to keep it fast and safe while third-party code runs on the page.
 
 ## Demo
 
@@ -8,8 +12,12 @@ A news application with a built-in programmatic advertising platform. Features r
 
 To look around without registering, press **Try the demo account**: it is in the header (on narrow windows and touch screens, behind the menu button), or in the **Sign in** and **Sign up** forms. The server signs you into a shared demo account, no password needed.
 
-> **Note:** Disable your ad blocker to see the ad auction system in action.
-> Backend is hosted on Render free tier — first request may take up to 5 minutes to wake up.
+The demo account is shared and public: do not store anything private in it. At each demo sign-in the server tries, for up to a few seconds, to put the sample ads and saved views back, to remove visitors' ads and views older than 2 hours, and to make room for the samples by removing the oldest ones; if that fails, it signs you in anyway.
+
+> **Note:** Disable your ad blocker to see the ad auction in action.
+> The backend runs on Render's free plan and sleeps when idle: the first request after a quiet spell can take up to about a minute (measured 25–62 s, December 2026).
+
+The UI is in English only; translations (i18n) are out of scope for this demo.
 
 ## Screenshots
 
@@ -49,7 +57,7 @@ To look around without registering, press **Try the demo account**: it is in the
 **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS 4, Headless UI
 **State:** Zustand, TanStack Query
 **Forms:** React Hook Form + Zod
-**Ads:** Prebid.js (own bundle with a custom bidder adapter, built in a fork), virtual modules
+**Ads:** Prebid.js (own bundle built in a fork; it includes my own bidder adapter, which the live site does not ask), virtual modules
 **Monitoring:** Sentry (error monitoring only: no session replay, no tracing)
 **Testing:** Vitest, React Testing Library, Playwright (e2e)
 **Code Quality:** Biome, Husky
@@ -57,10 +65,10 @@ To look around without registering, press **Try the demo account**: it is in the
 
 ## Features
 
-- **Header Bidding** — Prebid.js auction with multiple demand partners (Adtelligent, Bidmatic, custom adapters)
+- **Header Bidding** — Prebid.js auction with Adtelligent as the live demand partner; line items from AdTell's own ad server outrank it (see [what is real and what is demo](#ads-what-is-real-and-what-is-demo))
 - **Virtual Modules** — Vite virtual modules for dynamic ad system loading (`virtual:ads-config`, `virtual:ads-module`, `virtual:ads-analytics`, `virtual:ads-bridge`)
-- **Ad Slot Management** — responsive ad slots (top banner, sidebars, mobile) on the feed and article pages only (none on Advertise, About, Privacy, 404 or sign-in, which then never download Prebid); manual refresh on Ad Demo (`/ads/demo`), no timer
-- **Ad Demo** — run an auction on demand and see bids, wins and the average programmatic CPM; AdTell's own direct-sold wins are marked «Direct» and left out of the average
+- **Ad Slot Management** — responsive ad slots (top banner, sidebars, mobile) on the feed and article pages, and on Ad Demo (`/ads/demo`) with manual refresh and no timer; the other pages (Advertise, About, Privacy, 404, sign-in) never download Prebid
+- **Ad Demo** — run an auction on demand and see bids, wins and the average programmatic CPM; AdTell's own direct-sold wins are marked "Direct" and left out of the average
 - **Auction Debug Page** (development builds only) — real-time auction logs, bid responses, CPM tracking
 - **Stats Dashboard** — table, metric tiles, chart (Recharts), CSV export and saved views
 - **Create ad** and **My ads** — create a line item, then list, pause, resume or delete your own ads
@@ -73,6 +81,55 @@ To look around without registering, press **Try the demo account**: it is in the
 - **Error Monitoring** — Sentry with error boundaries and PII scrubbing; off when `VITE_SENTRY_DSN` is empty
 - **Security Headers** — strict CSP on the site pages (no `unsafe-inline`); creatives run in a sandboxed frame page with its own policy
 - **Code Splitting** — lazy-loaded routes, vendor chunk splitting, Brotli compression
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    B["Browser: React app"]
+    subgraph Vercel
+        S["Static files: app, /prebid/prebid.js, /ad-frame.html"]
+        R["Rewrites: /api, /create-lineitem, /public<br/>middleware adds edge secret + visitor IP"]
+    end
+    subgraph Render
+        A["Fastify API"]
+    end
+    DB[("MongoDB")]
+    N["News sources"]
+    ADT["Adtelligent bid server<br/>ghb*.adtelligent.com"]
+    F["Sandboxed creative frame<br/>/ad-frame.html"]
+    SEN["Sentry"]
+
+    B --> S
+    B -- "feed, auth, /api/bid,<br/>/api/analytics/events" --> R
+    R --> A
+    A --> DB
+    A -- "feed refresh" --> N
+    B -- "Prebid bid requests" --> ADT
+    B -- "winning creative<br/>via MessagePort" --> F
+    B -- "error reports" --> SEN
+```
+
+- Besides the site's own origin, the browser calls only Adtelligent (bid requests) and Sentry (error reports, when `VITE_SENTRY_DSN` is set); creatives, which run in the sandboxed frame, may call and load other hosts, and article images load from other hosts. Vercel rewrites `/api`, `/public` and the backend-rendered `/create-lineitem` page to the API, so the session cookies stay first-party; `middleware.ts` adds a shared secret and the visitor's IP on those paths only.
+- The session lives in HttpOnly cookies (no token in `localStorage`); `src/lib/http.ts` refreshes it once on a 401.
+- Ads load only on the feed, the article pages and Ad Demo. The ad code in `modules/*.js` is plain JavaScript: Vite picks the module by `VITE_ADS_MODULE` and serves it as `virtual:ads-*`, and `checkJs` is off in `tsconfig.app.json`, because most of it drives Prebid's and GPT's untyped globals. Unit tests cover it instead (`src/features/ads/*.test.ts*`, `src/test/*Bundle.test.ts`).
+
+## Ads: what is real and what is demo
+
+**Real**
+
+- The Prebid.js auction runs in your browser, from an own bundle built in a [Prebid fork](docs/ads/PREBID_BUNDLE.md).
+- Bid requests go to Adtelligent's bid server (account `aid 350975`); it is the one demand partner the live ad units ask.
+- Ads you create on **Create ad** are line items on AdTell's own ad server (`/api/bid`); they always win over Prebid bids, like direct deals.
+- An impression and a win count only after the sandboxed frame reports the creative as drawn; **Stats** is built from those events.
+
+**Demo or not active**
+
+- No money moves: no advertiser pays and the site earns nothing.
+- The bundle also holds my own bidder adapter (`pokhvalenko`) and a Bidmatic alias; the live ad units never ask them ([why](docs/ads/POKHVALENKO_ADAPTER.md#status-in-the-demo)).
+- The CPM the site shows and records is Adtelligent's bid **+ 0.5 USD** (`bidCpmAdjustment` in `modules/prebid.auction.js`), a demo setting.
+- Consent is a stub that tells partners GDPR does not apply; a real site needs a consent platform (see **Privacy** under Features).
+- The shared demo account is reset at each demo sign-in (see [Demo](#demo)).
 
 ## Architecture
 
@@ -115,7 +172,7 @@ public/prebid/prebid.js  # Prebid.js 10.11.0-pre bundle built from the fork, com
 public/ad-frame.html     # Sandboxed page the creatives run in, with its own CSP (see docs/ads/README.md)
 ```
 
-Ads deep dives: [Prebid bundle: source, hash, rebuild](docs/ads/PREBID_BUNDLE.md) · [Prebid research](docs/ads/PREBID_RESEARCH.md) (`bidWon` and `getHighestCpmBids` vs `onEvent('bidResponse')`) · [Own bidder adapter](docs/ads/POKHVALENKO_ADAPTER.md).
+Ads deep dives: [How the ad modules work](docs/ads/README.md) · [Prebid bundle: source, hash, rebuild](docs/ads/PREBID_BUNDLE.md) · [Prebid research](docs/ads/PREBID_RESEARCH.md) (`bidWon` and `getHighestCpmBids` vs `onEvent('bidResponse')`) · [Own bidder adapter](docs/ads/POKHVALENKO_ADAPTER.md).
 
 ## Getting Started
 

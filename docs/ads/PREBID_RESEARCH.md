@@ -26,7 +26,7 @@ Short name for that source below: **Prebid `src/…`**.
 4. `drawOnce` (one per auction: each slot is drawn and counted once, whichever pass comes first)
    → `renderDirect` → `createAdFrame` loads `/ad-frame.html` in a sandboxed iframe
    (no `allow-same-origin`), and `connectAdFrame` hands it `winner.ad` through a `MessagePort`
-   (until 14.12.2026 it was `srcdoc`; see "Рамка креативу" in [README](README.md)).
+   (until 14.12.2026 it was `srcdoc`; see [Creative frame](README.md#creative-frame-ad-framehtml-and-csp)).
 5. Slots still empty get one more pass after `LATE_PASS_MS`, then `finishWithoutWinner`
    (Adtelligent's bid or the empty bar).
 
