@@ -2,12 +2,7 @@ import { forwardRef } from "react";
 import { cn } from "@/lib/cn";
 
 export type Variant =
-	| "primary"
-	| "secondary"
-	| "ghost"
-	| "danger"
-	| "dangerQuiet"
-	| "toggle";
+	"primary" | "secondary" | "ghost" | "danger" | "dangerQuiet" | "toggle";
 /** `cn` only joins classes, so sizes live here instead of being overridden by className. */
 export type Size = "md" | "sm" | "icon";
 
