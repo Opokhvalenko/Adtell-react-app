@@ -98,7 +98,7 @@ export const PRIVACY_TEXT = {
 	] satisfies InfoItem[],
 	errorsTitle: "Error reports",
 	errors:
-		"If the site breaks, an error report may go to Sentry. The app does not add your IP address, and before the report leaves your browser it removes cookies, passwords, tokens, emails and the query part of addresses. The report keeps the name of your browser and system.",
+		"If the site breaks, an error report may go to Sentry. The app does not add your IP address, and before the report leaves your browser it removes cookies, passwords, tokens, emails and the query part of addresses. The report keeps the name of your browser and system. Sentry sees your IP address when the report arrives and works out your approximate location (country, region and city) from it. The report keeps that location, not the address.",
 	othersTitle: "Other companies",
 	others: [
 		{

@@ -26,7 +26,7 @@ export function sentryOptions(dsn: string): Sentry.BrowserOptions {
 			httpBodies: [],
 			urlQueryParams: false,
 		},
-		// Sentry 11 adds the user's language and time zone to every event; Privacy names only browser and system
+		// Sentry 11 adds the user's language and time zone to every event; Privacy names no language or time zone
 		integrations: (defaults) =>
 			defaults.filter((integration) => integration.name !== CULTURE_CONTEXT),
 		// Errors from browser extensions are not ours

@@ -82,7 +82,7 @@ describe("what Sentry sends from the browser", () => {
 	});
 
 	it("sends only the react and trace contexts, so no language or time zone", () => {
-		// A new SDK default context turns this red; Privacy names only browser and system
+		// A new SDK default context turns this red; Privacy names no language or time zone
 		expect(Object.keys(theEvent().contexts ?? {}).sort()).toEqual([
 			"react",
 			"trace",
