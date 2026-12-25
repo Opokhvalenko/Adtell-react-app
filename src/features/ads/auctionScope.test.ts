@@ -243,21 +243,25 @@ describe("a slot that shows the empty bar (AFE-R79)", () => {
 		expect(bar(TOP)).not.toBeNull();
 	});
 
-	it("on another page the slot is tried again and takes the winner's ad", async () => {
-		const { initAds } = await topEndsAsBar();
+	it.each([
+		["a slot change", "initAds"],
+		["Refresh", "refreshAds"],
+	] as const)(
+		"on another page, %s tries the slot again and the winner's ad replaces the bar",
+		async (_, call) => {
+			const ads = await topEndsAsBar();
 
-		history.pushState({}, "", "/news/x");
-		await start(initAds());
-		await answerAuction(pbjs, 1);
+			history.pushState({}, "", "/news/x");
+			await start(ads[call]());
+			await answerAuction(pbjs, 1);
 
-		expect(pbjs.requestBids.mock.calls[1][0].adUnitCodes).toEqual([TOP]);
-		expect(bar(TOP)).toBeNull();
-		expect(
-			document.getElementById(TOP)?.querySelector("iframe"),
-		).not.toBeNull();
-		// The test bid is 300×250
-		expect(document.getElementById(TOP)?.style.height).toBe("250px");
-	});
+			expect(pbjs.requestBids.mock.calls[1][0].adUnitCodes).toEqual([TOP]);
+			expect(bar(TOP)).toBeNull();
+			expect(document.querySelector(`#${TOP} iframe`)).not.toBeNull();
+			// The test bid is 300×250
+			expect(document.getElementById(TOP)?.style.height).toBe("250px");
+		},
+	);
 
 	it("Refresh still asks for every slot, the bar's too", async () => {
 		const { refreshAds } = await topEndsAsBar();
@@ -288,6 +292,38 @@ describe("a slot that shows the empty bar (AFE-R79)", () => {
 
 		expect(pbjs.requestBids).toHaveBeenCalledTimes(1);
 		expect(bar(TOP)).not.toBeNull();
+	});
+
+	it("on another page the bar stays while its auction waits behind a running one", async () => {
+		const { initAds } = await topEndsAsBar();
+		// An auction for a new slot is still running when the visitor opens a story
+		mountSlot(SIDE);
+		await start(initAds());
+
+		history.pushState({}, "", "/news/x");
+		await start(initAds());
+
+		expect(pbjs.requestBids).toHaveBeenCalledTimes(2);
+		expect(bar(TOP)).not.toBeNull();
+	});
+
+	it("on another page, when Prebid cannot load, the bar stays and no ad is asked for", async () => {
+		const el = mountSlot(TOP);
+		const lastPage = document.createElement("div");
+		lastPage.dataset.adFallback = "/";
+		lastPage.textContent = EMPTY_SLOT_TEXT;
+		el.replaceChildren(lastPage);
+		history.pushState({}, "", "/news/x");
+		// Prebid never runs its queue: the setup fails after its timeout
+		pbjs.que = { push: () => undefined };
+		const { initAds, PREBID_QUEUE_TIMEOUT_MS } = await loadModule();
+
+		const outcome = initAds().catch(() => "failed");
+		await vi.advanceTimersByTimeAsync(PREBID_QUEUE_TIMEOUT_MS);
+
+		expect(await outcome).toBe("failed");
+		expect(bar(TOP)?.textContent).toBe(EMPTY_SLOT_TEXT);
+		expect(bidRequests()).toBe(0);
 	});
 
 	it("a bar with no page mark (an older build) is cleared and filled", async () => {

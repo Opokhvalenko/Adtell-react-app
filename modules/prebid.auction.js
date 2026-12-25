@@ -301,15 +301,26 @@ function logEvent(type, payload) {
 
 /* ───────────────────── containers provided by React ───────────────────── */
 
+/** The «No ad right now» bar, the module's or AdSlot's. */
+function isBar(el) {
+	return Array.from(el.children).some(
+		(child) => child.dataset?.adFallback !== undefined,
+	);
+}
+
 /**
  * The empty bar keeps the page it was drawn on (AdSlot's bar does the same). A bar drawn on this
  * page stays for the rest of the page view: wiping it would let the next auction put a late ad
  * there, and an inline slot's slim bar would grow back, moving the page (AFE-R79). Another page
- * gets a new chance at an ad.
+ * gets a new chance at an ad: its slot counts as empty (`needsAd`), but the bar stays until that
+ * auction really starts (`ensurePlaceholder` clears it), so a Prebid that cannot load or an
+ * auction queued behind another never leaves a blank box.
  */
-function isBarForThisPage(el) {
+function isOtherPageBar(el) {
 	return Array.from(el.children).some(
-		(child) => child.dataset?.adFallback === location.pathname,
+		(child) =>
+			child.dataset?.adFallback !== undefined &&
+			child.dataset.adFallback !== location.pathname,
 	);
 }
 
@@ -327,7 +338,7 @@ function ensureContainers() {
 		if (
 			el.childNodes?.length === 1 &&
 			el.textContent?.trim().length &&
-			!isBarForThisPage(el)
+			!isBar(el)
 		) {
 			el.innerHTML = "";
 		}
@@ -1244,14 +1255,14 @@ export async function initAds() {
 	}
 	defineGptSlots(slots);
 
-	// Only the slots that have no ad yet: a slot showing one must not be filled twice
+	// Only the slots that need an ad (`needsAd`): a slot showing one must not be filled twice
 	await runAuction({ fillEmpty: true, early });
 }
 
 /**
  * While Prebid still downloads, the own ad server can already answer for the slots on the page,
  * so the first auction does not wait for both one after the other (AFE-R76). Only before Prebid
- * is ready, only for slots without an ad, and only one boot at a time; the answer goes to this
+ * is ready, only for slots with nothing shown yet, and only one boot at a time; the answer goes to this
  * boot's own auction, never to a later one. When that auction does not run (another one holds
  * the guard, or the slots got an ad meanwhile), the request is simply unused: at most one per
  * slot, on the first boot only.
@@ -1261,6 +1272,8 @@ function startEarlyLookup() {
 	if (_adsReady || _earlyLookupPending) return null;
 	let units;
 	try {
+		// Not `needsAd`: another page's bar before Prebid is ready means an earlier load failed or
+		// is very slow; do not spend a request on it (the auction asks by itself)
 		units = makeAdUnits(ensureContainers()).filter(
 			(u) => !hasAd(document.getElementById(u.code)),
 		);
@@ -1388,7 +1401,7 @@ function uniqueByAdId(winners) {
 /**
  * Whether a slot already shows something: an ad frame, a creative or the empty bar. Only the
  * module's empty placeholder (or nothing) means the slot still needs an ad; AdSlot's fallback
- * timer uses the same rule.
+ * timer uses the same rule. An auction also refills another page's bar (`needsAd`).
  */
 function hasAd(el) {
 	if (!el) return true;
@@ -1397,6 +1410,12 @@ function hasAd(el) {
 			!child.classList.contains("ads-placeholder") &&
 			!isEmptyGptContainer(child),
 	);
+}
+
+/** A slot an auction should fill: nothing shown yet, or the bar of another page. */
+function needsAd(el) {
+	if (!el) return false;
+	return !hasAd(el) || isOtherPageBar(el);
 }
 
 /** GPT's own box, added on `display()` before any ad: it holds an ad only once it has a frame. */
@@ -1423,10 +1442,10 @@ function logAuctionError(err) {
  * One auction for `initAds`, `requestAndDisplay` and `refreshAds`, behind one guard: a call
  * while an auction runs is queued (never dropped, never run in parallel), and every end path
  * releases it. Queued calls merge into one re-run: of every slot if any of them asked for every
- * slot, otherwise of the slots without an ad. A queued `refreshAds` becomes a plain full auction
+ * slot, otherwise of the slots that need an ad (`needsAd`). A queued `refreshAds` becomes a plain full auction
  * and loses its `codes` list (no caller passes one today).
  *
- * `fillEmpty`: only slots without an ad, decided here (after the guard) so a queued call sees
+ * `fillEmpty`: only slots that need an ad (`needsAd`), decided here (after the guard) so a queued call sees
  * the page as it is when it runs. With nothing to fill, no auction runs and none is counted.
  *
  * `early`: the boot's own `/api/bid` answer, asked while Prebid loaded (`startEarlyLookup`).
@@ -1451,7 +1470,7 @@ async function runAuction({
 
 	const allUnits = adUnits || makeAdUnits(ensureContainers());
 	const units = fillEmpty
-		? allUnits.filter((u) => !hasAd(document.getElementById(u.code)))
+		? allUnits.filter((u) => needsAd(document.getElementById(u.code)))
 		: allUnits;
 	const codes = onlyCodes || units.map((u) => u.code);
 	if (!codes.length) return;
