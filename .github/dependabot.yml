@@ -9,6 +9,11 @@ updates:
       # One PR a week for safe bumps; majors stay separate so each one is tested on its own
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # @types/node follows the Node major we run on (engines + CI: 22).
+      # Lift this when CI and engines move to a newer Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
