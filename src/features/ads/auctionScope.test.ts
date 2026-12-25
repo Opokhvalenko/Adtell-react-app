@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	EMPTY_SLOT_HEIGHT_PX,
 	EMPTY_SLOT_TEXT,
+	topBannerSizes,
 } from "../../../modules/prebid.auction.js";
 import {
 	answerAuction,
@@ -218,7 +218,7 @@ describe("a slot that shows the empty bar (AFE-R79)", () => {
 			.mocked(fetch)
 			.mock.calls.filter(([url]) => String(url).startsWith("/api/bid")).length;
 
-	it("a slot that mounts later gets an auction; the bar stays, at its slim height", async () => {
+	it("a slot that mounts later gets an auction; the bar stays, at the reserved banner height", async () => {
 		const { initAds } = await topEndsAsBar();
 		const requestsBefore = bidRequests();
 
@@ -230,9 +230,8 @@ describe("a slot that shows the empty bar (AFE-R79)", () => {
 		expect(pbjs.requestBids.mock.calls[1][0].adUnitCodes).toEqual([SIDE]);
 		expect(bidRequests() - requestsBefore).toBe(1);
 		expect(bar(TOP)).not.toBeNull();
-		expect(document.getElementById(TOP)?.style.height).toBe(
-			`${EMPTY_SLOT_HEIGHT_PX}px`,
-		);
+		const [[, reservedH]] = topBannerSizes(window.innerWidth);
+		expect(document.getElementById(TOP)?.style.height).toBe(`${reservedH}px`);
 	});
 
 	it("with only bars and ads on the page, a slot change runs no auction", async () => {
@@ -244,7 +243,7 @@ describe("a slot that shows the empty bar (AFE-R79)", () => {
 		expect(bar(TOP)).not.toBeNull();
 	});
 
-	it("on another page the slot is tried again, back at full size", async () => {
+	it("on another page the slot is tried again and takes the winner's ad", async () => {
 		const { initAds } = await topEndsAsBar();
 
 		history.pushState({}, "", "/news/x");
@@ -256,9 +255,8 @@ describe("a slot that shows the empty bar (AFE-R79)", () => {
 		expect(
 			document.getElementById(TOP)?.querySelector("iframe"),
 		).not.toBeNull();
-		expect(document.getElementById(TOP)?.style.height).not.toBe(
-			`${EMPTY_SLOT_HEIGHT_PX}px`,
-		);
+		// The test bid is 300×250
+		expect(document.getElementById(TOP)?.style.height).toBe("250px");
 	});
 
 	it("Refresh still asks for every slot, the bar's too", async () => {

@@ -20,7 +20,7 @@ What is real and what is demo: see [the main README](../../README.md#ads-what-is
 2. Each slot asks Adtelligent (`ghb*.adtelligent.com`) and, at the same time, the own ad server (`/api/bid`, up to `REQUEST_TIMEOUT_MS`).
 3. Winner (`pickWinner`): an own ad server line item always wins; otherwise the Adtelligent bid.
 4. The winner is drawn in `/ad-frame.html` (see below). An impression and a win count only after the frame answers `rendered`.
-5. No bid: the slot shrinks to a slim "No ad right now" bar (`renderEmptySlot`), it does not collapse.
+5. No bid: the slot shows a "No ad right now" bar (`renderEmptySlot`), it does not collapse. An inline slot shrinks to a slim bar; the top banner keeps its reserved size, so the page under it does not move.
 6. Ad events go to `/api/analytics/events` in batches (`modules/analytics.module.js`); the Stats page reads them.
 
 ## Optional GAM mode

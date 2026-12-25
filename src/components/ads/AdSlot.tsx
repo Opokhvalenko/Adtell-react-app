@@ -55,24 +55,30 @@ export const AUCTION_NO_WINNER_END_MS =
 export const DEFAULT_FALLBACK_MS =
 	SLOW_BOOT_ALLOWANCE_MS + AUCTION_NO_WINNER_END_MS;
 
-/** An empty slot shrinks to a slim bar instead of keeping a big grey box. */
+/**
+ * An empty inline slot shrinks to a slim bar instead of keeping a big grey box. The top banner
+ * keeps its reserved size: it sits above the content, so shrinking it would move the page.
+ */
 export const EMPTY_SLOT_HEIGHT_PX = 36;
 
 /**
- * Shown when no bidder fills the slot in time: an honest, slim empty slot,
- * built from DOM nodes (no HTML strings), so nothing in it can be read as markup.
+ * Shown when no bidder fills the slot in time: an honest empty slot, built from DOM nodes
+ * (no HTML strings), so nothing in it can be read as markup. The banner keeps the size the
+ * slot's own style gives it; any other slot becomes the slim bar.
  */
-function renderFallbackAd(element: HTMLElement) {
+function renderFallbackAd(element: HTMLElement, type: AdSlotType) {
 	const box = document.createElement("div");
 	box.className =
 		"flex h-full w-full items-center justify-center text-xs text-muted";
 	// The page it was drawn on: the ad module keeps such a bar for the rest of that page view
 	box.dataset.adFallback = window.location.pathname;
 	box.textContent = AD_SLOT_TEXT.empty;
-	// The bar's height includes its frame
-	element.style.boxSizing = "border-box";
-	element.style.height = `${EMPTY_SLOT_HEIGHT_PX}px`;
-	element.style.minHeight = `${EMPTY_SLOT_HEIGHT_PX}px`;
+	if (type !== "banner") {
+		// The slim bar's height includes its frame
+		element.style.boxSizing = "border-box";
+		element.style.height = `${EMPTY_SLOT_HEIGHT_PX}px`;
+		element.style.minHeight = `${EMPTY_SLOT_HEIGHT_PX}px`;
+	}
 	element.replaceChildren(box);
 }
 
@@ -136,7 +142,7 @@ export default function AdSlot({
 				const filled = Array.from(el.children).some(
 					(child) => !child.classList.contains("ads-placeholder"),
 				);
-				if (!filled) renderFallbackAd(el);
+				if (!filled) renderFallbackAd(el, type);
 			}, fallbackMs);
 		};
 

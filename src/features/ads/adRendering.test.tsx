@@ -21,6 +21,7 @@ import {
 	OWN_AD_SERVER,
 	pickWinner,
 	slotsWithoutWinner,
+	TOP_SLOT_ID,
 	topBannerSizes,
 } from "../../../modules/prebid.auction.js";
 import {
@@ -332,6 +333,24 @@ describe("a markup creative in the ad frame (async render)", () => {
 		expect(postMessage.mock.calls[0][0]).not.toContain("<b>m-2</b>");
 		expect(postMessage.mock.calls[0][1]).toBe("*");
 		expect(postMessage.mock.calls[0][2]).toHaveLength(1);
+	});
+
+	it("a top-slot frame that never answers ends as the bar at the reserved size, not the bid's", () => {
+		const top = document.createElement("div");
+		top.id = TOP_SLOT_ID;
+		document.body.append(top);
+		withMarkupBid("m-top");
+		finishWithoutWinner([TOP_SLOT_ID]);
+		// The 300×250 winner was sized into the slot
+		expect(top.style.height).toBe("250px");
+		playAdFrames("silent");
+
+		vi.advanceTimersByTime(AD_FRAME_RENDER_TIMEOUT_MS);
+		const [[w, h]] = topBannerSizes(window.innerWidth);
+		expect(top.querySelector("[data-ad-fallback]")).not.toBeNull();
+		expect(top.style.width).toBe(`${w}px`);
+		expect(top.style.height).toBe(`${h}px`);
+		expect(top.style.boxSizing).toBe("content-box");
 	});
 
 	it("a frame that never answers ends as the empty bar, without a win, and frees the creative", () => {

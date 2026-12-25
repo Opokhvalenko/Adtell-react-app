@@ -432,7 +432,7 @@ test.describe("story pictures", () => {
 			await page.goto("/");
 			const main = page.getByRole("main");
 			await expect(main.getByText("Loading…", { exact: true })).toBeVisible();
-			// The shell's own moves (the top ad slot filling in or turning into its slim empty bar)
+			// The shell's own moves (the top ad slot filling in)
 			// are not the feed's: count from the moment the shell has been still for a while.
 			// Assumes the mocked auction ends well within that time (it answers at once here)
 			await expect

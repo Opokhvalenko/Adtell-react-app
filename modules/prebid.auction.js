@@ -45,6 +45,8 @@ const TOP_BANNER_TIERS = [
  * src/components/ads/placements.ts, a test keeps them equal): 300×250, never 300×600.
  */
 export const SIDE_SIZES = [[300, 250]];
+/** The top banner's slot (TOP_SLOT_ID in src/components/ads/placements.ts, a test keeps them equal). */
+export const TOP_SLOT_ID = "ad-top-adtelligent";
 
 export const BIDDER_TIMEOUT = 500;
 const GPT_SAFE_FALLBACK_DELAY = 300;
@@ -301,8 +303,9 @@ function logEvent(type, payload) {
 
 /**
  * The empty bar keeps the page it was drawn on (AdSlot's bar does the same). A bar drawn on this
- * page stays for the rest of the page view: wiping it would let the next auction grow the slot
- * back and move the page (AFE-R79). Another page gets a new chance at an ad.
+ * page stays for the rest of the page view: wiping it would let the next auction put a late ad
+ * there, and an inline slot's slim bar would grow back, moving the page (AFE-R79). Another page
+ * gets a new chance at an ad.
  */
 function isBarForThisPage(el) {
 	return Array.from(el.children).some(
@@ -331,7 +334,7 @@ function ensureContainers() {
 		return el;
 	};
 
-	const topAdtelligent = grab("ad-top-adtelligent");
+	const topAdtelligent = grab(TOP_SLOT_ID);
 	const leftAdtelligent = grab("ad-left-adtelligent");
 	const rightBidmatic = grab("ad-right-bidmatic");
 	const rightBeautiful = grab("ad-right-beautiful");
@@ -361,8 +364,10 @@ export const EMPTY_SLOT_TEXT = "No ad right now";
 export const EMPTY_SLOT_HEIGHT_PX = 36;
 
 /**
- * No bid (or a winner without markup): the slot shrinks to a slim labelled bar,
- * styled with the page's tokens, instead of a striped "house" creative.
+ * No bid (or a winner without markup): a labelled bar styled with the page's tokens, instead of a
+ * striped "house" creative. An inline slot shrinks to a slim bar. The top banner sits above the
+ * content, so its bar keeps the reserved banner size and the page under it never moves; a
+ * winner of another size may have been sized into the slot first.
  */
 export function renderEmptySlot(unitId) {
 	const el = document.getElementById(unitId);
@@ -372,10 +377,14 @@ export function renderEmptySlot(unitId) {
 		"flex h-full w-full items-center justify-center text-xs text-muted";
 	box.dataset.adFallback = location.pathname;
 	box.textContent = EMPTY_SLOT_TEXT;
-	// The bar's height includes its frame
-	el.style.boxSizing = "border-box";
-	el.style.height = `${EMPTY_SLOT_HEIGHT_PX}px`;
-	el.style.minHeight = `${EMPTY_SLOT_HEIGHT_PX}px`;
+	if (unitId === TOP_SLOT_ID) {
+		setSlotSize(el, topBannerSizes(window.innerWidth)[0]);
+	} else {
+		// The slim bar's height includes its frame
+		el.style.boxSizing = "border-box";
+		el.style.height = `${EMPTY_SLOT_HEIGHT_PX}px`;
+		el.style.minHeight = `${EMPTY_SLOT_HEIGHT_PX}px`;
+	}
 	el.replaceChildren(box);
 	w.__ads.rendered[unitId] = false;
 }
@@ -820,7 +829,7 @@ export function slotsWithoutWinner(codes, winners) {
 }
 
 /**
- * End state for slots with no winner: Adtelligent's bid if it answered, otherwise the slim
+ * End state for slots with no winner: Adtelligent's bid if it answered, otherwise the
  * empty bar. Every slot of an auction ends here or in renderDirect, never as a blank box.
  */
 export function finishWithoutWinner(codes, auctionId) {

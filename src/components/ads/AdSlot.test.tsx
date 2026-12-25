@@ -10,9 +10,11 @@ import {
 	finishWithoutWinner,
 	LATE_PASS_MS,
 	EMPTY_SLOT_HEIGHT_PX as MODULE_EMPTY_HEIGHT,
+	TOP_SLOT_ID as MODULE_TOP_SLOT_ID,
 	renderEmptySlot,
 	SIDE_SIZES,
 	setSlotSize,
+	topBannerSizes,
 } from "../../../modules/prebid.auction.js";
 import AdSlot, {
 	AD_SLOT_TEXT,
@@ -20,7 +22,7 @@ import AdSlot, {
 	DEFAULT_FALLBACK_MS,
 	EMPTY_SLOT_HEIGHT_PX,
 } from "./AdSlot";
-import { RECTANGLE_SIZES } from "./placements";
+import { RECTANGLE_SIZES, TOP_SLOT_ID } from "./placements";
 
 vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 
@@ -150,17 +152,34 @@ describe("AdSlot", () => {
 	});
 
 	it("falls back to an honest empty slot, never a made-up brand", async () => {
-		render(<AdSlot id={SLOT_ID} sizes={["728x90"]} fallbackMs={50} />);
+		render(<AdSlot id={SIDEBAR_ID} sizes={RECTANGLE_SIZES} fallbackMs={50} />);
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(60);
 		});
 
 		expect(screen.getByText(AD_SLOT_TEXT.empty)).toBeInTheDocument();
-		// The empty slot shrinks to a slim bar instead of a 90 px grey box
-		const slot = document.getElementById(SLOT_ID);
+		// An empty inline slot shrinks to a slim bar instead of a 250 px grey box
+		const slot = document.getElementById(SIDEBAR_ID);
 		expect(slot?.style.height).toBe(`${EMPTY_SLOT_HEIGHT_PX}px`);
 		// The bar's 36 px include its frame
 		expect(slot?.style.boxSizing).toBe("border-box");
+	});
+
+	it("an empty top banner keeps its reserved size, so the page under it never moves", async () => {
+		render(
+			<AdSlot id={SLOT_ID} sizes={["320x50"]} type="banner" fallbackMs={50} />,
+		);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(60);
+		});
+
+		const slot = document.getElementById(SLOT_ID);
+		expect(slot?.textContent).toBe(AD_SLOT_TEXT.empty);
+		expect(slot?.style.height).toBe("50px");
+		expect(slot?.style.minHeight).toBe("50px");
+		// The bar leaves the slot's own size alone: the 1px frame stays outside the 50 px (52 px in all)
+		expect(slot?.style.boxSizing).not.toBe("border-box");
+		expect(slot).toHaveClass("box-content");
 	});
 
 	it("keeps a creative the module put in the slot", async () => {
@@ -269,15 +288,25 @@ describe("AdSlot", () => {
 		}
 	});
 
-	it("the module turns a slot without a bid into the same slim bar, no stripes", () => {
-		render(<AdSlot id={SLOT_ID} sizes={["300x250"]} fallbackMs={50} />);
+	it("the module draws the top slot's bar at the reserved banner size, no stripes", () => {
+		const [[w, h]] = topBannerSizes(window.innerWidth);
+		render(<AdSlot id={SLOT_ID} sizes={[`${w}x${h}`]} type="banner" />);
+		const slot = document.getElementById(SLOT_ID);
+		// A winner of another size was sized into the slot before its frame failed
+		if (slot) setSlotSize(slot, [300, 250]);
 		// afterEach clears the module's state object; the module itself creates it on load
 		Object.assign(window, { __ads: { rendered: {} } });
 		renderEmptySlot(SLOT_ID);
-		const slot = document.getElementById(SLOT_ID);
 		expect(slot?.textContent).toBe(AD_SLOT_TEXT.empty);
-		expect(slot?.style.height).toBe(`${EMPTY_SLOT_HEIGHT_PX}px`);
+		expect(slot?.style.width).toBe(`${w}px`);
+		expect(slot?.style.height).toBe(`${h}px`);
+		expect(slot?.style.minHeight).toBe(`${h}px`);
+		expect(slot?.style.boxSizing).toBe("content-box");
 		expect(slot?.querySelector("img, svg")).toBeNull();
+	});
+
+	it("the module and the page name the same top slot", () => {
+		expect(MODULE_TOP_SLOT_ID).toBe(TOP_SLOT_ID);
 	});
 
 	it("the sidebar reserves the size the auction asks for, not a 600 px box", () => {
@@ -301,7 +330,7 @@ describe("AdSlot", () => {
 		expect(slot?.style.height).toBe("250px");
 	});
 
-	it("a sidebar without a bid becomes the same slim bar as the top slot", () => {
+	it("a sidebar without a bid becomes the slim bar", () => {
 		render(<AdSlot id={SIDEBAR_ID} sizes={RECTANGLE_SIZES} />);
 		Object.assign(window, { __ads: { rendered: {} } });
 		renderEmptySlot(SIDEBAR_ID);
