@@ -80,6 +80,20 @@ describe("Privacy page", () => {
 		expect(region.textContent).not.toContain("no bidder sets its own ids");
 	});
 
+	it("says Sentry keeps an approximate location but not the IP address (AFE-R89)", () => {
+		render(<PrivacyPage />);
+		const region = screen.getByRole("region", {
+			name: PRIVACY_TEXT.errorsTitle,
+		});
+		expect(region.textContent).toContain("Sentry sees your IP address");
+		expect(region.textContent).toContain(
+			"approximate location (country, region and city)",
+		);
+		expect(region.textContent).toContain(
+			"keeps that location, not the address",
+		);
+	});
+
 	it("no page names the removed ad id", () => {
 		expect(JSON.stringify([ABOUT_TEXT, PRIVACY_TEXT])).not.toContain(
 			OLD_AD_UID_KEY,
