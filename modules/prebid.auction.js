@@ -311,7 +311,7 @@ function isBar(el) {
 /**
  * The empty bar keeps the page it was drawn on (AdSlot's bar does the same). A bar drawn on this
  * page stays for the rest of the page view: wiping it would let the next auction put a late ad
- * there, and an inline slot's slim bar would grow back, moving the page (AFE-R79). Another page
+ * there, and an inline slot's slim bar would grow back, moving the page. Another page
  * gets a new chance at an ad: its slot counts as empty (`needsAd`), but the bar stays until that
  * auction really starts (`ensurePlaceholder` clears it), so a Prebid that cannot load or an
  * auction queued behind another never leaves a blank box.
