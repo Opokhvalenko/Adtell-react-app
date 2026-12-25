@@ -4,34 +4,30 @@
  * the backend's own CSP still arriving on proxied API paths.
  * Manual check after a deploy (preview or production), not part of CI (Node 22.12+):
  *   BASE_URL=https://<frontend> npm run check:headers
- * Optional: BACKEND_COOKIE=<session cookie of a test account> also compares the line-item form's
- * CSP on the site with the backend's own one (the page needs a session; without it the
- * comparison is skipped and says so). Exits 1 on any problem.
+ * Optional: BACKEND_COOKIE=<session cookie of a test account> also checks that the line-item
+ * form, signed in, gets the backend's nonce policy through the site (the page needs a session;
+ * without it the check is skipped and says so). Exits 1 on any problem.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { type HeaderRule, headersForPath } from "../config/vercelHeaders.ts";
 import { requiredUrl } from "./env.ts";
+import { formPageProblems, policies } from "./headerChecks.ts";
 
 const USAGE = "Usage: BASE_URL=https://<frontend> npm run check:headers";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CONFIG = JSON.parse(
 	fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"),
-) as {
-	headers?: HeaderRule[];
-	rewrites?: Array<{ source: string; destination: string }>;
-};
+) as { headers?: HeaderRule[] };
 const RULES = CONFIG.headers ?? [];
 const CSP = "content-security-policy";
 const LINE_ITEM = "/create-lineitem";
-const HTTP_OK = 200;
+/** The URL the Create ad page frames. */
+const FORM_URL = `${LINE_ITEM}?theme=dark`;
 /** The backend's CSP for JSON (API_CSP in its security-headers plugin) starts with this. */
 const BACKEND_API_CSP = "default-src 'none'";
 
 const SITE = requiredUrl("BASE_URL", USAGE);
-const BACKEND = new URL(
-	CONFIG.rewrites?.find((r) => r.source === LINE_ITEM)?.destination ?? SITE,
-).origin;
 
 const problems: string[] = [];
 const ok = (line: string) => process.stdout.write(`✓ ${line}\n`);
@@ -39,15 +35,6 @@ const fail = (line: string) => {
 	problems.push(line);
 	process.stderr.write(`✗ ${line}\n`);
 };
-
-/** Several CSP headers arrive joined by commas; CSP values themselves have none. */
-const policies = (value: string | null): string[] =>
-	value
-		? value
-				.split(",")
-				.map((p) => p.trim())
-				.filter(Boolean)
-		: [];
 
 async function head(url: string, cookie?: string): Promise<Response> {
 	return fetch(url, {
@@ -62,7 +49,7 @@ async function realAsset(): Promise<string | null> {
 	return html.match(/\/assets\/[^"']+\.js/)?.[0] ?? null;
 }
 
-async function checkPath(pathname: string): Promise<string | undefined> {
+async function checkPath(pathname: string): Promise<void> {
 	const res = await head(`${SITE}${pathname}`);
 	const got = policies(res.headers.get(CSP));
 	const wanted = headersForPath(RULES, pathname);
@@ -100,29 +87,27 @@ async function checkPath(pathname: string): Promise<string | undefined> {
 	} else {
 		fail(`${label}: Access-Control-Allow-Origin ${acao}, expected ${wantAcao}`);
 	}
-	return got[0];
 }
 
-/** The site's copy of the line-item policy against the backend's own header (needs a session). */
-async function checkLineItemDrift(siteCsp: string | undefined): Promise<void> {
+/** The line-item form, signed in, through the site: the backend's nonce policy must arrive. */
+async function checkFormPage(): Promise<void> {
 	const cookie = process.env.BACKEND_COOKIE;
 	if (!cookie) {
 		process.stdout.write(
-			`- ${LINE_ITEM} drift check skipped: set BACKEND_COOKIE (the page needs a session)\n`,
+			`- ${FORM_URL} signed-in check skipped: set BACKEND_COOKIE (the page needs a session)\n`,
 		);
 		return;
 	}
-	const res = await head(`${BACKEND}${LINE_ITEM}`, cookie);
-	const backendCsp = policies(res.headers.get(CSP))[0];
-	if (res.status !== HTTP_OK) {
-		fail(
-			`${LINE_ITEM} on the backend answered ${res.status}: is the cookie still valid?`,
-		);
-	} else if (backendCsp === siteCsp) {
-		ok(`${LINE_ITEM}: the site's copy equals the backend's own CSP`);
-	} else {
-		fail(`${LINE_ITEM}: the site sends ${siteCsp}, the backend ${backendCsp}`);
+	const res = await head(`${SITE}${FORM_URL}`, cookie);
+	const found = formPageProblems({
+		status: res.status,
+		csp: res.headers.get(CSP),
+		frameOptions: res.headers.get("x-frame-options"),
+	});
+	if (found.length === 0) {
+		ok(`${FORM_URL}: the backend's nonce policy and SAMEORIGIN, once`);
 	}
+	for (const problem of found) fail(`${FORM_URL}: ${problem}`);
 }
 
 async function run(): Promise<void> {
@@ -149,12 +134,8 @@ async function run(): Promise<void> {
 		"/uploads/missing.png",
 		...(asset ? [asset] : []),
 	];
-	let lineItemCsp: string | undefined;
-	for (const pathname of paths) {
-		const csp = await checkPath(pathname);
-		if (pathname === LINE_ITEM) lineItemCsp = csp;
-	}
-	await checkLineItemDrift(lineItemCsp);
+	for (const pathname of paths) await checkPath(pathname);
+	await checkFormPage();
 
 	if (problems.length > 0) process.exit(1);
 	process.stdout.write(`\nAll header checks passed for ${SITE}\n`);
