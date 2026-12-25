@@ -1,9 +1,11 @@
-import { expect, test } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { type ApiMock, expect, test } from "./fixtures";
 import {
 	AD_WAIT_MS,
 	INLINE_SLOT_ID,
 	numberedStories,
 	ownAdAtAskedSize,
+	RIGHT_SLOT_ID,
 	TOP_SLOT_ID,
 } from "./mockData";
 
@@ -192,3 +194,143 @@ for (const { width, outerHeight } of [
 		}
 	});
 }
+
+/**
+ * From 1280 px the feed and a story have the same slots (top, right), so only the page
+ * change can ask again. Slots that show an ad are left alone; a bar is kept when no ad can come.
+ */
+const WIDE = { width: 1280, height: 800 };
+/** Long enough for an auction the page change would start: it asks within a few ticks. */
+const QUIET_MS = 1500;
+const PREBID_PATH = "/prebid/prebid.js";
+const EMPTY_SLOT_TEXT = "No ad right now";
+
+function mockFeedAndStory(api: ApiMock) {
+	api.set("GET /api/bid", ownAdAtAskedSize);
+	api.set("GET /api/feed", {
+		status: 200,
+		body: { title: "Hacker News", cursor: null, items: STORIES },
+	});
+	api.set(`GET /api/article/${STORIES[0].id}`, {
+		status: 200,
+		body: { url: STORIES[0].link, html: "<p>Article body</p>" },
+	});
+}
+
+async function openFirstStory(page: Page) {
+	await page
+		.getByRole("main")
+		.getByRole("link", { name: `Read more: ${STORIES[0].title}`, exact: true })
+		.click();
+	await expect(page).toHaveURL(`/news/${STORIES[0].id}`);
+	await expect(page.getByText("Article body", { exact: true })).toBeVisible();
+}
+
+/** Resolves true if the page asks the own ad server for an ad within `QUIET_MS`. */
+function asksForAd(page: Page): Promise<boolean> {
+	return page
+		.waitForRequest((r) => new URL(r.url()).pathname === "/api/bid", {
+			timeout: QUIET_MS,
+		})
+		.then(
+			() => true,
+			() => false,
+		);
+}
+
+test.describe("at 1280 px a page change asks again for slots with another page's bar (AFE-R90)", () => {
+	test("a story after an empty feed gets its ads", async ({ page, api }) => {
+		await page.setViewportSize(WIDE);
+		mockFeedAndStory(api);
+		// Nothing answers the first auction in time
+		const releaseBid = api.hold("GET /api/bid");
+		await page.goto("/");
+
+		const top = page.locator(`#${TOP_SLOT_ID}`);
+		const right = page.locator(`#${RIGHT_SLOT_ID}`);
+		await expect(top.locator("[data-ad-fallback]")).toBeVisible({
+			timeout: AD_WAIT_MS,
+		});
+		await expect(right.locator("[data-ad-fallback]")).toBeVisible({
+			timeout: AD_WAIT_MS,
+		});
+		const barHeight = await top.evaluate(
+			(el) => el.getBoundingClientRect().height,
+		);
+		releaseBid();
+		const asked = api.count("GET /api/bid");
+
+		await openFirstStory(page);
+
+		await expect(top.locator("iframe")).toBeAttached({ timeout: AD_WAIT_MS });
+		await expect(right.locator("iframe")).toBeAttached({
+			timeout: AD_WAIT_MS,
+		});
+		await expect(top.locator("[data-ad-fallback]")).toHaveCount(0);
+		await expect(right.locator("[data-ad-fallback]")).toHaveCount(0);
+		// One request per slot that showed the bar
+		expect(api.count("GET /api/bid") - asked).toBe(2);
+		expect(
+			await top.evaluate((el) => el.getBoundingClientRect().height),
+		).toBeCloseTo(barHeight, 0);
+	});
+
+	test("slots that show an ad are not asked for again, and the ad is not redrawn", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(WIDE);
+		mockFeedAndStory(api);
+		await page.goto("/");
+
+		const topAd = page.locator(`#${TOP_SLOT_ID} iframe`);
+		await expect(topAd).toBeAttached({ timeout: AD_WAIT_MS });
+		await expect(page.locator(`#${RIGHT_SLOT_ID} iframe`)).toBeAttached({
+			timeout: AD_WAIT_MS,
+		});
+		const frame = await topAd.elementHandle();
+		const asked = api.count("GET /api/bid");
+
+		const onStory = asksForAd(page);
+		await openFirstStory(page);
+		expect(await onStory).toBe(false);
+
+		const backOnFeed = asksForAd(page);
+		await page.goBack();
+		await expect(page).toHaveURL("/");
+		expect(await backOnFeed).toBe(false);
+
+		expect(api.count("GET /api/bid")).toBe(asked);
+		expect(await frame?.evaluate((el) => el.isConnected)).toBe(true);
+	});
+
+	test("when Prebid cannot load, a story keeps the labelled bar, not an empty box", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(WIDE);
+		mockFeedAndStory(api);
+		await page.route(`**${PREBID_PATH}`, (route) => route.abort());
+		await page.goto("/");
+
+		const bars = [TOP_SLOT_ID, RIGHT_SLOT_ID].map((id) =>
+			page.locator(`#${id}`).getByText(EMPTY_SLOT_TEXT, { exact: true }),
+		);
+		for (const bar of bars) {
+			await expect(bar).toBeVisible({ timeout: AD_WAIT_MS });
+		}
+		const asked = api.count("GET /api/bid");
+
+		// The story's auction must try Prebid again, and that try fails too
+		const retried = page.waitForEvent("requestfailed", {
+			predicate: (r) => new URL(r.url()).pathname === PREBID_PATH,
+			timeout: AD_WAIT_MS,
+		});
+		await openFirstStory(page);
+		await retried;
+		await page.evaluate(waitFrames, SETTLE_FRAMES);
+
+		for (const bar of bars) await expect(bar).toBeVisible();
+		expect(api.count("GET /api/bid")).toBe(asked);
+	});
+});
