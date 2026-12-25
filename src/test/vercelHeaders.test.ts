@@ -77,7 +77,7 @@ const SPA_PATHS = [
 	"/create-lineitem/x",
 	"/publication",
 ];
-/** Proxied to the backend, which sends its own CSP (see the line-item rule for the exception). */
+/** Proxied to the backend, which sends its own CSP. */
 const BACKEND_PATHS = [
 	"/api",
 	"/api/",
@@ -86,6 +86,8 @@ const BACKEND_PATHS = [
 	"/public",
 	"/public/",
 	"/public/x.css",
+	// the line-item form: the backend's page policy carries a per-response script nonce
+	"/create-lineitem",
 ];
 const AD_FRAME = "/ad-frame.html";
 /**
@@ -94,11 +96,10 @@ const AD_FRAME = "/ad-frame.html";
  */
 const SITE_ORIGIN = "https://adtell-react-app.vercel.app";
 const LINE_ITEM = "/create-lineitem";
-const ALL_PATHS = [...SPA_PATHS, ...BACKEND_PATHS, AD_FRAME, LINE_ITEM];
+const ALL_PATHS = [...SPA_PATHS, ...BACKEND_PATHS, AD_FRAME];
 
 const spaCsp = directives(header("/", CSP));
 const adCsp = directives(header(AD_FRAME, CSP));
-const lineItemCsp = header(LINE_ITEM, CSP);
 
 describe("which CSP each path gets (vercel.json)", () => {
 	it.each(ALL_PATHS)(
@@ -123,7 +124,7 @@ describe("which CSP each path gets (vercel.json)", () => {
 		const permissive = ALL_PATHS.filter((p) =>
 			headerValues(p, CSP).some((v) => v.includes("'unsafe-inline'")),
 		);
-		expect(permissive.sort()).toEqual([AD_FRAME, LINE_ITEM].sort());
+		expect(permissive).toEqual([AD_FRAME]);
 	});
 
 	it.each(ALL_PATHS)("%s gets the baseline headers, each once", (path) => {
@@ -148,7 +149,7 @@ describe("which CSP each path gets (vercel.json)", () => {
 		},
 	);
 
-	it.each([...BACKEND_PATHS, LINE_ITEM])(
+	it.each(BACKEND_PATHS)(
 		"%s gets no Access-Control-Allow-Origin from the site (the backend decides)",
 		(path) => {
 			expect(headerValues(path, "Access-Control-Allow-Origin")).toEqual([]);
@@ -233,17 +234,18 @@ describe("ad frame CSP (vercel.json)", () => {
 	});
 });
 
-describe("line-item form CSP (vercel.json)", () => {
-	it("is the backend's own page policy", () => {
-		// A copy of `pageCsp` in addtell-parser backend/src/plugins/security-headers.plugin.ts:
-		// Vercel replaces the backend's headers on proxied paths, so the policy that must win is
-		// set here. A change on one side needs the other; scripts/check-live-headers.ts compares
-		// the two on a deploy.
-		expect(lineItemCsp).toBe(
-			"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests",
-		);
-		expect(header(LINE_ITEM, "X-Frame-Options")).toBe("SAMEORIGIN");
-	});
+describe("line-item form headers (vercel.json)", () => {
+	// The backend sends the form page with a per-response script nonce, frame-ancestors 'self'
+	// and X-Frame-Options SAMEORIGIN (pageCsp in addtell-parser backend/src/plugins/
+	// security-headers.plugin.ts). Vercel replaces a header the site sets on a proxied path, so
+	// the site must set none of them: a copy here would win and could not carry the nonce.
+	// No CSP is checked with BACKEND_PATHS above.
+	it.each(["X-Frame-Options", "Cross-Origin-Opener-Policy"])(
+		"sends no %s of its own on the form page",
+		(key) => {
+			expect(headerValues(LINE_ITEM, key)).toEqual([]);
+		},
+	);
 });
 
 describe("no policy allows plain http or eval (vercel.json)", () => {
