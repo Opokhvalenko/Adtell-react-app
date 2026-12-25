@@ -88,6 +88,11 @@ html.dark {
 }
 
 @theme {
+  /* Below this width (320 px phone banner + BANNER_CHROME_PX, placements.ts) no banner fits
+   * beside the 16 px gutters, so the ad rows use the gutters (`max-ad-fit:`): the top banner
+   * aside and the under-page wrapper (ReaderLayout), the in-feed row (Feed) and the Ad Demo
+   * column (DemoSlots). A gutter change must update all four. */
+  --breakpoint-ad-fit: 22.125rem;
   --radius-control: 6px;
   --radius-card: 10px;
   --radius-dialog: 16px;

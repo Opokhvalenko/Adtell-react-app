@@ -18,9 +18,16 @@ export const RECTANGLE_SIZES: SizeStr[] = ["300x250"];
  * slot column, which takes back 8 of the advertiser page's 24 px from sm) plus the slot's 1 px frame on each
  * side (the slot is content-box); the same number as `BANNER_CHROME_PX` in
  * `modules/prebid.auction.js`, whose `topBannerSizes` asks bidders for the same one size
- * (a test keeps the two tables equal).
+ * (a test keeps the two tables equal). It picks the tier: below `AD_FIT_MIN_PX` the ad rows drop
+ * the gutters and the banner its side frame, so there the real chrome is 0.
  */
-const BANNER_CHROME_PX = 34;
+export const BANNER_CHROME_PX = 34;
+const PHONE_BANNER_W = 320;
+/**
+ * The narrowest screen where the phone banner fits beside the gutters: the `ad-fit` breakpoint
+ * in index.css (a test keeps the two equal).
+ */
+export const AD_FIT_MIN_PX = PHONE_BANNER_W + BANNER_CHROME_PX;
 const LEADERBOARD_W = 970;
 const BANNER_W = 728;
 

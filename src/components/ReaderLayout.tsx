@@ -125,7 +125,8 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 			{ads && (
 				<aside
 					aria-label={AD_REGION_TEXT.top}
-					className="flex justify-center px-4 pt-6"
+					// Below ad-fit the phone banner needs the gutters (index.css)
+					className="flex justify-center px-4 pt-6 max-ad-fit:px-0"
 				>
 					<AdSlot id={TOP_SLOT_ID} sizes={bannerSizes} type="banner" />
 				</aside>
@@ -168,7 +169,7 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 
 			{/* Narrow screens: one slot under the page; Home shows it inside the feed instead */}
 			{hasInlineSlot && (
-				<div className="flex justify-center px-4 pb-10">
+				<div className="flex justify-center px-4 pb-10 max-ad-fit:px-0">
 					<AdSlot id={INLINE_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
 				</div>
 			)}

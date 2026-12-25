@@ -184,7 +184,8 @@ export default function Feed() {
 									<StoryRow item={item} actionLabel={actionLabel} />
 								</li>
 								{showInFeedAd && index + 2 === IN_FEED_AD_AFTER && (
-									<li className="flex justify-center py-6">
+									// Below ad-fit the 300×250 needs the page gutters (index.css)
+									<li className="flex justify-center py-6 max-ad-fit:-mx-4">
 										<AdSlot
 											id={INLINE_SLOT_ID}
 											sizes={RECTANGLE_SIZES}

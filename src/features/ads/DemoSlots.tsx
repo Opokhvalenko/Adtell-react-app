@@ -28,8 +28,9 @@ export default function DemoSlots() {
 				{DEMO_SLOTS_TEXT.title}
 			</h2>
 			{/* The banner needs the width the auction assumes (16 px gutters): from sm the page's
-			    gutters are 24 px, so this column takes the 8 px back on each side */}
-			<div className="flex flex-col items-center gap-6 sm:-mx-2">
+			    gutters are 24 px, so this column takes the 8 px back on each side; below ad-fit
+			    (index.css) no banner fits beside the gutters, so it takes all 16 px back */}
+			<div className="flex flex-col items-center gap-6 max-ad-fit:-mx-4 sm:-mx-2">
 				<AdSlot id={TOP_SLOT_ID} sizes={bannerSizes} type="banner" />
 				<AdSlot id={RIGHT_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
 			</div>

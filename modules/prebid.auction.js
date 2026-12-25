@@ -100,7 +100,10 @@ const allowSize = (sizes) =>
 		BIDMATIC_ALLOWED.some(([aw, ah]) => aw === w0 && ah === h0),
 	);
 
-/** Page gutters plus the slot's 1px frame (see BANNER_CHROME_PX in src/components/ads/placements.ts). */
+/**
+ * Page gutters plus the slot's 1px frame (see BANNER_CHROME_PX in src/components/ads/placements.ts).
+ * It only picks the tier: on narrower screens the page drops the gutters around the phone banner.
+ */
 const BANNER_CHROME_PX = 34;
 
 /**
