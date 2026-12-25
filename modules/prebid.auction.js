@@ -458,11 +458,6 @@ export async function ensurePrebid() {
 						},
 					},
 				},
-				bidderSettings: {
-					adtelligent: { bidCpmAdjustment: (c) => c + 0.5 },
-					[BIDMATIC_ALIAS]: { bidCpmAdjustment: (c) => c + 0.6 },
-					[POKH_ALIAS]: { bidCpmAdjustment: (c) => c + 0.7 },
-				},
 				floors: {
 					enforcement: { enforceFloors: true },
 					data: {

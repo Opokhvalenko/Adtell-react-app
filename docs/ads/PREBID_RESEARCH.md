@@ -130,10 +130,6 @@ unlike `getHighestCpmBids`. Our renderer never marks bids `rendered`, so after a
 the late pass and the Adtelligent fallback). Checked live on Prebid 10.11.0-pre: the id passed in is
 the one on every bid of that auction.
 
-**Also worth knowing.** `ensurePrebid` passes `bidderSettings` (`bidCpmAdjustment` +0.5 / +0.6 / +0.7)
-to `setConfig`, but Prebid reads bidder settings only from the global `pbjs.bidderSettings`, so the
-adjustment does nothing: every `cpm` both APIs see is the bidder's own bid.
-
 ## Note: the «sandboxed … cookie» console error is expected
 
 DevTools shows one `SecurityError: Failed to read the 'cookie' property from 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag` each time an Adtelligent creative loads.

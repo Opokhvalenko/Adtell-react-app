@@ -530,6 +530,9 @@ test.describe("ads", () => {
 		api,
 	}) => {
 		await signIn(page, api);
+		// Statistics asks for its rows as soon as it opens; whether that lands before the test
+		// ends is a race, so it gets an answer (an empty table) instead of an unmocked request.
+		api.set("GET /api/analytics/stats", { status: 200, body: [] });
 		const prebidRequests = countPrebidRequests(page);
 		await openAndSettleAds(page, "/stats");
 		expect(prebidRequests()).toBe(0);
