@@ -237,7 +237,9 @@ export default defineConfig(({ mode }) => {
 					org: env.SENTRY_ORG,
 					project: env.SENTRY_PROJECT,
 					authToken: env.SENTRY_AUTH_TOKEN,
-					release: { name: releaseName },
+					// Not written into the chunks: it would rename the vendor chunk on every deploy.
+					// Sentry matches the maps by debug ID.
+					release: { name: releaseName, inject: false },
 					telemetry: false,
 					// A failed upload only logs (the deploy goes on, stacks stay minified); the maps
 					// are still deleted, and a failed delete stops the build: none reach the host

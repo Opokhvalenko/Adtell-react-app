@@ -5,7 +5,7 @@ import { sentryOptions } from "./sentry";
 /**
  * Runs the real SDK (sentry.test.ts mocks it) and reads what would leave the browser.
  * Sentry 11 collects the user's IP, cookies and headers unless `dataCollection` says no.
- * One init and one error for the whole file: the SDK sends the page's session only once.
+ * One init and one error for the whole file: the SDK is global to the page.
  * Cookies are guarded by the options test only: the browser SDK attaches none to events.
  */
 
@@ -45,7 +45,7 @@ beforeAll(async () => {
 	});
 	Sentry.init({
 		...sentryOptions(DSN),
-		// Without a release the SDK drops sessions, and the session check would pass on nothing
+		// The SDK sends a session only when there is a release, so without one the session check would pass on nothing
 		release: "test",
 		transport: () => ({
 			send: async (envelope) => {
@@ -73,11 +73,14 @@ describe("what Sentry sends from the browser", () => {
 		expect(theEvent().sdk?.settings?.infer_ip).toBe("never");
 	});
 
-	it("puts no IP address on the session or anywhere else it sends", () => {
-		// A session must exist, or the check below proves nothing
-		const sessions = payloads("session", "sessions");
-		expect(sessions.length).toBeGreaterThan(0);
-		expect(JSON.stringify(sessions)).not.toContain("ip_address");
+	it("sends no session, even with a release set", () => {
+		// Privacy names only error reports; a session would go out on every page load
+		expect(payloads("session", "sessions")).toEqual([]);
+	});
+
+	it("puts no IP address on anything it sends", () => {
+		// Guards SDK updates only; infer_ip above is what stops Sentry filling the address in
+		expect(JSON.stringify(sent)).not.toContain("ip_address");
 		expect(JSON.stringify(sent)).not.toContain("{{auto}}");
 	});
 
