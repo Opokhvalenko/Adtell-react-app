@@ -292,13 +292,13 @@ function LeadStory({ item, actionLabel }: StoryProps) {
 			</p>
 			<StoryMeta item={item} tag={tag} />
 			<h2
-				className="mt-2 text-2xl font-semibold leading-tight tracking-tight text-fg sm:text-3xl"
+				className="mt-2 break-words text-2xl font-semibold leading-tight tracking-tight text-fg sm:text-3xl"
 				title={item.title}
 			>
 				{title}
 			</h2>
 			{item.excerpt && (
-				<p className="mt-3 line-clamp-3 text-base leading-relaxed text-muted">
+				<p className="mt-3 line-clamp-3 break-words text-base leading-relaxed text-muted">
 					{item.excerpt}
 				</p>
 			)}
@@ -321,13 +321,13 @@ function StoryRow({ item, actionLabel }: StoryProps) {
 			<div className="min-w-0 flex-1">
 				<StoryMeta item={item} tag={tag} />
 				<h2
-					className="mt-1.5 line-clamp-2 text-base font-semibold leading-snug text-fg"
+					className="mt-1.5 line-clamp-2 break-words text-base font-semibold leading-snug text-fg"
 					title={item.title}
 				>
 					{title}
 				</h2>
 				{item.excerpt && (
-					<p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">
+					<p className="mt-1 line-clamp-2 break-words text-sm leading-relaxed text-muted">
 						{item.excerpt}
 					</p>
 				)}

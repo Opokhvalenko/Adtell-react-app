@@ -154,7 +154,7 @@ function ArticleView({
 				<h1
 					ref={titleRef}
 					tabIndex={-1}
-					className="text-3xl font-semibold leading-tight tracking-tight text-fg focus:outline-none sm:text-4xl"
+					className="break-words text-3xl font-semibold leading-tight tracking-tight text-fg focus:outline-none sm:text-4xl"
 				>
 					{heading}
 				</h1>
@@ -228,7 +228,7 @@ function ArticleError({
 			<h1
 				ref={titleRef}
 				tabIndex={-1}
-				className="mb-2 text-2xl font-semibold tracking-tight text-fg focus:outline-none"
+				className="mb-2 break-words text-2xl font-semibold tracking-tight text-fg focus:outline-none"
 			>
 				{title}
 			</h1>
