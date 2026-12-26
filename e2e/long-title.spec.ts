@@ -15,6 +15,12 @@ const LEAD_TITLE = `${LONG_WORD} lead`;
 const ROW_TITLE = `${LONG_WORD} row`;
 const LEAD_URL = "https://news.example/long-1";
 
+/** Longest allowed part of a host name (RFC 1035): with no dot inside, the browser has nowhere to break it. */
+const DNS_LABEL_MAX = 63;
+const LONG_HOST = `${"a".repeat(DNS_LABEL_MAX)}.example`;
+/** Not in the feed, so the story page takes its URL from the server answer, not from a feed card. */
+const LONG_HOST_ID = "long-host";
+
 const LONG_FEED: RawFeedResponse = {
 	title: "Hacker News",
 	cursor: null,
@@ -125,5 +131,25 @@ test.describe(`a long word in a story title at ${PHONE_WIDTH} px`, () => {
 			exact: true,
 		});
 		await expectInsideScreen(title);
+	});
+});
+
+test.describe(`a long source host at ${PHONE_WIDTH} px`, () => {
+	test("story page: the source line wraps inside the screen", async ({
+		page,
+		api,
+	}) => {
+		api.set(`GET /api/article/${LONG_HOST_ID}`, {
+			status: HTTP_OK,
+			body: {
+				url: `https://${LONG_HOST}/story`,
+				title: "A story from a long host",
+				html: "<p>Body</p>",
+			},
+		});
+		await openOnPhone(page, `/news/${LONG_HOST_ID}`);
+		await expectInsideScreen(
+			page.getByRole("main").getByText(LONG_HOST, { exact: true }),
+		);
 	});
 });
