@@ -10,5 +10,6 @@ interface ImportMetaEnv {
 	readonly VITE_DEV_API_ORIGIN?: string;
 	readonly VITE_ENABLE_ADS?: string;
 	readonly VITE_ENABLE_REPORTING?: string;
+	readonly VITE_IMAGE_OPTIMIZER?: string;
 	readonly VITE_SENTRY_DSN?: string;
 }

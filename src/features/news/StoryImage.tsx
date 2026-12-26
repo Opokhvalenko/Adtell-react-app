@@ -1,6 +1,7 @@
 import { Newspaper } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
+import { leadImageSources } from "./storyImageSources";
 
 /** The lead story's picture spans the card; a row's sits beside its text. */
 export type StoryImageVariant = "lead" | "row";
@@ -32,7 +33,12 @@ function Placeholder() {
 	);
 }
 
-/** Its own state, reset by `key={url}`: a new url gets a fresh try after a broken one. */
+/**
+ * Its own state, reset by `key={url}`: a new url gets a fresh try after a broken one.
+ * The lead may start with the resized version (`leadImageSources`); if that fails (the service
+ * answers 400/404, or 402 past the monthly limit) the source picture is tried, then the
+ * placeholder. Rows start with the source picture.
+ */
 function Picture({
 	url,
 	variant,
@@ -40,12 +46,21 @@ function Picture({
 	url: string;
 	variant: StoryImageVariant;
 }) {
-	const [broken, setBroken] = useState(false);
-	if (broken) return <Placeholder />;
 	const isLead = variant === "lead";
+	const resized = isLead ? leadImageSources(url) : null;
+	const [stage, setStage] = useState<"resized" | "source" | "broken">(
+		resized ? "resized" : "source",
+	);
+	if (stage === "broken") return <Placeholder />;
+	const sources = stage === "resized" ? resized : null;
 	return (
 		<img
-			src={url}
+			// A new element for the source picture: the browser picks again from scratch rather
+			// than from a changed srcset after an error
+			key={stage}
+			src={sources?.src ?? url}
+			srcSet={sources?.srcSet}
+			sizes={sources?.sizes}
 			alt=""
 			// The lead is in the first screen (the largest element); rows wait for the scroll
 			loading={isLead ? "eager" : "lazy"}
@@ -54,7 +69,7 @@ function Picture({
 			// The source site does not learn which page of ours the reader is on
 			referrerPolicy="no-referrer"
 			className="size-full object-cover"
-			onError={() => setBroken(true)}
+			onError={() => setStage(stage === "resized" ? "source" : "broken")}
 		/>
 	);
 }

@@ -3,6 +3,15 @@
 	"outputDirectory": "dist",
 	"framework": "vite",
 	"regions": ["fra1"],
+	"images": {
+		"sizes": [828, 1536],
+		"qualities": [75],
+		"formats": ["image/webp"],
+		"minimumCacheTTL": 2678400,
+		"dangerouslyAllowSVG": false,
+		"contentSecurityPolicy": "script-src 'none'; frame-src 'none'; sandbox;",
+		"remotePatterns": [{ "protocol": "https", "hostname": "^.+$" }]
+	},
 	"rewrites": [
 		{
 			"source": "/api/:path*",
