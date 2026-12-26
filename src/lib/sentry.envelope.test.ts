@@ -16,6 +16,7 @@ type SentEvent = {
 	sdk?: { settings?: { infer_ip?: string } };
 	request?: { headers?: Record<string, string> };
 	contexts?: Record<string, unknown>;
+	exception?: { values?: { mechanism?: { handled?: boolean } }[] };
 };
 
 const DSN = "https://key@example.invalid/1";
@@ -55,7 +56,10 @@ beforeAll(async () => {
 			flush: async () => true,
 		}),
 	});
-	Sentry.captureException(new Error("envelope test"));
+	// The hint sentry.ts gives an uncaught error it caught before the SDK loaded
+	Sentry.captureException(new Error("envelope test"), {
+		mechanism: { handled: false, type: "onerror" },
+	});
 	// false means the SDK was still processing the event, so the checks below would read too early
 	expect(await Sentry.flush(FLUSH_TIMEOUT_MS)).toBe(true);
 });
@@ -90,6 +94,11 @@ describe("what Sentry sends from the browser", () => {
 			"react",
 			"trace",
 		]);
+	});
+
+	it("marks an error caught before the SDK loaded as unhandled", () => {
+		// Sentry counts unhandled errors apart; the SDK must keep the flag from the hint
+		expect(theEvent().exception?.values?.[0]?.mechanism?.handled).toBe(false);
 	});
 
 	it("keeps the browser name (User-Agent) in the event", () => {
