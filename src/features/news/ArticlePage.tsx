@@ -147,7 +147,7 @@ function ArticleView({
 			<BackLink />
 			<header className="mb-8 border-b border-border pb-6">
 				{source && (
-					<p className="mb-2 text-xs font-medium uppercase tracking-wider text-accent">
+					<p className="mb-2 break-words text-xs font-medium uppercase tracking-wider text-accent">
 						{source}
 					</p>
 				)}
