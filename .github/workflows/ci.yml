@@ -60,14 +60,22 @@ jobs:
         env:
           CI: true
 
-      # On pull requests too: a broken build must not reach main
+      # On pull requests too: a broken build must not reach main.
+      # A DSN that goes nowhere, as prod has a real one: without it the error SDK is left out of
+      # the build, and Check build output could not see whether it is still in the startup chunks.
+      # Nothing is sent or uploaded: no SENTRY_UPLOAD or token here.
       - name: Build
         run: npm run build
+        env:
+          VITE_SENTRY_DSN: https://key@example.invalid/1
 
       # React in the vendor chunk, every lazy page split, no source maps, no console calls,
-      # a .br copy and the immutable cache rule for every hashed file
+      # a .br copy and the immutable cache rule for every hashed file, and the error SDK
+      # out of the startup chunks (the same DSN as the build, so the SDK must be in some chunk)
       - name: Check build output
         run: npm run check:build
+        env:
+          VITE_SENTRY_DSN: https://key@example.invalid/1
 
   e2e:
     name: E2E (Playwright, mocked API)

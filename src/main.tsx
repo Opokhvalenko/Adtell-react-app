@@ -10,10 +10,9 @@ import { markAdsBooted } from "@/lib/ads/boot";
 import { forgetOldAdUid } from "@/lib/ads/oldAdUid";
 import { preloadPrebid } from "@/lib/ads/preload";
 import { queryClient } from "@/lib/query";
-import { initSentry, SentryErrorBoundary, withProfiler } from "@/lib/sentry";
+import { initSentry } from "@/lib/sentry";
 import { reportError } from "@/reporting/errors";
 import App from "./App";
-import { ErrorScreen } from "./components/ErrorScreen";
 import { ErrorBoundary } from "./reporting/ErrorBoundary";
 import "virtual:ads-bridge";
 
@@ -53,12 +52,7 @@ async function whenVisible(): Promise<void> {
 	});
 }
 
-try {
-	initSentry();
-} catch (e: unknown) {
-	// Error reporting itself failed to start, so there is nowhere to report this but the dev console
-	if (import.meta.env.DEV) console.warn("[sentry] init skipped:", e);
-}
+initSentry();
 
 if (ENABLE_REPORTING) {
 	void initAnalytics();
@@ -89,18 +83,14 @@ const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element #root not found");
 
 const root = ReactDOM.createRoot(rootEl);
-const AppWithProfiler = withProfiler(App, { name: "root" });
 
 root.render(
 	<React.StrictMode>
-		{/* Last resort, only if the inner ErrorBoundary itself fails: the same fixed screen */}
-		<SentryErrorBoundary fallback={<ErrorScreen />}>
-			<ErrorBoundary>
-				<QueryClientProvider client={queryClient}>
-					<AppWithProfiler />
-				</QueryClientProvider>
-			</ErrorBoundary>
-		</SentryErrorBoundary>
+		<ErrorBoundary>
+			<QueryClientProvider client={queryClient}>
+				<App />
+			</QueryClientProvider>
+		</ErrorBoundary>
 	</React.StrictMode>,
 );
 

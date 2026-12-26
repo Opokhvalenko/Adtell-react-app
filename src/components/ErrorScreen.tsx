@@ -7,9 +7,8 @@ export const ERROR_SCREEN_TEXT = {
 } as const;
 
 /**
- * The one error screen of the site: route errors, the render-error boundary and the last-resort
- * Sentry fallback. Fixed text only, and it reports nothing: whoever caught the error reports it,
- * so one error is never sent twice.
+ * The one error screen of the site: route errors and the render-error boundary. Fixed text only,
+ * and it reports nothing: whoever caught the error reports it, so one error is never sent twice.
  */
 export function ErrorScreen() {
 	return (

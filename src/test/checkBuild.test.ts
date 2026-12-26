@@ -15,14 +15,23 @@ import {
 	inlineScripts,
 	LAZY_CHUNKS,
 	REACT_DOM_MARKER,
+	SENTRY_MARKER,
 } from "../../scripts/buildChecks.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const VERCEL_JSON = path.join(ROOT, "vercel.json");
 const CLI = path.join(ROOT, "scripts/check-build.ts");
+/** A CLI run that never ends (a loop in the build check) fails here, not at the CI job limit. */
+const CLI_TIMEOUT_MS = 10_000;
 const HASH = "Ab3_x-9Z";
 const BIG = "x".repeat(COMPRESSION_THRESHOLD_BYTES);
-const SHELL = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const SOURCE_SHELL = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const SOURCE_ENTRY = '<script type="module" src="/src/main.tsx"></script>';
+/** The shell as Vite writes it: the entry script points at the built chunk. */
+const SHELL = SOURCE_SHELL.replace(
+	SOURCE_ENTRY,
+	`<script type="module" crossorigin src="/assets/index-${HASH}.js"></script>`,
+);
 const THEME_BOOT = inlineScripts(SHELL)[0] ?? "";
 
 let dist: string;
@@ -57,6 +66,11 @@ function goodBuild(): void {
 
 const problems = (vercelJson = VERCEL_JSON): string[] =>
 	checkBuild(dist, vercelJson).problems;
+
+/** Adds `<link>` tags to the head of the fake shell. */
+function addToHead(tags: string): void {
+	put("index.html", SHELL.replace("</head>", `${tags}</head>`), { br: false });
+}
 
 beforeEach(() => {
 	dist = fs.mkdtempSync(path.join(os.tmpdir(), "check-build-"));
@@ -265,6 +279,68 @@ describe("checkBuild: inline scripts against the CSP hashes", () => {
 	});
 });
 
+describe("checkBuild: the error SDK stays out of the startup chunks", () => {
+	const SDK = `const c="${SENTRY_MARKER}";${BIG}`;
+	const startupProblem = (chunk: string): string =>
+		`${chunk} has the error SDK: it must load only after the page (src/lib/sentry.ts)`;
+
+	it("the fake shell starts from the built entry, as Vite writes it", () => {
+		expect(SOURCE_SHELL).toContain(SOURCE_ENTRY);
+		expect(SHELL).not.toContain(SOURCE_ENTRY);
+	});
+
+	it("rejects the SDK in the entry chunk", () => {
+		put(`assets/index-${HASH}.js`, `import"./vendor-${HASH}.js";${SDK}`);
+		expect(problems()).toEqual([startupProblem(`index-${HASH}.js`)]);
+	});
+
+	it("rejects the SDK in a modulepreloaded chunk", () => {
+		put(`assets/shared-${HASH}.js`, SDK);
+		addToHead(
+			`<link rel="modulepreload" crossorigin href="/assets/shared-${HASH}.js">`,
+		);
+		expect(problems()).toEqual([startupProblem(`shared-${HASH}.js`)]);
+	});
+
+	it("follows static imports of both forms, two hops away", () => {
+		put(`assets/index-${HASH}.js`, `import{a}from"./one-${HASH}.js";${BIG}`);
+		put(`assets/one-${HASH}.js`, `import"./two-${HASH}.js";${BIG}`);
+		put(`assets/two-${HASH}.js`, SDK);
+		expect(problems()).toEqual([startupProblem(`two-${HASH}.js`)]);
+	});
+
+	it("accepts the SDK in a chunk that is only imported dynamically", () => {
+		put(`assets/index-${HASH}.js`, `import("./errorSdk-${HASH}.js");${BIG}`);
+		put(`assets/errorSdk-${HASH}.js`, SDK);
+		expect(problems()).toEqual([]);
+		expect(checkBuild(dist, VERCEL_JSON, { expectSdk: true }).problems).toEqual(
+			[],
+		);
+	});
+
+	it("rejects a shell without an entry script, and an entry or import that is not there", () => {
+		put("index.html", SOURCE_SHELL.replace(SOURCE_ENTRY, ""), { br: false });
+		expect(problems()).toEqual([
+			"index.html has no entry script in /assets: the startup chunks cannot be checked",
+		]);
+
+		addToHead(`<link rel="modulepreload" href="/assets/gone-${HASH}.js">`);
+		put(`assets/index-${HASH}.js`, `import"./lost-${HASH}.js";${BIG}`);
+		expect(problems()).toEqual([
+			`index.html loads gone-${HASH}.js at startup, which is not in the build`,
+			`index-${HASH}.js loads lost-${HASH}.js at startup, which is not in the build`,
+		]);
+	});
+
+	it("with expectSdk, rejects a build that has no SDK at all", () => {
+		expect(checkBuild(dist, VERCEL_JSON, { expectSdk: true }).problems).toEqual(
+			[
+				"no chunk has the error SDK, though VITE_SENTRY_DSN is set: errors would go unreported",
+			],
+		);
+	});
+});
+
 describe("LAZY_CHUNKS", () => {
 	it("lists exactly the lazy() pages of the routes, apart from development-only ones", () => {
 		const routes = fs.readFileSync(
@@ -286,7 +362,7 @@ describe("LAZY_CHUNKS", () => {
 });
 
 describe("check-build CLI", () => {
-	const run = (...args: string[]) =>
+	const runWithDsn = (dsn: string, ...args: string[]) =>
 		spawnSync(
 			process.execPath,
 			[
@@ -295,8 +371,13 @@ describe("check-build CLI", () => {
 				CLI,
 				...args,
 			],
-			{ encoding: "utf8" },
+			{
+				encoding: "utf8",
+				env: { ...process.env, VITE_SENTRY_DSN: dsn },
+				timeout: CLI_TIMEOUT_MS,
+			},
 		);
+	const run = (...args: string[]) => runWithDsn("", ...args);
 
 	it("passes a good build and says how many files it checked", () => {
 		const result = run(dist, VERCEL_JSON);
@@ -312,6 +393,28 @@ describe("check-build CLI", () => {
 			"✗ source map on the host: assets/index.js.map\n",
 		);
 		expect(result.stdout).toBe("");
+		expect(result.status).toBe(1);
+	});
+
+	it("expects the error SDK when VITE_SENTRY_DSN is set, as in the CI build", () => {
+		const result = runWithDsn(
+			"https://key@example.invalid/1",
+			dist,
+			VERCEL_JSON,
+		);
+		expect(result.stderr).toMatch(/no chunk has the error SDK/);
+		expect(result.status).toBe(1);
+	});
+
+	it("walks an import cycle between startup chunks once and still finds the SDK", () => {
+		put(`assets/index-${HASH}.js`, `import"./one-${HASH}.js";${BIG}`);
+		put(`assets/one-${HASH}.js`, `import"./two-${HASH}.js";${BIG}`);
+		put(
+			`assets/two-${HASH}.js`,
+			`import"./one-${HASH}.js";const c="${SENTRY_MARKER}";${BIG}`,
+		);
+		const result = run(dist, VERCEL_JSON);
+		expect(result.stderr).toMatch(`two-${HASH}.js has the error SDK`);
 		expect(result.status).toBe(1);
 	});
 

@@ -27,6 +27,9 @@ export const DEV_ONLY_CHUNKS = ["AdsDebugPage"] as const;
 /** Only `react-dom/client` has it: the code that mounts the app. */
 export const REACT_DOM_MARKER = "__reactContainer";
 
+/** The global the error SDK keeps its state in: found only in the chunk with the SDK. */
+export const SENTRY_MARKER = "__SENTRY__";
+
 /**
  * `vite-plugin-compression` skips files below its default `threshold` (1025 bytes). It would also
  * skip a file whose compressed copy is not smaller (`skipIfLargerOrEqual`); minified JS and CSS
@@ -191,6 +194,70 @@ function checkInlineScripts(
 	return problems;
 }
 
+/** The entry `<script type="module" src="/assets/…">` of the shell, as Vite writes it. */
+const ENTRY_SCRIPT =
+	/<script\b[^>]*\btype="module"[^>]*\bsrc="\/assets\/([^"]+\.js)"/;
+const MODULE_PRELOAD =
+	/<link\b[^>]*\brel="modulepreload"[^>]*\bhref="\/assets\/([^"]+\.js)"/g;
+/** A static import in minified output: `from"./x.js"` or `import"./x.js"`, never `import("./x.js")`. */
+const STATIC_IMPORT = /(?:from|import)\s*["']\.\/([^"']+\.js)["']/g;
+
+/**
+ * The error SDK must not be in what the browser downloads before the page shows: the entry chunk,
+ * the chunks the shell preloads, and everything they import statically. `src/lib/sentry.ts` loads
+ * it after the page. With `expectSdk` (a DSN is set) some chunk must still have it.
+ */
+function checkStartupChunks(
+	distDir: string,
+	scripts: string[],
+	read: (name: string) => string,
+	expectSdk: boolean,
+): string[] {
+	const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
+	const entry = html.match(ENTRY_SCRIPT)?.[1];
+	if (!entry) {
+		return [
+			"index.html has no entry script in /assets: the startup chunks cannot be checked",
+		];
+	}
+	const problems: string[] = [];
+	const preloads = [...html.matchAll(MODULE_PRELOAD)].map((m) => m[1]);
+	const pending = [entry, ...preloads].map((name) => ({
+		name,
+		from: "index.html",
+	}));
+	const seen = new Set<string>();
+	for (let next = pending.shift(); next; next = pending.shift()) {
+		const { name, from } = next;
+		if (seen.has(name)) continue;
+		seen.add(name);
+		if (!scripts.includes(name)) {
+			problems.push(
+				`${from} loads ${name} at startup, which is not in the build`,
+			);
+			continue;
+		}
+		const code = read(name);
+		if (code.includes(SENTRY_MARKER)) {
+			problems.push(
+				`${name} has the error SDK: it must load only after the page (src/lib/sentry.ts)`,
+			);
+		}
+		for (const m of code.matchAll(STATIC_IMPORT)) {
+			pending.push({ name: m[1], from: name });
+		}
+	}
+	if (
+		expectSdk &&
+		!scripts.some((name) => read(name).includes(SENTRY_MARKER))
+	) {
+		problems.push(
+			"no chunk has the error SDK, though VITE_SENTRY_DSN is set: errors would go unreported",
+		);
+	}
+	return problems;
+}
+
 export type BuildCheck = {
 	/** One line per broken rule; empty when the build is fine. */
 	problems: string[];
@@ -198,8 +265,17 @@ export type BuildCheck = {
 	files: number;
 };
 
+export type BuildCheckOptions = {
+	/** The build had a DSN (`VITE_SENTRY_DSN`), so the error SDK must be in it. */
+	expectSdk?: boolean;
+};
+
 /** Checks `distDir` against the rules above. */
-export function checkBuild(distDir: string, vercelJson: string): BuildCheck {
+export function checkBuild(
+	distDir: string,
+	vercelJson: string,
+	{ expectSdk = false }: BuildCheckOptions = {},
+): BuildCheck {
 	const assetsDir = path.join(distDir, "assets");
 	if (!fs.existsSync(assetsDir)) {
 		return {
@@ -268,6 +344,9 @@ export function checkBuild(distDir: string, vercelJson: string): BuildCheck {
 	}
 
 	problems.push(...checkInlineScripts(distDir, files, vercelJson));
+	if (files.includes("index.html")) {
+		problems.push(...checkStartupChunks(distDir, scripts, read, expectSdk));
+	}
 
 	const cached = immutableSources(vercelJson);
 	for (const name of assets) {
