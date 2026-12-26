@@ -15,6 +15,7 @@ type ImagesConfig = {
 	minimumCacheTTL: number;
 	remotePatterns: { protocol: string; hostname: string }[];
 	dangerouslyAllowSVG?: boolean;
+	contentSecurityPolicy?: string;
 };
 
 const images = (
@@ -24,6 +25,9 @@ const images = (
 ).images;
 
 const MONTH_S = 2678400;
+// Vercel blocks scripts in a passed-through SVG today, but does not document it; these two
+// keys pin that down so a platform change cannot turn it off.
+const SVG_CSP = "script-src 'none'; frame-src 'none'; sandbox;";
 
 afterEach(() => {
 	vi.unstubAllEnvs();
@@ -35,11 +39,15 @@ describe("vercel.json images", () => {
 		expect(images.qualities).toEqual([LEAD_IMAGE_QUALITY]);
 	});
 
-	it("WebP only, a month in cache, https only, SVG never optimized", () => {
+	it("WebP only, a month in cache, https only", () => {
 		expect(images.formats).toEqual(["image/webp"]);
 		expect(images.minimumCacheTTL).toBe(MONTH_S);
 		expect(images.remotePatterns.map((p) => p.protocol)).toEqual(["https"]);
-		expect(images.dangerouslyAllowSVG ?? false).toBe(false);
+	});
+
+	it("states SVG off and a script-free CSP explicitly", () => {
+		expect(images.dangerouslyAllowSVG).toBe(false);
+		expect(images.contentSecurityPolicy).toBe(SVG_CSP);
 	});
 });
 
