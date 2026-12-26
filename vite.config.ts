@@ -188,6 +188,15 @@ export default defineConfig(({ mode }) => {
 	return {
 		envPrefix: "VITE_",
 
+		// Only Vercel serves `/_vercel/image`, so only Vercel's own build turns this on. Not read
+		// from `.env*` files: `vercel env pull` writes VERCEL=1 into `.env.local`, which would turn
+		// it on locally.
+		define: {
+			"import.meta.env.VITE_IMAGE_OPTIMIZER": JSON.stringify(
+				process.env.VERCEL === "1" ? "vercel" : "",
+			),
+		},
+
 		resolve: {
 			alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
 		},
