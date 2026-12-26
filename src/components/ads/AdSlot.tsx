@@ -34,10 +34,11 @@ export const AD_SLOT_TEXT = {
 
 /**
  * From the slot coming into view (the timer below starts then) until the module starts its auction
- * on a cold, slow (Slow 4G) load. Prebid is downloaded only when the module boots, so this took
- * about 2.5 s at most in a local measurement, and longer on prod.
+ * on a cold, slow (Slow 4G) load. Prebid is downloaded only when the module boots and shares the
+ * network with the story's pictures, so this took up to 3.3 s with the real API; 1 s more is kept
+ * so a slow phone does not show the empty bar and then an ad.
  */
-const SLOW_BOOT_ALLOWANCE_MS = 3500;
+const SLOW_BOOT_ALLOWANCE_MS = 4500;
 /**
  * The module's auction timings, as literals so this file never loads the ad module (it is the ad
  * chunk); a test pins them to the module: the slower of the bidders (`BIDDER_TIMEOUT`, 500 ms)
