@@ -250,11 +250,13 @@ describe("Feed story tags", () => {
 			await screen.findByRole("heading", { name: "A tiny editor" }),
 		).toBeInTheDocument();
 		expect(screen.getByText("Show HN")).toBeInTheDocument();
-		expect(
-			screen.getByRole("link", {
-				name: `${FEED_TEXT.readMore}: Show HN: A tiny editor`,
-			}),
-		).toBeInTheDocument();
+		const link = screen.getByRole("link", {
+			name: `${FEED_TEXT.readMore}: Show HN: A tiny editor`,
+		});
+		// Lighthouse and crawlers read the link's own text, not aria-label
+		expect(link).toHaveTextContent(
+			`${FEED_TEXT.readMore}: Show HN: A tiny editor`,
+		);
 	});
 });
 
