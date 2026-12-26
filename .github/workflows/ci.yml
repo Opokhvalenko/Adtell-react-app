@@ -17,6 +17,8 @@ jobs:
   ci:
     name: Check, test & build
     runs-on: ubuntu-latest
+    # A hanging test or build must not hold a runner for GitHub's default 6 hours (a run takes ~2 min)
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v7

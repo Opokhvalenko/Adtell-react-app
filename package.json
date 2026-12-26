@@ -28,7 +28,7 @@
 		"prepare": "husky"
 	},
 	"engines": {
-		"node": ">=22.22.2"
+		"node": "^22.22.2"
 	},
 	"dependencies": {
 		"@headlessui/react": "^2.2.10",
