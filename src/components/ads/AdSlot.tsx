@@ -33,8 +33,9 @@ export const AD_SLOT_TEXT = {
 } as const;
 
 /**
- * From the slot showing until the module starts its auction on a cold, slow (Slow 4G) load:
- * the ad chunk and Prebid still download (23.12: about 1.6 s locally, more on prod).
+ * From the slot coming into view (the timer below starts then) until the module starts its auction
+ * on a cold, slow (Slow 4G) load. Prebid is downloaded only when the module boots, so this took
+ * about 2.5 s at most in a local measurement, and longer on prod.
  */
 const SLOW_BOOT_ALLOWANCE_MS = 3500;
 /**

@@ -8,7 +8,6 @@ import { initAnalytics } from "virtual:ads-analytics";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { markAdsBooted } from "@/lib/ads/boot";
 import { forgetOldAdUid } from "@/lib/ads/oldAdUid";
-import { preloadPrebid } from "@/lib/ads/preload";
 import { queryClient } from "@/lib/query";
 import { initSentry } from "@/lib/sentry";
 import { reportError } from "@/reporting/errors";
@@ -18,9 +17,6 @@ import "virtual:ads-bridge";
 
 const ENABLE_REPORTING = import.meta.env.VITE_ENABLE_REPORTING === "true";
 const ENABLE_ADS = (import.meta.env.VITE_ENABLE_ADS ?? "true") === "true";
-/** The ad module of this build is the Prebid one (vite.config.ts, `virtual:ads-module`). */
-const USES_PREBID =
-	(import.meta.env.VITE_ADS_MODULE ?? "").toLowerCase() === "prebid";
 
 function scheduleIdle(fn: () => void, timeout = 1500) {
 	if ("requestIdleCallback" in window) {
@@ -59,8 +55,6 @@ if (ENABLE_REPORTING) {
 }
 
 forgetOldAdUid();
-
-if (ENABLE_ADS && USES_PREBID) preloadPrebid(document);
 
 scheduleIdle(() => {
 	(async () => {

@@ -66,8 +66,8 @@ function statTile(page: Page, label: string) {
 }
 
 /**
- * Our Prebid build: index.html does not load it. main.tsx preloads it on a first page with ad slots
- * (`src/lib/ads/preload.ts`), and `ensurePrebid` runs it on any page with slots.
+ * Our Prebid build: index.html does not load it, and nothing downloads it early. `ensurePrebid`
+ * adds it when a page with slots runs its first auction.
  */
 const PREBID_PATH = "/prebid/prebid.js";
 /** The ad module chunk (`virtual:ads-module`), built by Vite as `virtual_ads-module-<hash>.js`. */
@@ -547,7 +547,7 @@ test.describe("ads", () => {
 	});
 
 	for (const path of ["/", "/news/e2e-1"]) {
-		test(`a first load of ${path} starts the Prebid download before the ad module, once`, async ({
+		test(`a first load of ${path} downloads Prebid after the ad module, once, with no preload`, async ({
 			page,
 			api,
 		}) => {
@@ -564,12 +564,12 @@ test.describe("ads", () => {
 			});
 			await openAndSettleAds(page, path);
 
-			// Without the preload the ad module asks for the file, so it would come second; a second
-			// "prebid" would be the later <script> not reusing the preloaded response
-			expect(requests).toEqual(["prebid", "ad module"]);
+			// An early download shared the network with the page's own code and delayed the headline
+			// on a slow phone, so the ad module asks for the file only when it runs its auction
+			expect(requests).toEqual(["ad module", "prebid"]);
 			await expect(
 				page.locator(`link[rel="preload"][href="${PREBID_PATH}"]`),
-			).toHaveCount(1);
+			).toHaveCount(0);
 			expect(await prebidLoaded(page)).toBe(true);
 		});
 	}
@@ -580,19 +580,34 @@ test.describe("ads", () => {
 		const pageErrors: Error[] = [];
 		page.on("pageerror", (error) => pageErrors.push(error));
 		const prebidRequests = countPrebidRequests(page);
-		await page.goto("/");
+		// Held until the reader has left: the file then arrives after the feed's slots are gone
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		await page.route(`**${PREBID_PATH}`, async (route) => {
+			await held;
+			await route.continue();
+		});
+		const requested = page.waitForRequest(
+			(request) => new URL(request.url()).pathname === PREBID_PATH,
+		);
+		// Not "load": a script that is still held can keep that event back
+		await page.goto("/", { waitUntil: "domcontentloaded" });
+		await requested;
 		await page
 			.getByRole("banner")
 			.getByRole("link", { name: "Sign in", exact: true })
 			.click();
 		await expect(page).toHaveURL("/login");
+		release();
+		await expect.poll(() => prebidLoaded(page)).toBe(true);
 		await settleAds(page);
 		await expect(
 			page
 				.getByRole("main")
 				.getByRole("heading", { name: "Sign in", exact: true }),
 		).toBeVisible();
-		// The preloaded file is the only download, whether or not the boot found the feed's slots
 		expect(prebidRequests()).toBe(1);
 		expect(pageErrors).toEqual([]);
 	});

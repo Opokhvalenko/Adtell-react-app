@@ -5,7 +5,6 @@ interface ViteTypeOptions {
 
 /** Every `VITE_*` value the app reads from `import.meta.env`; `.env.example` explains each. */
 interface ImportMetaEnv {
-	readonly VITE_ADS_MODULE?: string;
 	readonly VITE_APP_VERSION?: string;
 	readonly VITE_DEV_API_ORIGIN?: string;
 	readonly VITE_ENABLE_ADS?: string;
