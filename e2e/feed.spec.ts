@@ -15,6 +15,8 @@ const ITEMS = FEED.items ?? [];
 const FULL_COUNT = `${ITEMS.length} stories`;
 
 const HTTP_SERVER_ERROR = 500;
+/** Tailwind's sr-only box is 1 px wide; a visible text would be wider. */
+const SR_ONLY_MAX_PX = 1;
 
 test.describe("news feed", () => {
 	test("shows loading, then every story with its link", async ({
@@ -36,12 +38,18 @@ test.describe("news feed", () => {
 
 		expect(ITEMS.length).toBeGreaterThan(1);
 		for (const item of ITEMS) {
-			await expect(
-				main.getByRole("link", {
-					name: `Read more: ${item.title}`,
-					exact: true,
-				}),
-			).toHaveAttribute("href", `/news/${item.id}`);
+			const link = main.getByRole("link", {
+				name: `Read more: ${item.title}`,
+				exact: true,
+			});
+			await expect(link).toHaveAttribute("href", `/news/${item.id}`);
+			// Lighthouse link-text reads innerText, so the title must be in it
+			await expect(link).toContainText(item.title, { useInnerText: true });
+			// ...but only for machines: the title text stays visually hidden
+			const hidden = await link
+				.getByText(`: ${item.title}`, { exact: true })
+				.boundingBox();
+			expect(hidden?.width).toBeLessThanOrEqual(SR_ONLY_MAX_PX);
 		}
 		// Unicode comes through as text, not mangled
 		await expect(

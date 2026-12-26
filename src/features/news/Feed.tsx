@@ -272,6 +272,8 @@ function StoryLink({
 			className={className}
 		>
 			{actionLabel}
+			{/* SEO tools read the link's own text, not aria-label; aria-label keeps the spoken name */}
+			<span className="sr-only">{`: ${item.title}`}</span>
 			<ArrowRight aria-hidden="true" className="size-3.5" />
 		</Link>
 	);
