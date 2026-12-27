@@ -6,7 +6,7 @@ import {
 	signIn,
 	test,
 } from "./fixtures";
-import { OWN_AD } from "./mockData";
+import { AD_WAIT_MS, OWN_AD, ownAdAtAskedSize } from "./mockData";
 
 /** The box slot asks for this size; the banner asks for a wide one. */
 const BOX_SIZE = `${OWN_AD.w}x${OWN_AD.h}`;
@@ -41,6 +41,27 @@ function isNamedEvent(value: unknown): value is { event: string } {
 		typeof value.event === "string"
 	);
 }
+
+/** The two slots that ask only our own ad server (`HOUSE_SLOT_IDS` in placements.ts). */
+const HOUSE_SLOT_IDS = ["ad-house-top", "ad-house-bottom"] as const;
+/**
+ * Pages with a form or private numbers: house slots only. `/login/` checks that the route, not the
+ * address text, picks the slots.
+ */
+const HOUSE_PAGES = [
+	{ path: "/login", signedIn: false },
+	{ path: "/login/", signedIn: false },
+	{ path: "/register", signedIn: false },
+	{ path: "/privacy", signedIn: false },
+	{ path: "/no-such-page", signedIn: false },
+	{ path: "/stats", signedIn: true },
+	{ path: "/ads/create", signedIn: true },
+	{ path: "/ads/mine", signedIn: true },
+] as const;
+/** The smaller house banner's height (320×50): an empty slot never gets lower. */
+const HOUSE_BANNER_MIN_HEIGHT = 50;
+/** A cookie of this site that a house request must not carry (it asks as a guest). */
+const SITE_COOKIE = { name: "e2e_session", value: "signed-in" };
 
 /** Longer than both analytics flush delays the app ever had (1.5 s and 2 s). */
 const DUPLICATE_WINDOW_MS = 3_000;
@@ -509,28 +530,72 @@ test.describe("ads", () => {
 		).toHaveCount(0);
 	});
 
-	for (const path of ["/login", "/privacy", "/no-such-page", "/news"]) {
-		test(`a guest on ${path} never downloads Prebid`, async ({ page }) => {
-			const prebidRequests = countPrebidRequests(page);
-			await openAndSettleAds(page, path);
-			expect(prebidRequests()).toBe(0);
-			expect(await prebidLoaded(page)).toBe(false);
-		});
-	}
-
-	test("a signed-in user on /stats never downloads Prebid", async ({
-		page,
-		api,
-	}) => {
-		await signIn(page, api);
-		// Statistics asks for its rows as soon as it opens; whether that lands before the test
-		// ends is a race, so it gets an answer (an empty table) instead of an unmocked request.
-		api.set("GET /api/analytics/stats", { status: 200, body: [] });
+	test("a guest on /news never downloads Prebid", async ({ page }) => {
 		const prebidRequests = countPrebidRequests(page);
-		await openAndSettleAds(page, "/stats");
+		await openAndSettleAds(page, "/news");
 		expect(prebidRequests()).toBe(0);
 		expect(await prebidLoaded(page)).toBe(false);
 	});
+
+	for (const { path, signedIn } of HOUSE_PAGES) {
+		test(`${path} shows two house ads from our own server: no partner, no Prebid, no cookie`, async ({
+			page,
+			api,
+			baseURL,
+		}) => {
+			if (signedIn) await signIn(page, api);
+			// The tools ask for their own rows as they open; an empty answer keeps them quiet
+			api.set("GET /api/analytics/stats", { status: 200, body: [] });
+			api.set("GET /api/adserver/line-items", {
+				status: 200,
+				body: { items: [] },
+			});
+			api.set("GET /api/bid", ownAdAtAskedSize);
+			await page.context().addCookies([{ ...SITE_COOKIE, url: baseURL ?? "" }]);
+			const bidCookies: Array<string | undefined> = [];
+			page.on("request", (request) => {
+				if (new URL(request.url()).pathname !== "/api/bid") return;
+				void request.allHeaders().then((h) => bidCookies.push(h.cookie));
+			});
+			const prebidRequests = countPrebidRequests(page);
+
+			await openAndSettleAds(page, path);
+
+			for (const id of HOUSE_SLOT_IDS) {
+				await expect(
+					page.frameLocator(`#${id} iframe`).getByText("Own e2e ad", {
+						exact: true,
+					}),
+				).toBeVisible({ timeout: AD_WAIT_MS });
+			}
+			expect(api.count("GET /api/bid")).toBe(HOUSE_SLOT_IDS.length);
+			expect(bidCookies).toEqual([undefined, undefined]);
+			expect(prebidRequests()).toBe(0);
+			expect(await prebidLoaded(page)).toBe(false);
+			expect(api.blockedPartners).toEqual([]);
+		});
+	}
+
+	for (const status of [204, 500]) {
+		test(`a house slot whose ad server answers ${status} says «No ad right now» at full size`, async ({
+			page,
+			api,
+		}) => {
+			api.set("GET /api/bid", { status });
+			await openAndSettleAds(page, "/login");
+
+			for (const id of HOUSE_SLOT_IDS) {
+				await expect(
+					slot(page, id).getByText("No ad right now", { exact: true }),
+				).toBeVisible({ timeout: AD_WAIT_MS });
+				const box = await slot(page, id).boundingBox();
+				// The banner keeps its height: nothing under it moves
+				expect(box?.height ?? 0).toBeGreaterThanOrEqual(
+					HOUSE_BANNER_MIN_HEIGHT,
+				);
+			}
+		});
+	}
 
 	test("the feed downloads Prebid exactly once", async ({ page }) => {
 		const prebidRequests = countPrebidRequests(page);

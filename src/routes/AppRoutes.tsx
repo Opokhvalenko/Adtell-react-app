@@ -10,6 +10,7 @@ import {
 	useRouteError,
 } from "react-router-dom";
 import AdvertiserLayout from "@/components/AdvertiserLayout";
+import AuthLayout from "@/components/AuthLayout";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import Loader from "@/components/Loader";
 import ReaderLayout from "@/components/ReaderLayout";
@@ -117,9 +118,21 @@ export function RouteError() {
 	return <ErrorScreen />;
 }
 
-/** Reader pages with ad slots (sign-in pages use the slot-free form shell inside the same layout). */
+/** Reader pages with the auction's ad slots. */
 const adPages: RouteObject[] = [
 	{ index: true, element: <Feed /> },
+	{
+		// Guests read stories too; sign-in is only for the advertiser tools
+		path: "news/:id",
+		element: <ArticlePage />,
+	},
+	// Public: the page sells the slots, so a guest must see it without signing in
+	{ path: "advertise", element: <AdvertisePage /> },
+	{ path: "about", element: <AboutPage /> },
+];
+
+/** Sign in and sign up: their own shell, with house slots away from the form. */
+const authPages: RouteObject[] = [
 	{
 		path: "login",
 		element: (
@@ -136,32 +149,40 @@ const adPages: RouteObject[] = [
 			</PublicOnly>
 		),
 	},
-	{
-		// Guests read stories too; sign-in is only for the advertiser tools
-		path: "news/:id",
-		element: <ArticlePage />,
-	},
-	// Public: the page sells the slots, so a guest must see it without signing in
-	{ path: "advertise", element: <AdvertisePage /> },
-	{ path: "about", element: <AboutPage /> },
 ];
 
-/** Reader pages without ad slots: no auction runs and the Prebid file is not downloaded. */
-const noAdPages: RouteObject[] = [
+/** Reader pages with house slots only: no auction runs and the Prebid file is not downloaded. */
+const houseAdPages: RouteObject[] = [
 	// The privacy page must not start the auction it describes
 	{ path: "privacy", element: <PrivacyPage /> },
 	// Inside the frame: the header stays, so the visitor still has every way out
 	{ path: "*", element: <NotFound /> },
 ];
 
-/** Signed-in tools; one RequireAuth for all of them, inside the shell, so the header stays. */
-const advertiserPages: RouteObject[] = [
+/** Signed-in tools with a form or private numbers: house slots only. */
+const advertiserToolPages: RouteObject[] = [
 	{ path: "stats", element: <StatsPage /> },
 	{ path: "ads/create", element: <CreateAdShadow /> },
 	{ path: "ads/mine", element: <MyAdsPage /> },
+];
+
+/** Signed-in pages that run their own auction slots. */
+const advertiserDemoPages: RouteObject[] = [
 	{ path: "ads/demo", element: <AdDemo /> },
 	...(ADS_DEBUG ? [{ path: "ads/debug", element: <AdsDebugPage /> }] : []),
 ];
+
+/** Each signed-in group checks the session inside its shell, so the header stays while it waits. */
+function signedInOnly(children: RouteObject[]): RouteObject {
+	return {
+		element: (
+			<RequireAuth>
+				<Outlet />
+			</RequireAuth>
+		),
+		children,
+	};
+}
 
 export const routes = [
 	{
@@ -170,19 +191,15 @@ export const routes = [
 		errorElement: <RouteError />,
 		children: [
 			{ element: <ReaderLayout />, children: adPages },
-			{ element: <ReaderLayout ads={false} />, children: noAdPages },
+			{ element: <AuthLayout />, children: authPages },
+			{ element: <ReaderLayout ads="house" />, children: houseAdPages },
+			{
+				element: <AdvertiserLayout houseAds />,
+				children: [signedInOnly(advertiserToolPages)],
+			},
 			{
 				element: <AdvertiserLayout />,
-				children: [
-					{
-						element: (
-							<RequireAuth>
-								<Outlet />
-							</RequireAuth>
-						),
-						children: advertiserPages,
-					},
-				],
+				children: [signedInOnly(advertiserDemoPages)],
 			},
 			...(ADS_DEBUG
 				? [{ path: "ads-debug", element: <Navigate to="/ads/debug" replace /> }]

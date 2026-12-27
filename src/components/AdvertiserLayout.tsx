@@ -1,19 +1,26 @@
 import { cn } from "@/lib/cn";
+import HouseAd from "./ads/HouseAd";
 import Footer from "./Footer";
 import Header from "./Header";
 import PageOutlet from "./PageOutlet";
 import SkipLink, { MAIN_CONTENT_CLASS, MAIN_CONTENT_ID } from "./SkipLink";
 
-/**
- * The advertiser shell: Stats, Create ad, Ad Demo. No ad slots here: an ad platform does not
- * frame its own tools with third-party banners; Ad Demo renders its own preview slots.
- */
-export default function AdvertiserLayout() {
+type Props = {
+	/**
+	 * Stats, Create ad and My ads: two slots that ask only our own ad server, never a partner, next
+	 * to forms and private numbers. Ad Demo and the debug page have their own auction slots instead.
+	 */
+	houseAds?: boolean;
+};
+
+/** The advertiser shell: Stats, Create ad, My ads, Ad Demo. */
+export default function AdvertiserLayout({ houseAds = false }: Props) {
 	return (
 		<div className="min-h-screen flex flex-col">
 			<SkipLink />
 			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
 			<Header variant="advertiser" />
+			{houseAds && <HouseAd placement="top" />}
 			{/* The header's gutters (24 px from sm): Ad Demo's slot column takes 8 px back on each
 			    side, so its banner keeps the 16 px gutters the auction assumes. At least a screen
 			    tall: while the session is checked the footer stays below the fold, so the page
@@ -28,6 +35,7 @@ export default function AdvertiserLayout() {
 			>
 				<PageOutlet />
 			</main>
+			{houseAds && <HouseAd placement="bottom" />}
 			<Footer />
 		</div>
 	);

@@ -20,8 +20,17 @@ export const OWN_AD_SERVER = "adtell";
 export const REQUEST_TIMEOUT_MS = 2000;
 const NO_LINE_ITEM = 204;
 
-/** @param {string} code @param {[number, number]} size */
-export async function fetchDirectSold(code, [width, height]) {
+/**
+ * @param {string} code
+ * @param {[number, number]} size
+ * @param {RequestCredentials} [credentials] "omit" asks as a guest: then the server picks only the
+ *   operator's line items, never ones a signed-in viewer's account made
+ */
+export async function fetchDirectSold(
+	code,
+	[width, height],
+	credentials = "same-origin",
+) {
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 	try {
@@ -30,7 +39,7 @@ export async function fetchDirectSold(code, [width, height]) {
 			type: "banner",
 		});
 		const res = await fetch(`/api/bid?${query}`, {
-			credentials: "same-origin",
+			credentials,
 			signal: controller.signal,
 		});
 		if (!res.ok || res.status === NO_LINE_ITEM) return null;

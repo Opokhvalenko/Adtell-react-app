@@ -1,3 +1,5 @@
+import { ADS_DEBUG } from "virtual:ads-config";
+
 /**
  * The ad event log on `window.__adslog`, newest first. Ad Demo stats and the dev debug page read it.
  * It lives as long as the tab, so it is capped: without a cap every auction and every page change
@@ -29,4 +31,20 @@ export function pushAdsLog(item, max) {
 	const log = w.__adslog;
 	log.unshift(item);
 	log.length = Math.min(log.length, cap);
+}
+
+/** How many entries this build keeps: the debug page's largest limit with ADS_DEBUG. */
+const LOG_MAX = ADS_DEBUG ? ADS_DEBUG_LOG_MAX : ADS_LOG_MAX;
+
+/**
+ * One ad event: into the log, and out as an `ads:prebid` window event for a page already open
+ * (Ad Demo's table, the debug page).
+ * @param {string} type
+ * @param {unknown} payload
+ */
+export function logAdEvent(type, payload) {
+	const item = { ts: Date.now(), type, payload };
+	pushAdsLog(item, LOG_MAX);
+	window.dispatchEvent(new CustomEvent("ads:prebid", { detail: item }));
+	if (ADS_DEBUG) console.log("[ads]", type, payload);
 }

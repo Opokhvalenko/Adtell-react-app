@@ -18,19 +18,21 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { AUTH_TEXT } from "@/components/AuthLayout";
 import {
 	AD_SLOT_IDS,
+	HOUSE_SLOT_IDS,
 	INLINE_SLOT_ID,
 	RIGHT_SLOT_ID,
 	TOP_SLOT_ID,
 } from "@/components/ads/placements";
+import { AD_REGION_TEXT } from "@/components/ads/regionText";
 import { FOOTER_TEXT } from "@/components/Footer";
 import { BRAND_NAME } from "@/components/Logo";
 import { NAV_TEXT } from "@/components/nav/navText";
-import { AD_REGION_TEXT, AUTH_TEXT } from "@/components/ReaderLayout";
 import { AD_DEMO_TEXT } from "@/features/ads/AdDemo";
 import { ADVERTISE_TEXT } from "@/features/advertise/text";
-import { LOGIN_TEXT } from "@/features/auth/AuthForm";
+import { LOGIN_TEXT, REGISTER_TEXT } from "@/features/auth/AuthForm";
 import { ABOUT_TEXT, PRIVACY_TEXT } from "@/features/info/infoText";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
@@ -59,7 +61,8 @@ let lastRouter: ReturnType<typeof createMemoryRouter> | undefined;
 
 /** A backend that is still asleep: no request ever answers. */
 const sleepingBackend = vi.fn(
-	(_input: RequestInfo | URL) => new Promise<Response>(() => {}),
+	(_input: RequestInfo | URL, _init?: RequestInit) =>
+		new Promise<Response>(() => {}),
 );
 
 function renderAt(path: string) {
@@ -449,7 +452,7 @@ describe("advertiser shell", () => {
 	});
 
 	it.each(["/stats", "/ads/create", "/ads/mine"])(
-		"%s has the advertiser menu and no ad slot",
+		"%s has the advertiser menu, the two house slots and no auction slot",
 		async (path) => {
 			renderAt(path);
 
@@ -460,6 +463,9 @@ describe("advertiser shell", () => {
 				within(nav).getByRole("link", { name: NAV_TEXT.backToSite }),
 			).toHaveAttribute("href", "/");
 			expect(slotsOnPage()).toHaveLength(0);
+			for (const id of HOUSE_SLOT_IDS) {
+				expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+			}
 			expect(screen.getAllByRole("main")).toHaveLength(1);
 		},
 	);
@@ -472,6 +478,10 @@ describe("advertiser shell", () => {
 			expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
 		}
 		expect(slotsOnPage()).toHaveLength(2);
+		// Its own preview slots are the auction's; house slots would be a second kind of ad
+		for (const id of HOUSE_SLOT_IDS) {
+			expect(document.getElementById(id)).toBeNull();
+		}
 	});
 
 	/**
@@ -640,11 +650,14 @@ function stubDesktop() {
 	);
 }
 
-describe("pages without ads (404)", () => {
+describe("form and private pages: two house slots, no auction (lecture 4: two slots on every page)", () => {
 	const initAds = vi.fn();
-	const adLandmarks = () => screen.queryAllByRole("complementary");
-	const slotsOnPage = () =>
+	const auctionSlots = () =>
 		AD_SLOT_IDS.flatMap((id) => [...document.querySelectorAll(`[id="${id}"]`)]);
+	const bidRequests = () =>
+		sleepingBackend.mock.calls.filter(([url]) =>
+			String(url).startsWith("/api/bid?"),
+		);
 
 	beforeEach(() => {
 		initAds.mockClear();
@@ -658,22 +671,93 @@ describe("pages without ads (404)", () => {
 		Reflect.deleteProperty(window, "__ads");
 	});
 
-	it("/definitely-missing has no ad landmark, no slot and no auction", async () => {
-		renderAt("/definitely-missing");
+	// The route picks the slots, not the address text: any case and a trailing slash match too
+	it.each([
+		["/login", LOGIN_TEXT.title],
+		["/login/", LOGIN_TEXT.title],
+		["/LOGIN", LOGIN_TEXT.title],
+		["/register", REGISTER_TEXT.title],
+		["/privacy", PRIVACY_TEXT.title],
+		["/definitely-missing", NOT_FOUND_TEXT.title],
+	])(
+		"%s shows the two house slots in named landmarks and asks for no auction",
+		async (path, title) => {
+			renderAt(path);
 
-		await screen.findByRole("heading", {
-			level: 1,
-			name: NOT_FOUND_TEXT.title,
+			await screen.findByRole("heading", { level: 1, name: title });
+			expect(
+				screen
+					.getByRole("complementary", { name: AD_REGION_TEXT.top })
+					.querySelector(`[id="${HOUSE_SLOT_IDS[0]}"]`),
+			).not.toBeNull();
+			expect(
+				screen
+					.getByRole("complementary", { name: AD_REGION_TEXT.more })
+					.querySelector(`[id="${HOUSE_SLOT_IDS[1]}"]`),
+			).not.toBeNull();
+			expect(auctionSlots()).toHaveLength(0);
+			expect(initAds).not.toHaveBeenCalled();
+			// The frame stays: the site header (its main menu), the one main, footer
+			expect(
+				screen.getByRole("navigation", { name: NAV_TEXT.mainNav }),
+			).toBeInTheDocument();
+			expect(screen.getAllByRole("main")).toHaveLength(1);
+			expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
+		},
+	);
+
+	it("the house slots ask our own ad server without the session cookie, also signed in", async () => {
+		useAuth.setState({
+			isLoggedIn: true,
+			isLoading: false,
+			hydrate: vi.fn(async () => true),
 		});
-		expect(adLandmarks()).toHaveLength(0);
-		expect(slotsOnPage()).toHaveLength(0);
-		expect(initAds).not.toHaveBeenCalled();
-		// The frame stays: the site header (its main menu), the one main, footer
-		expect(
-			screen.getByRole("navigation", { name: NAV_TEXT.mainNav }),
-		).toBeInTheDocument();
-		expect(screen.getAllByRole("main")).toHaveLength(1);
-		expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
+		renderAt("/stats");
+
+		await screen.findByRole("heading", { name: "Stats page" });
+		await waitFor(() => expect(bidRequests()).toHaveLength(2));
+		for (const [, init] of bidRequests()) {
+			expect(init?.credentials).toBe("omit");
+		}
+		cleanup();
+	});
+});
+
+describe("every page shows at least two ad slots (lecture 4)", () => {
+	const adSlots = () =>
+		[...AD_SLOT_IDS, ...HOUSE_SLOT_IDS].flatMap((id) => [
+			...document.querySelectorAll(`[id="${id}"]`),
+		]);
+	const realHydrate = useAuth.getState().hydrate;
+
+	afterEach(() => {
+		cleanup();
+		useAuth.setState({ hydrate: realHydrate });
+	});
+
+	// Home's second slot sits in the loaded feed: the feed's own tests cover it
+	it.each([
+		["/news/e2e-1", false],
+		["/login", false],
+		["/register", false],
+		["/advertise", false],
+		["/about", false],
+		["/privacy", false],
+		["/definitely-missing", false],
+		["/stats", true],
+		["/ads/create", true],
+		["/ads/mine", true],
+		["/ads/demo", true],
+	])("%s (signed in: %s)", async (path, signedIn) => {
+		useAuth.setState({
+			isLoggedIn: signedIn,
+			isLoading: false,
+			hydrate: vi.fn(async () => signedIn),
+		});
+		renderAt(path);
+
+		await screen.findByRole("main");
+		await waitFor(() => expect(adSlots().length).toBeGreaterThanOrEqual(2));
 	});
 });
 
