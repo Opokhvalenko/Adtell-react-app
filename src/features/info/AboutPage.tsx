@@ -1,3 +1,4 @@
+import { AuthorCredit } from "@/components/AuthorCredit";
 import { BACKEND_REPO_URL, FRONTEND_REPO_URL } from "@/config/links";
 import { INFO_LINK, InfoArticle, InfoList } from "./InfoParts";
 import { ABOUT_TEXT } from "./infoText";
@@ -33,6 +34,7 @@ export default function AboutPage() {
 				.
 			</p>
 			<p className="text-muted">{ABOUT_TEXT.demoNote}</p>
+			<AuthorCredit linkClassName={INFO_LINK} />
 		</InfoArticle>
 	);
 }
