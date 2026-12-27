@@ -141,14 +141,14 @@ const adPages: RouteObject[] = [
 		path: "news/:id",
 		element: <ArticlePage />,
 	},
+	// Public: the page sells the slots, so a guest must see it without signing in
+	{ path: "advertise", element: <AdvertisePage /> },
+	{ path: "about", element: <AboutPage /> },
 ];
 
 /** Reader pages without ad slots: no auction runs and the Prebid file is not downloaded. */
 const noAdPages: RouteObject[] = [
-	// Public: the page sells the slots, so a guest must see it without signing in
-	{ path: "advertise", element: <AdvertisePage /> },
-	// Static pages: nothing to sell next to them, and the privacy page must not start an auction
-	{ path: "about", element: <AboutPage /> },
+	// The privacy page must not start the auction it describes
 	{ path: "privacy", element: <PrivacyPage /> },
 	// Inside the frame: the header stays, so the visitor still has every way out
 	{ path: "*", element: <NotFound /> },

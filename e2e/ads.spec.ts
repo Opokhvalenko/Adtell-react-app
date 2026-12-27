@@ -509,14 +509,7 @@ test.describe("ads", () => {
 		).toHaveCount(0);
 	});
 
-	for (const path of [
-		"/login",
-		"/advertise",
-		"/about",
-		"/privacy",
-		"/no-such-page",
-		"/news",
-	]) {
+	for (const path of ["/login", "/privacy", "/no-such-page", "/news"]) {
 		test(`a guest on ${path} never downloads Prebid`, async ({ page }) => {
 			const prebidRequests = countPrebidRequests(page);
 			await openAndSettleAds(page, path);
@@ -546,7 +539,7 @@ test.describe("ads", () => {
 		expect(await prebidLoaded(page)).toBe(true);
 	});
 
-	for (const path of ["/", "/news/e2e-1"]) {
+	for (const path of ["/", "/news/e2e-1", "/advertise", "/about"]) {
 		test(`a first load of ${path} starts the Prebid download before the ad module, once`, async ({
 			page,
 			api,

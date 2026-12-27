@@ -7,11 +7,11 @@ import { matchPath } from "react-router-dom";
 export const PREBID_FILE = "/prebid/prebid.js";
 
 /**
- * First pages whose ad slots download Prebid at boot: the feed and an article (`ReaderLayout`; the
- * sign-in pages share that layout without slots). Matched like the router: any case, one trailing
- * slash.
+ * First pages whose ad slots download Prebid at boot: the reader pages with auction slots (feed,
+ * article, Advertise, About; `ReaderLayout`, the sign-in pages share it without slots). Matched like
+ * the router: any case, one trailing slash.
  */
-export const PREBID_PAGES = ["/", "/news/:id"] as const;
+export const PREBID_PAGES = ["/", "/news/:id", "/advertise", "/about"] as const;
 
 export function isPrebidPage(pathname: string): boolean {
 	return PREBID_PAGES.some((pattern) => matchPath(pattern, pathname) !== null);

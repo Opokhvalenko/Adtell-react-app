@@ -81,11 +81,11 @@ function AuthShell() {
 }
 
 type ReaderLayoutProps = {
-	/** False for pages that sell or explain the slots (Advertise, 404): no slots, no auction, no Prebid download. */
+	/** False for Privacy and 404: no slots, no auction, no Prebid download. */
 	ads?: boolean;
 };
 
-/** The reader shell: feed, articles, sign-in pages, Advertise and 404. The only shell with ad slots. */
+/** The reader shell: feed, articles, sign-in pages, Advertise, About, Privacy and 404. */
 export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 	const { pathname } = useLocation();
 	const onAuthPage = pathname === "/login" || pathname === "/register";
@@ -140,7 +140,7 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 						!hasLeftAd &&
 						"grid max-w-7xl grid-ads-right items-start gap-10",
 					// Ad pages keep the header's width without the right ad too, so the page starts
-					// at the header's edge; pages without ads (Advertise, 404) stay a centred column
+					// at the header's edge; pages without ads (Privacy, 404) stay a centred column
 					!hasRightAd && (ads ? "max-w-7xl" : "max-w-5xl"),
 				)}
 			>

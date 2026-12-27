@@ -43,7 +43,10 @@ describe("isPrebidPage", () => {
 		["/newsletter", false],
 		["/login", false],
 		["/register", false],
-		["/advertise", false],
+		["/advertise", true],
+		["/Advertise/", true],
+		["/about", true],
+		["/privacy", false],
 		["/no-such-page", false],
 		["/stats", false],
 		["/ads/create", false],
@@ -85,7 +88,7 @@ describe("preloadPrebid", () => {
 	});
 
 	it("adds nothing on a page without ad slots", () => {
-		for (const path of ["/login", "/advertise", "/no-such-page", "/stats"]) {
+		for (const path of ["/login", "/privacy", "/no-such-page", "/stats"]) {
 			openAt(path);
 			preloadPrebid(document);
 		}

@@ -20,6 +20,7 @@ import {
 } from "vitest";
 import {
 	AD_SLOT_IDS,
+	INLINE_SLOT_ID,
 	RIGHT_SLOT_ID,
 	TOP_SLOT_ID,
 } from "@/components/ads/placements";
@@ -223,7 +224,7 @@ describe("page frame", () => {
 		["/about", ABOUT_TEXT],
 		["/privacy", PRIVACY_TEXT],
 	])(
-		"%s is a static reader page: one h1, its own tab title, no ad slot, linked from the footer",
+		"%s is a static reader page: one h1, its own tab title, linked from the footer",
 		async (path, text) => {
 			useAuth.setState({ isLoggedIn: false, isLoading: false });
 			renderAt(path);
@@ -233,9 +234,6 @@ describe("page frame", () => {
 			).toBeInTheDocument();
 			expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 			expect(document.title).toBe(text.documentTitle);
-			for (const id of AD_SLOT_IDS) {
-				expect(document.getElementById(id)).toBeNull();
-			}
 			const footer = screen.getByRole("contentinfo");
 			expect(
 				within(footer).getByRole("link", { name: FOOTER_TEXT.about }),
@@ -642,7 +640,7 @@ function stubDesktop() {
 	);
 }
 
-describe("pages without ads (Advertise, 404)", () => {
+describe("pages without ads (404)", () => {
 	const initAds = vi.fn();
 	const adLandmarks = () => screen.queryAllByRole("complementary");
 	const slotsOnPage = () =>
@@ -660,13 +658,13 @@ describe("pages without ads (Advertise, 404)", () => {
 		Reflect.deleteProperty(window, "__ads");
 	});
 
-	it.each([
-		["/advertise", ADVERTISE_TEXT.title],
-		["/definitely-missing", NOT_FOUND_TEXT.title],
-	])("%s has no ad landmark, no slot and no auction", async (path, title) => {
-		renderAt(path);
+	it("/definitely-missing has no ad landmark, no slot and no auction", async () => {
+		renderAt("/definitely-missing");
 
-		await screen.findByRole("heading", { level: 1, name: title });
+		await screen.findByRole("heading", {
+			level: 1,
+			name: NOT_FOUND_TEXT.title,
+		});
 		expect(adLandmarks()).toHaveLength(0);
 		expect(slotsOnPage()).toHaveLength(0);
 		expect(initAds).not.toHaveBeenCalled();
@@ -677,56 +675,75 @@ describe("pages without ads (Advertise, 404)", () => {
 		expect(screen.getAllByRole("main")).toHaveLength(1);
 		expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
 	});
+});
 
-	it("at desktop width /advertise keeps the narrow column, while / has its side ads", async () => {
-		stubDesktop();
-		renderAt("/");
-		await screen.findByText("Loading news...");
-		// Positive control: the same stub gives the feed both side columns
-		expect(
-			screen.getByRole("complementary", { name: AD_REGION_TEXT.side }),
-		).toBeInTheDocument();
-		expect(screen.getByRole("main").parentElement).toHaveClass("grid");
-		cleanup();
+describe("About and Advertise run the auction (lecture 4: two slots on every page)", () => {
+	const initAds = vi.fn();
 
-		renderAt("/advertise");
-		await screen.findByRole("heading", {
-			level: 1,
-			name: ADVERTISE_TEXT.title,
-		});
-		expect(adLandmarks()).toHaveLength(0);
-		const column = screen.getByRole("main").parentElement;
-		expect(column).toHaveClass("max-w-5xl");
-		expect(column).not.toHaveClass("grid");
+	beforeEach(() => {
+		initAds.mockClear();
+		Object.assign(window, { __ads: { initAds } });
+		markAdsBooted();
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
 	});
 
-	it("/advertise → / → /advertise: slots come and go, one auction on entering the feed", async () => {
+	afterEach(() => {
+		resetAdsBootForTests();
+		Reflect.deleteProperty(window, "__ads");
+	});
+
+	it.each([
+		["/advertise", ADVERTISE_TEXT.title],
+		["/about", ABOUT_TEXT.title],
+	])(
+		"%s has the top banner and the slot under the page, and asks for an auction",
+		async (path, title) => {
+			renderAt(path);
+
+			await screen.findByRole("heading", { level: 1, name: title });
+			expect(
+				screen.getByRole("complementary", { name: AD_REGION_TEXT.top }),
+			).toBeInTheDocument();
+			for (const id of [TOP_SLOT_ID, INLINE_SLOT_ID]) {
+				expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+			}
+			expect(initAds).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it("at desktop width /advertise has the side ad, like the feed", async () => {
+		stubDesktop();
 		renderAt("/advertise");
 		await screen.findByRole("heading", {
 			level: 1,
 			name: ADVERTISE_TEXT.title,
 		});
-		expect(slotsOnPage()).toHaveLength(0);
+		expect(
+			screen.getByRole("complementary", { name: AD_REGION_TEXT.more }),
+		).toBeInTheDocument();
+		expect(screen.getByRole("main").parentElement).toHaveClass("grid");
+	});
+
+	it("/advertise → / → /advertise: the shell stays and each page asks once", async () => {
+		renderAt("/advertise");
+		await screen.findByRole("heading", {
+			level: 1,
+			name: ADVERTISE_TEXT.title,
+		});
 		const mainNav = screen.getByRole("navigation", { name: NAV_TEXT.mainNav });
+		expect(initAds).toHaveBeenCalledTimes(1);
 
 		await act(() => lastRouter?.navigate("/"));
 		await screen.findByText("Loading news...");
-		expect(
-			screen.getByRole("complementary", { name: AD_REGION_TEXT.top }),
-		).toBeInTheDocument();
-		expect(initAds).toHaveBeenCalledTimes(1);
+		expect(initAds).toHaveBeenCalledTimes(2);
 
 		await act(() => lastRouter?.navigate("/advertise"));
 		await screen.findByRole("heading", {
 			level: 1,
 			name: ADVERTISE_TEXT.title,
 		});
-		expect(slotsOnPage()).toHaveLength(0);
-		expect(adLandmarks()).toHaveLength(0);
-		expect(initAds).toHaveBeenCalledTimes(1);
-		expect(
-			screen.getByRole("link", { name: NAV_TEXT.skipToContent }),
-		).toBeInTheDocument();
+		expect(initAds).toHaveBeenCalledTimes(3);
+		expect(document.querySelectorAll(`[id="${TOP_SLOT_ID}"]`)).toHaveLength(1);
 		// Same layout component at the same place: React keeps the shell, so the header is not rebuilt
 		expect(screen.getByRole("navigation", { name: NAV_TEXT.mainNav })).toBe(
 			mainNav,
