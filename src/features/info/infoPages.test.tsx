@@ -94,6 +94,20 @@ describe("Privacy page", () => {
 		);
 	});
 
+	it("says Vercel resizes the top story's picture, and when the news site sees the reader", () => {
+		render(<PrivacyPage />);
+		const region = screen.getByRole("region", {
+			name: PRIVACY_TEXT.othersTitle,
+		});
+		const item = within(region)
+			.getAllByRole("listitem")
+			.find((li) => li.textContent?.startsWith("News images"));
+		expect(item?.textContent).toContain("fetched and resized by Vercel");
+		expect(item?.textContent).toContain(
+			"if Vercel cannot, your browser loads it from the news site",
+		);
+	});
+
 	it("no page names the removed ad id", () => {
 		expect(JSON.stringify([ABOUT_TEXT, PRIVACY_TEXT])).not.toContain(
 			OLD_AD_UID_KEY,
@@ -156,6 +170,32 @@ describe("About page", () => {
 			expect(link).toHaveAttribute("target", "_blank");
 			expect(link).toHaveAttribute("rel", "noopener noreferrer");
 		}
+	});
+
+	it("names the author and links her profiles in a new tab", () => {
+		render(<AboutPage />);
+		expect(screen.getByText("Built by Oksana Pokhvalenko")).toBeInTheDocument();
+		for (const [name, href] of [
+			["GitHub", "https://github.com/Opokhvalenko"],
+			["LinkedIn", "https://www.linkedin.com/in/oksana-pokhvalenko-0a4170320"],
+		]) {
+			const link = screen.getByRole("link", { name });
+			expect(link).toHaveAttribute("href", href);
+			expect(link).toHaveAttribute("target", "_blank");
+			expect(link.getAttribute("rel")).toContain("noopener");
+		}
+	});
+
+	it("says the auction asks one demand partner, Adtelligent, on its test account", () => {
+		render(<AboutPage />);
+		const ads = within(screen.getByRole("list"))
+			.getAllByRole("listitem")
+			.find((item) => item.textContent?.startsWith("Ads"));
+		// Literal text, not the constant, so a changed claim fails here
+		expect(ads).toHaveTextContent(
+			"auction with one demand partner, Adtelligent, on its test account",
+		);
+		expect(ads).not.toHaveTextContent("test bidders");
 	});
 
 	it("lists what the site does", () => {

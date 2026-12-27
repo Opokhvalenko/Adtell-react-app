@@ -29,7 +29,7 @@ export const ABOUT_TEXT = {
 		},
 		{
 			label: "Ads",
-			text: `each ad slot runs a live Prebid.js auction against test bidders. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and can win the slot first.`,
+			text: `each ad slot runs a live Prebid.js auction with one demand partner, Adtelligent, on its test account. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and can win the slot first.`,
 		},
 		{
 			label: "For advertisers",
@@ -123,7 +123,7 @@ export const PRIVACY_TEXT = {
 		},
 		{
 			label: "News images",
-			text: "load from the news sites that published them. They see your IP address and browser, but not which page you are on.",
+			text: "the front page's top picture is normally fetched and resized by Vercel; if Vercel cannot, your browser loads it from the news site, as it does all other pictures. The news site then sees your IP address and browser, but not which page you are on.",
 		},
 	] satisfies InfoItem[],
 	consentTitle: "Consent",

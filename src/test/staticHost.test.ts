@@ -53,6 +53,13 @@ describe("link preview tags (index.html)", () => {
 		expect(meta("name", "twitter:description")).toBeTruthy();
 	});
 
+	it("the description claims only what the site does", () => {
+		const description = meta("name", "description");
+		// One demand partner is asked; the own ad server is the other source of ads
+		expect(description).not.toContain("multi-adapter");
+		expect(description).toContain("its own ad server");
+	});
+
 	it("og:title matches the page title; no site-wide canonical", () => {
 		expect(meta("property", "og:title")).toBe(doc.title);
 		// one static canonical would mark every SPA route a duplicate of "/"
