@@ -19,7 +19,8 @@ import { COLD_START_HINT_MS } from "@/config/timing";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
 import { useAuth } from "@/store/auth";
 import { withTimeZone } from "@/test/withTimeZone";
-import Feed, { FEED_TEXT, storyCount } from "./Feed";
+import Feed, { storyCount } from "./Feed";
+import { FEED_TEXT } from "./feedText";
 
 const WAKE_UP_TEXT = FEED_TEXT.wakeUp;
 
@@ -206,6 +207,59 @@ describe("Feed states", () => {
 		renderFeed();
 		expect(await screen.findByText("First story")).toBeInTheDocument();
 		expect(screen.queryByText(WAKE_UP_TEXT)).not.toBeInTheDocument();
+	});
+});
+
+describe("Feed intro line", () => {
+	const intro = () =>
+		screen.getByRole("link", { name: "The ads here are a live auction demo" });
+
+	it("loading: links to About, readable by screen readers", () => {
+		mockFetch.mockReturnValue(new Promise(() => {}));
+		renderFeed();
+		expect(intro()).toHaveAttribute("href", "/about");
+		expect(intro().closest('[aria-hidden="true"]')).toBeNull();
+	});
+
+	it("is the same element before and after the stories arrive, so focus stays on it", async () => {
+		let answer: (r: Response) => void = () => {};
+		mockFetch.mockReturnValueOnce(
+			new Promise<Response>((resolve) => {
+				answer = resolve;
+			}),
+		);
+		renderFeed();
+		const before = intro();
+		before.focus();
+
+		answer(
+			new Response(JSON.stringify(FEED), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			}),
+		);
+
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		expect(intro()).toBe(before);
+		expect(before).toHaveFocus();
+	});
+
+	it("empty: still there", async () => {
+		mockFetch.mockReturnValueOnce(reply(200, { ...FEED, items: [] }));
+		renderFeed();
+		await screen.findByText("Nothing here yet");
+		expect(intro()).toHaveAttribute("href", "/about");
+	});
+
+	it("error: the error screen has its own heading and no intro", async () => {
+		mockFetch.mockReturnValue(reply(503, { error: "unavailable" }));
+		renderFeed();
+		await screen.findByText(FEED_TEXT.errorBody);
+		expect(
+			screen.queryByRole("link", {
+				name: "The ads here are a live auction demo",
+			}),
+		).not.toBeInTheDocument();
 	});
 });
 
@@ -576,7 +630,14 @@ describe("Feed story pictures", () => {
 		renderFeed();
 		await screen.findByText("Lead story");
 
-		expect(screen.getAllByRole("link")).toHaveLength(PICTURES.items.length);
+		// Only the story cards: the header's intro link to About is not a story's
+		const stories = screen.getAllByRole("article");
+		expect(
+			stories.flatMap((story) => within(story).getAllByRole("link")),
+		).toHaveLength(PICTURES.items.length);
+		for (const link of screen.getAllByRole("link")) {
+			expect(link.querySelector("img")).toBeNull();
+		}
 		expect(
 			screen.getByRole("link", { name: `${FEED_TEXT.readMore}: Lead story` }),
 		).toBeInTheDocument();

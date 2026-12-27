@@ -686,3 +686,27 @@ test.describe("story pictures", () => {
 		});
 	});
 });
+
+test.describe("intro line under the heading", () => {
+	const INTRO = "The ads here are a live auction demo";
+
+	for (const width of [320, 375, 1280]) {
+		test(`at ${width} px it is one line and opens About`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await page.goto("/");
+			const intro = page
+				.getByRole("main")
+				.getByRole("link", { name: INTRO, exact: true });
+			await expect(intro).toBeVisible();
+			// The measure below is for the real font, not the fallback
+			await page.evaluate(() => document.fonts.ready);
+			expect(await intro.evaluate((el) => el.getClientRects().length)).toBe(1);
+
+			await intro.click();
+			await expect(page).toHaveURL(/\/about$/);
+			await expect(
+				page.getByRole("heading", { level: 1, name: "About AdTell" }),
+			).toBeVisible();
+		});
+	}
+});
