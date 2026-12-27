@@ -19,10 +19,12 @@ const SLOW_AD_SERVER_MS = 1_300;
  * before the new one (`DEFAULT_FALLBACK_MS` in AdSlot), as a cold Slow 4G load can take (AFE-R76).
  */
 const SLOW_BOOT_MS = 3_200;
-/** The Ad Demo tile with the average of programmatic wins only: keep in step with `AUCTION_TEXT.avgCpm`. */
-const AVG_CPM_LABEL = "Avg programmatic CPM";
+/** The Ad Demo tile with the average of all wins: keep in step with `AUCTION_TEXT.avgCpm`. */
+const AVG_CPM_LABEL = "Avg winning CPM";
 /** The longest word of the average label: it must stay on one line in a phone tile. */
-const AVG_CPM_WORD = "programmatic";
+const AVG_CPM_WORD = "winning";
+/** The Ad Demo button once the page's own first auction ran: keep in step with `AD_DEMO_TEXT.runAgain`. */
+const RUN_AGAIN = "Run again";
 /** Adtelligent's auction endpoints (`ghb`, `ghb1`, `ghb2`), as Prebid's adapter calls them. */
 const ADTELLIGENT_AUCTION =
 	/^https:\/\/ghb\d?\.adtelligent\.com\/v2\/auction\//;
@@ -200,8 +202,10 @@ test.describe("ads", () => {
 		).toBeVisible();
 		await expect(ownRow.getByText("Won", { exact: true })).toBeVisible();
 		await expect(ownRow.getByText("Direct", { exact: true })).toBeVisible();
-		// A direct-sold win has no market price: it stays out of the average
-		await expect(statTile(page, AVG_CPM_LABEL)).toHaveText("—");
+		// Only our server won, so the average is its CPM, not a dash
+		const avgCpm = statTile(page, AVG_CPM_LABEL);
+		await expect(avgCpm).toContainText(OWN_AD.cpm.toFixed(2));
+		await expect(avgCpm).toContainText("USD");
 		const sizes = api.calls
 			.filter((c) => c.startsWith("GET /api/bid?"))
 			.map((c) =>
@@ -235,7 +239,7 @@ test.describe("ads", () => {
 			.toContain(new URL(BIDMATIC_AUCTION).hostname);
 	});
 
-	test("a programmatic win sets the average CPM and its currency fits a phone tile", async ({
+	test("a programmatic win counts in the average CPM and its currency fits a phone tile", async ({
 		page,
 		api,
 	}) => {
@@ -288,9 +292,11 @@ test.describe("ads", () => {
 		await expect(statTile(page, "Wins")).toHaveText("2", {
 			timeout: AUCTION_DONE_MS,
 		});
-		// One direct-sold win, one programmatic: the average is the programmatic price only
+		// One direct-sold win, one programmatic: the average counts both
 		const avgCpm = statTile(page, AVG_CPM_LABEL);
-		await expect(avgCpm).toContainText(String(PROGRAMMATIC_BID.cpm));
+		await expect(avgCpm).toContainText(
+			((OWN_AD.cpm + PROGRAMMATIC_BID.cpm) / 2).toFixed(2),
+		);
 		await expect(avgCpm).toContainText(PROGRAMMATIC_BID.cur);
 		// The «Direct» chip marks only the own server's win, not the programmatic one
 		const table = page.getByRole("main").getByRole("table");
@@ -306,12 +312,12 @@ test.describe("ads", () => {
 			programmaticWin.getByText("Direct", { exact: true }),
 		).toHaveCount(0);
 
-		// The average and its currency fit the narrowest tile, not "1.25 U…"
+		// The average and its currency fit the narrowest tile, not "3.13 U…"
 		await page.setViewportSize(PHONE_VIEWPORT);
 		expect(await avgCpm.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
 			false,
 		);
-		// The label takes the lines it needs instead of being cut to «Avg programmat…»
+		// The label takes the lines it needs instead of being cut to «Avg winni…»
 		const label = page
 			.getByRole("main")
 			.getByRole("term")
@@ -684,30 +690,54 @@ test.describe("ads", () => {
 		expect(pageErrors).toEqual([]);
 	});
 
-	test("a cold Ad Demo downloads Prebid once on open, and Start auction runs", async ({
+	test("a cold Ad Demo downloads Prebid once on open, runs its auction, and Run again runs", async ({
 		page,
 		api,
 	}) => {
 		api.set("GET /api/bid", boxOnly);
 		const prebidRequests = countPrebidRequests(page);
 		await openAdDemo(page, api);
-		const start = page.getByRole("button", { name: "Start auction" });
-		await expect(start).toBeEnabled({ timeout: AUCTION_DONE_MS });
+		const runAgain = page.getByRole("button", { name: RUN_AGAIN, exact: true });
+		await expect(runAgain).toBeEnabled({ timeout: AUCTION_DONE_MS });
 		expect(prebidRequests()).toBe(1);
 		expect(await prebidLoaded(page)).toBe(true);
 
-		await start.click();
-		// The run is over when the button is back; it must not have failed, nor fetched the file again
-		await expect(start).toBeEnabled({ timeout: AUCTION_DONE_MS });
+		const bidCalls = () =>
+			api.calls.filter((c) => c.startsWith("GET /api/bid?")).length;
+		const bidsBefore = bidCalls();
+		await runAgain.click();
+		// The first auction already filled the box, so only new requests prove the click ran one
+		await expect.poll(bidCalls).toBeGreaterThan(bidsBefore);
+		// The button comes back once the run is queued (not when its bids are in): no error, no second download
+		await expect(runAgain).toBeEnabled({ timeout: AUCTION_DONE_MS });
 		await expect(
 			page.getByText("The auction did not finish. Try again."),
 		).toHaveCount(0);
-		await expect(
-			slot(page, "ad-right-bidmatic").getByTitle("Advertisement", {
-				exact: true,
-			}),
-		).toBeAttached({ timeout: AUCTION_DONE_MS });
 		expect(prebidRequests()).toBe(1);
+	});
+
+	test("a blocked Prebid file on Ad Demo offers «Reload page», not «Initializing…»", async ({
+		page,
+		api,
+	}) => {
+		await page.route(
+			(url) => url.pathname === PREBID_PATH,
+			(route) => route.abort("blockedbyclient"),
+		);
+		await openAdDemo(page, api);
+
+		await expect(
+			page.getByText(
+				"The ad module did not load. Reload the page to try again.",
+				{ exact: true },
+			),
+		).toBeVisible({ timeout: AUCTION_DONE_MS });
+		await expect(
+			page.getByRole("button", { name: "Reload page", exact: true }),
+		).toBeEnabled();
+		await expect(page.getByText("Initializing…", { exact: true })).toHaveCount(
+			0,
+		);
 	});
 
 	test("from /login to the feed in the app, Prebid is downloaded then, once", async ({

@@ -176,7 +176,7 @@ async function openReaderPage(page: Page, path: string): Promise<void> {
 async function openAdDemo(page: Page, api: ApiMock): Promise<void> {
 	await signIn(page, api);
 	await page.goto("/ads/demo");
-	await page.getByRole("button", { name: "Start auction" }).click();
+	await page.getByRole("button", { name: "Run again", exact: true }).click();
 }
 
 test.describe("ads fit a narrow phone (AFE-R86)", () => {

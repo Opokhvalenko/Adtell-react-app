@@ -27,9 +27,9 @@ export const AUCTION_TEXT = {
 	waiting: "Waiting for the first auction",
 	bids: "Bids",
 	wins: "Wins",
-	avgCpm: "Avg programmatic CPM",
+	avgCpm: "Avg winning CPM",
 	won: "Won",
-	/** Next to «Won» for an AdTell ad: sold directly, not in the CPM average. */
+	/** Next to «Won» for an AdTell ad: sold directly, not through Prebid. */
 	direct: "Direct",
 	notWon: "Bid",
 	// Keep in step with `pickWinner` in modules/prebid.auction.js (a test pins the rule)
@@ -44,9 +44,9 @@ export const AUCTION_TEXT = {
 	colStatus: "Status",
 	showing: (shown: number, total: number) =>
 		`Showing the latest ${shown} of ${total}`,
-	noBids: "No bids yet. Start an auction to see them here.",
+	noBids: "No bids yet. They appear here after an auction.",
 	noWins: "No wins yet",
-	testMode: "Test bidders",
+	testMode: "Test accounts",
 	showLog: "Show event log",
 	hideLog: "Hide event log",
 } as const;

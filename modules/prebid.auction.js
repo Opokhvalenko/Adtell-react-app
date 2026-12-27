@@ -1100,7 +1100,7 @@ function hasAny(s) {
 let _auctionInFlight = false;
 /** A call that came while an auction ran: one more auction runs right after it (new slots). */
 let _rerunRequested = false;
-/** One of the waiting calls asked for every slot (Start, Refresh), not only the empty ones. */
+/** One of the waiting calls asked for every slot (Run again, Refresh), not only the empty ones. */
 let _rerunFull = false;
 let _auctionWatchdog;
 /** Each auction's id: a late answer from an older auction must not end the current one. */

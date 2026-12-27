@@ -227,12 +227,13 @@ describe("AuctionStats", () => {
 		expect(within(avgCpm).getByText("USD")).toBeInTheDocument();
 	});
 
-	it("names the average tile after programmatic wins", () => {
+	it("names the average tile after all wins, and no pill says «test bidders»", () => {
 		render(<AuctionStats />);
-		expect(screen.getByText("Avg programmatic CPM")).toBeInTheDocument();
+		expect(screen.getByText("Avg winning CPM")).toBeInTheDocument();
+		expect(screen.queryByText(/test bidders/i)).toBeNull();
 	});
 
-	it("marks an AdTell win as Direct and leaves it out of the average", () => {
+	it("marks an AdTell win as Direct and counts it in the average", () => {
 		render(<AuctionStats />);
 		emit("bidWon", OWN_AD_SERVER_BIDDER, 0, RIGHT_SLOT_ID);
 		emit("bidWon", "adtelligent", 2, "ad-top");
@@ -249,10 +250,10 @@ describe("AuctionStats", () => {
 
 		const avgCpm = screen.getByText(AUCTION_TEXT.avgCpm).parentElement;
 		if (!avgCpm) throw new Error("no average tile");
-		expect(within(avgCpm).getByText("2.00")).toBeInTheDocument();
+		expect(within(avgCpm).getByText("1.00")).toBeInTheDocument();
 	});
 
-	it("with only AdTell wins: the wins count them, no average and no «No wins yet»", () => {
+	it("with only AdTell wins: the wins count them, their CPM is the average, no «No wins yet»", () => {
 		render(<AuctionStats />);
 		emit("bidResponse", "adtelligent", 5, RIGHT_SLOT_ID);
 		emit("bidWon", OWN_AD_SERVER_BIDDER, 0, RIGHT_SLOT_ID);
@@ -262,7 +263,8 @@ describe("AuctionStats", () => {
 		expect(within(wins).getByText("1")).toBeInTheDocument();
 		const avgCpm = screen.getByText(AUCTION_TEXT.avgCpm).parentElement;
 		if (!avgCpm) throw new Error("no average tile");
-		expect(within(avgCpm).getByText("—")).toBeInTheDocument();
+		expect(within(avgCpm).getByText("0.00")).toBeInTheDocument();
+		expect(within(avgCpm).getByText("USD")).toBeInTheDocument();
 		expect(screen.queryByText(AUCTION_TEXT.noWins)).toBeNull();
 	});
 

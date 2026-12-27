@@ -43,7 +43,6 @@ describe("summarizeBids", () => {
 		).toEqual({
 			bids: 3,
 			wins: 2,
-			directWins: 0,
 			avgWinCpm: 2,
 			winCurrency: "USD",
 			mixedCurrencies: false,
@@ -55,7 +54,6 @@ describe("summarizeBids", () => {
 		expect(summarizeBids([])).toEqual({
 			bids: 0,
 			wins: 0,
-			directWins: 0,
 			avgWinCpm: null,
 			winCurrency: null,
 			mixedCurrencies: false,
@@ -86,7 +84,7 @@ describe("summarizeBids", () => {
 });
 
 describe("summarizeBids with AdTell (direct-sold) wins", () => {
-	it("leaves a direct win out of the average but counts it as a win", () => {
+	it("counts a direct win in the average like any other win", () => {
 		const summary = summarizeBids([
 			bid(OWN_AD_SERVER_BIDDER, 0, true),
 			{ ...bid("adtelligent", 2, true), adUnitCode: SIDE },
@@ -94,33 +92,31 @@ describe("summarizeBids with AdTell (direct-sold) wins", () => {
 		expect(summary).toEqual({
 			bids: 2,
 			wins: 2,
-			directWins: 1,
-			avgWinCpm: 2,
+			avgWinCpm: 1,
 			winCurrency: "USD",
 			mixedCurrencies: false,
 		});
 	});
 
-	it("has no average when only AdTell ads won", () => {
+	it("averages our own server's CPM when only AdTell ads won, 0 included", () => {
 		expect(summarizeBids([bid(OWN_AD_SERVER_BIDDER, 0, true)])).toEqual({
 			bids: 1,
 			wins: 1,
-			directWins: 1,
-			avgWinCpm: null,
-			winCurrency: null,
+			avgWinCpm: 0,
+			winCurrency: "USD",
 			mixedCurrencies: false,
 		});
 	});
 
-	it("checks currencies over the programmatic wins only", () => {
+	it("checks currencies over every win, direct ones included", () => {
 		const summary = summarizeBids([
 			bid(OWN_AD_SERVER_BIDDER, 1, true, "EUR"),
 			{ ...bid("adtelligent", 3, true, "USD"), adUnitCode: SIDE },
 		]);
 		expect(summary).toMatchObject({
-			avgWinCpm: 3,
-			winCurrency: "USD",
-			mixedCurrencies: false,
+			avgWinCpm: null,
+			winCurrency: null,
+			mixedCurrencies: true,
 		});
 	});
 });
