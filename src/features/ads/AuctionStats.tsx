@@ -96,9 +96,16 @@ export default function AuctionStats() {
 			const adapter = toStr(pl?.adapter ?? pl?.bidder);
 			const cpm = toNum(pl?.cpm);
 			const currency = currencyOf(pl?.currency);
+			const auctionId = toStr(pl?.auctionId, "");
 
 			setBids((prev) =>
-				recordBid(prev, { adapter, cpm, currency, adUnitCode: adUnit }),
+				recordBid(prev, {
+					adapter,
+					cpm,
+					currency,
+					adUnitCode: adUnit,
+					auctionId,
+				}),
 			);
 		}
 
@@ -110,9 +117,16 @@ export default function AuctionStats() {
 
 			const cpm = toNum(pl?.cpm);
 			const currency = currencyOf(pl?.currency);
+			const auctionId = toStr(pl?.auctionId, "");
 
 			setBids((prev) =>
-				recordWin(prev, { adapter, cpm, currency, adUnitCode: adUnit }),
+				recordWin(prev, {
+					adapter,
+					cpm,
+					currency,
+					adUnitCode: adUnit,
+					auctionId,
+				}),
 			);
 		}
 	}, []);

@@ -6,14 +6,20 @@ import { ADS_LOG_MAX, pushAdsLog } from "../../../modules/adsLog.js";
 import AuctionStats, { AUCTION_TEXT } from "./AuctionStats";
 import { OWN_AD_SERVER_BIDDER } from "./auctionNames";
 
-function emit(type: string, adapter: string, cpm = 1, adUnitCode = "ad-top") {
+function emit(
+	type: string,
+	adapter: string,
+	cpm = 1,
+	adUnitCode = "ad-top",
+	auctionId?: string,
+) {
 	act(() => {
 		window.dispatchEvent(
 			new CustomEvent("ads:prebid", {
 				detail: {
 					ts: 1,
 					type,
-					payload: { adUnitCode, bidder: adapter, cpm },
+					payload: { adUnitCode, bidder: adapter, cpm, auctionId },
 				},
 			}),
 		);
@@ -92,6 +98,28 @@ describe("AuctionStats", () => {
 		expect(screen.getByText(AUCTION_TEXT.won)).toBeInTheDocument();
 		emit("bidResponse", "solo");
 		expect(screen.queryByText(AUCTION_TEXT.won)).toBeNull();
+	});
+
+	it("a bid that answers after an AdTell win in the same auction leaves both slots won", () => {
+		render(<AuctionStats />);
+		const own = OWN_AD_SERVER_BIDDER;
+		// The order seen live: Bidmatic answers last, after our own ad took the box
+		emit("bidResponse", "adtelligent", 0.5, "ad-top", "a1");
+		emit("bidWon", own, 2, "ad-top", "a1");
+		emit("bidResponse", "adtelligent", 0.5, RIGHT_SLOT_ID, "a1");
+		emit("bidWon", own, 3, RIGHT_SLOT_ID, "a1");
+		emit("bidResponse", "bidmatic", 0.13, RIGHT_SLOT_ID, "a1");
+		expect(screen.getAllByText(AUCTION_TEXT.won)).toHaveLength(2);
+		expect(screen.getAllByText(AUCTION_TEXT.lostToOwn)).toHaveLength(3);
+		expect(screen.getByText("2.50")).toBeInTheDocument();
+	});
+
+	it("an AdTell win before the first bid of its auction stays won when the bid comes", () => {
+		render(<AuctionStats />);
+		emit("bidWon", OWN_AD_SERVER_BIDDER, 3, RIGHT_SLOT_ID, "a1");
+		emit("bidResponse", "bidmatic", 0.13, RIGHT_SLOT_ID, "a1");
+		expect(screen.getByText(AUCTION_TEXT.won)).toBeInTheDocument();
+		expect(screen.getByText(AUCTION_TEXT.lostToOwn)).toBeInTheDocument();
 	});
 
 	it("replays the saved log oldest first: a win survives and the newest bid is on top", () => {

@@ -218,6 +218,20 @@ describe("a rendered winner is reported as a win (LIVE-09)", () => {
 		expect(bidWon.mock.calls[0][0]).toMatchObject({ bidder: "bidmatic" });
 	});
 
+	it("our own ad's log entry carries the id of its auction", async () => {
+		ownAdServer("line-item");
+		mountSlot(TOP);
+		const { initAds } = await loadModule();
+		await start(initAds());
+		await answerAuction(pbjs, 0);
+
+		const auctionId = lastAuctionId(pbjs);
+		expect(auctionId).toBeTruthy();
+		expect(winsIn(log).map((e) => e.payload)).toEqual([
+			expect.objectContaining({ bidder: "adtell", auctionId }),
+		]);
+	});
+
 	it("Refresh during an auction: each auction reports its own wins once", async () => {
 		ownAdServer("none");
 		answerWithBids(pbjs);

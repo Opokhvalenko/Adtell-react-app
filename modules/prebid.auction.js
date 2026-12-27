@@ -904,6 +904,16 @@ async function directSoldFor(units, early) {
 	]);
 }
 
+/**
+ * Our own ads marked with this auction's id, like Prebid's bids: Ad Demo needs it to tell a
+ * bidder that answers after our ad has won from the next auction.
+ */
+function withAuctionId(directSold, auctionId) {
+	return new Map(
+		[...directSold].map(([code, ad]) => [code, { ...ad, auctionId }]),
+	);
+}
+
 /** Bids per slot, read right away: once the handler awaits, Prebid may start the next auction. */
 function snapshotBids(adUnitCodes, auctionId) {
 	return new Map(
@@ -1287,7 +1297,9 @@ async function runAuction({
 		}
 
 		// The boot's early answer is taken only here, past the guard: a queued call drops it
-		const directSold = directSoldFor(units, early);
+		const directSold = directSoldFor(units, early).then((sold) =>
+			withAuctionId(sold, auctionId),
+		);
 		const drawn = new Set();
 		const drawOnce = drawOncePer(drawn);
 		// Prebid answered after the watchdog and a newer auction already runs: its slots are not ours

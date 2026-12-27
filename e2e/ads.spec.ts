@@ -1,4 +1,4 @@
-import type { Page, Request } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 import {
 	type ApiMock,
 	expect,
@@ -34,6 +34,8 @@ const BIDMATIC_AUCTION = "https://adapter.bidmatic.io/bdm/auction";
 const BIDMATIC_TEST_SOURCE = 886409;
 /** The programmatic bid the mocked Adtelligent answers with. */
 const PROGRAMMATIC_BID = { cpm: 1.25, w: 728, h: 90, cur: "USD" } as const;
+/** The bid the mocked Bidmatic sends after our own ad has won the box. */
+const LATE_BID = { cpm: 0.13, w: 300, h: 250, cur: "USD" } as const;
 /** The narrowest phone the site supports. */
 const PHONE_VIEWPORT = { width: 375, height: 812 };
 /** Bids, Wins and the average CPM. */
@@ -167,6 +169,55 @@ async function openAdDemo(page: Page, api: ApiMock): Promise<void> {
 	).toBeVisible();
 }
 
+type PartnerBid = { cpm: number; w: number; h: number; cur: string };
+
+/** Answers a partner's auction request with one bid for `slotId`, as Adtelligent and Bidmatic do. */
+function answerWithBid(
+	page: Page,
+	route: Route,
+	slotId: string,
+	bid: PartnerBid,
+): Promise<void> {
+	const body: unknown = route.request().postDataJSON();
+	const requests =
+		typeof body === "object" &&
+		body !== null &&
+		"BidRequests" in body &&
+		Array.isArray(body.BidRequests)
+			? body.BidRequests
+			: [];
+	const asked = requests.find(
+		(r: unknown) =>
+			typeof r === "object" &&
+			r !== null &&
+			"PlacementId" in r &&
+			r.PlacementId === slotId,
+	);
+	const bids =
+		typeof asked === "object" && asked !== null && "CallbackId" in asked
+			? [
+					{
+						requestId: asked.CallbackId,
+						cpm: bid.cpm,
+						width: bid.w,
+						height: bid.h,
+						cur: bid.cur,
+						cmpId: "e2e-programmatic",
+						ad: "<p>Programmatic e2e ad</p>",
+					},
+				]
+			: [];
+	return route.fulfill({
+		status: 200,
+		contentType: "application/json",
+		headers: {
+			"access-control-allow-origin": new URL(page.url()).origin,
+			"access-control-allow-credentials": "true",
+		},
+		body: JSON.stringify({ source: { aid: 0 }, bids }),
+	});
+}
+
 test.describe("ads", () => {
 	test("a direct-sold ad renders in a sandboxed frame and counts as one win", async ({
 		page,
@@ -250,6 +301,33 @@ test.describe("ads", () => {
 			.toContain(new URL(BIDMATIC_AUCTION).hostname);
 	});
 
+	test("a Bidmatic bid that comes after our ad has won the box does not take the win away", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/bid", boxOnly);
+		const table = page.getByRole("main").getByRole("table");
+		const row = (bidder: string) =>
+			table
+				.getByRole("row")
+				.filter({ has: page.getByRole("rowheader", { name: bidder }) });
+		const ownWin = row("AdTell ad").getByText("Won", { exact: true });
+		await page.route(BIDMATIC_AUCTION, async (route) => {
+			await ownWin.waitFor();
+			await answerWithBid(page, route, "ad-right-bidmatic", LATE_BID);
+		});
+		await openAdDemo(page, api);
+
+		await expect(
+			row("Bidmatic").getByText("Lost to an AdTell ad", { exact: true }),
+		).toBeVisible({ timeout: AUCTION_DONE_MS });
+		await expect(ownWin).toBeVisible();
+		await expect(statTile(page, "Wins")).toHaveText("1");
+		await expect(statTile(page, AVG_CPM_LABEL)).toContainText(
+			OWN_AD.cpm.toFixed(2),
+		);
+	});
+
 	test("a programmatic win counts in the average CPM and its currency fits a phone tile", async ({
 		page,
 		api,
@@ -257,47 +335,9 @@ test.describe("ads", () => {
 		api.set("GET /api/bid", boxOnly);
 		// Wins over the fixture's partner block: page routes are checked before context routes.
 		// The adapter posts text/plain (a simple CORS request), so there is no preflight to answer.
-		await page.route(ADTELLIGENT_AUCTION, (route) => {
-			const body: unknown = route.request().postDataJSON();
-			const requests =
-				typeof body === "object" &&
-				body !== null &&
-				"BidRequests" in body &&
-				Array.isArray(body.BidRequests)
-					? body.BidRequests
-					: [];
-			const banner = requests.find(
-				(r: unknown) =>
-					typeof r === "object" &&
-					r !== null &&
-					"PlacementId" in r &&
-					r.PlacementId === "ad-top-adtelligent",
-			);
-			const bids =
-				typeof banner === "object" && banner !== null && "CallbackId" in banner
-					? [
-							{
-								requestId: banner.CallbackId,
-								cpm: PROGRAMMATIC_BID.cpm,
-								width: PROGRAMMATIC_BID.w,
-								height: PROGRAMMATIC_BID.h,
-								cur: PROGRAMMATIC_BID.cur,
-								cmpId: "e2e-programmatic",
-								ad: "<p>Programmatic e2e ad</p>",
-							},
-						]
-					: [];
-			const origin = new URL(page.url()).origin;
-			return route.fulfill({
-				status: 200,
-				contentType: "application/json",
-				headers: {
-					"access-control-allow-origin": origin,
-					"access-control-allow-credentials": "true",
-				},
-				body: JSON.stringify({ source: { aid: 0 }, bids }),
-			});
-		});
+		await page.route(ADTELLIGENT_AUCTION, (route) =>
+			answerWithBid(page, route, "ad-top-adtelligent", PROGRAMMATIC_BID),
+		);
 		await openAdDemo(page, api);
 
 		await expect(statTile(page, "Wins")).toHaveText("2", {
