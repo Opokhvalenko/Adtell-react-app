@@ -397,6 +397,20 @@ describe("AdvertisePage", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
+	it("says on which pages the auction runs, not on every page view", () => {
+		fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+		renderPage();
+		const steps = screen.getByRole("region", {
+			name: ADVERTISE_TEXT.stepsTitle,
+		});
+		// Literal text, not the constant, so a changed claim fails here
+		expect(steps).toHaveTextContent(
+			"On the news pages, About, Advertise and Ad Demo, a Prebid auction runs between the bidders and your line item.",
+		);
+		expect(document.body).not.toHaveTextContent("Every page view");
+		expect(document.body).not.toHaveTextContent("for every view");
+	});
+
 	it("has one h1, a section per block and the three formats and steps", () => {
 		fetchMock.mockReturnValue(new Promise<Response>(() => {}));
 		renderPage();

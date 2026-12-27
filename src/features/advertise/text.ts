@@ -4,7 +4,7 @@ import { SUMMARY_WINDOW_DAYS } from "@/config/analytics";
 export const ADVERTISE_TEXT = {
 	eyebrow: "For advertisers",
 	title: "Advertise on AdTell",
-	lead: "Put your banner next to tech news. Bidders compete for every view in a live Prebid auction, and you can follow bids and wins in Stats.",
+	lead: "Put your banner next to tech news. Bidders compete in a live Prebid auction on the news pages, and you can follow bids and wins in Stats.",
 	createAd: "Create your first ad",
 	seeAuction: "See a live auction",
 
@@ -72,7 +72,7 @@ export const STEPS: readonly Step[] = [
 	},
 	{
 		title: "Bidders compete",
-		text: "Every page view runs a Prebid auction between the bidders and your line item.",
+		text: "On the news pages, About, Advertise and Ad Demo, a Prebid auction runs between the bidders and your line item.",
 	},
 	{
 		title: "The best bid shows",

@@ -29,7 +29,7 @@ export const ABOUT_TEXT = {
 		},
 		{
 			label: "Ads",
-			text: `each ad slot runs a live Prebid.js auction with one demand partner, Adtelligent, on its test account. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and can win the slot first.`,
+			text: `the front page, story pages, About, Advertise and Ad Demo run a live Prebid.js auction with two demand partners on their test accounts: Adtelligent on every slot and Bidmatic on one 300×250 slot. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and win the slot first. Sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads show only our own ads.`,
 		},
 		{
 			label: "For advertisers",
@@ -119,7 +119,15 @@ export const PRIVACY_TEXT = {
 		},
 		{
 			label: "Adtelligent",
-			text: "the test ad bidder, gets the page address, your IP address and your browser's user agent with each auction. User syncing is off, but when Adtelligent's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies.",
+			text: "a test ad bidder, gets the page address, your IP address and your browser's user agent with each auction on the front page, story pages, About, Advertise and Ad Demo. User syncing is off, but when Adtelligent's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies, and the browser sends that cookie back with later auction requests.",
+		},
+		{
+			label: "Bidmatic",
+			text: "a second test ad bidder, is asked only for one 300×250 slot: right of the text on screens 1280 px and wider, and under the banner on Ad Demo at any width. It gets the page address, your IP address and your browser's user agent, and also the page's height, how far the slot is from view, how long the page has been open and whether its tab is visible. User syncing is off, but when Bidmatic's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies, and the browser sends that cookie back with later auction requests.",
+		},
+		{
+			label: "Pages without an auction",
+			text: "sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads ask only our own ad server, so no ad partner gets a request from them.",
 		},
 		{
 			label: "News images",

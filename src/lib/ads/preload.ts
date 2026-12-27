@@ -8,7 +8,7 @@ export const PREBID_FILE = "/prebid/prebid.js";
 
 /**
  * First pages whose ad slots download Prebid at boot: the reader pages with auction slots (feed,
- * article, Advertise, About; `ReaderLayout`, the sign-in pages share it without slots). Matched like
+ * article, Advertise, About; Privacy and 404 share `ReaderLayout` with house slots only). Matched like
  * the router: any case, one trailing slash.
  */
 export const PREBID_PAGES = ["/", "/news/:id", "/advertise", "/about"] as const;

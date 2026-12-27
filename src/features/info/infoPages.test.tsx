@@ -29,7 +29,7 @@ const MS_PER_MINUTE = 60_000;
 /**
  * Every outside service that gets visitor or account data on the live site (backend README:
  * Render behind Cloudflare, MongoDB Atlas, Tinybird, Upstash, Grafana Cloud; the site: Vercel,
- * Sentry, Adtelligent), with the section that names it. A new one goes here and on the page.
+ * Sentry, Adtelligent, Bidmatic), with the section that names it. A new one goes here and on the page.
  */
 const DATA_RECIPIENTS = [
 	...[
@@ -41,6 +41,7 @@ const DATA_RECIPIENTS = [
 		"Upstash",
 		"Grafana Cloud",
 		"Adtelligent",
+		"Bidmatic",
 	].map((name) => ({ name, section: PRIVACY_TEXT.othersTitle })),
 	{ name: "Sentry", section: PRIVACY_TEXT.errorsTitle },
 ];
@@ -77,7 +78,47 @@ describe("Privacy page", () => {
 		expect(item?.textContent).toContain("Adtelligent's ad server (not ours)");
 		expect(item?.textContent).toContain("may set a cookie");
 		expect(item?.textContent).toContain("about 3 months");
+		expect(item).toHaveTextContent(
+			"the browser sends that cookie back with later auction requests",
+		);
 		expect(region.textContent).not.toContain("no bidder sets its own ids");
+	});
+
+	it("says what Bidmatic gets, on which slot, and that its user sync is off", () => {
+		render(<PrivacyPage />);
+		const region = screen.getByRole("region", {
+			name: PRIVACY_TEXT.othersTitle,
+		});
+		const item = within(region)
+			.getAllByRole("listitem")
+			.find((li) => li.textContent?.startsWith("Bidmatic"));
+		// Literal text, not the constant, so a changed claim fails here
+		expect(item).toHaveTextContent(
+			"only for one 300×250 slot: right of the text on screens 1280 px and wider, and under the banner on Ad Demo at any width",
+		);
+		expect(item).toHaveTextContent(
+			"the page address, your IP address and your browser's user agent",
+		);
+		expect(item).toHaveTextContent("User syncing is off");
+		expect(item).toHaveTextContent(
+			"when Bidmatic's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months",
+		);
+		expect(item).toHaveTextContent(
+			"the browser sends that cookie back with later auction requests",
+		);
+	});
+
+	it("says which pages run the auction and which ask only our own ad server", () => {
+		render(<PrivacyPage />);
+		const region = screen.getByRole("region", {
+			name: PRIVACY_TEXT.othersTitle,
+		});
+		expect(region).toHaveTextContent(
+			"with each auction on the front page, story pages, About, Advertise and Ad Demo",
+		);
+		expect(region).toHaveTextContent(
+			"sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads ask only our own ad server, so no ad partner gets a request from them",
+		);
 	});
 
 	it("says Sentry keeps an approximate location but not the IP address (AFE-R89)", () => {
@@ -186,15 +227,19 @@ describe("About page", () => {
 		}
 	});
 
-	it("says the auction asks one demand partner, Adtelligent, on its test account", () => {
+	it("names both demand partners and the pages that ask only our own ad server", () => {
 		render(<AboutPage />);
 		const ads = within(screen.getByRole("list"))
 			.getAllByRole("listitem")
 			.find((item) => item.textContent?.startsWith("Ads"));
 		// Literal text, not the constant, so a changed claim fails here
 		expect(ads).toHaveTextContent(
-			"auction with one demand partner, Adtelligent, on its test account",
+			"the front page, story pages, About, Advertise and Ad Demo run a live Prebid.js auction with two demand partners on their test accounts: Adtelligent on every slot and Bidmatic on one 300×250 slot",
 		);
+		expect(ads).toHaveTextContent(
+			"Sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads show only our own ads",
+		);
+		expect(ads).not.toHaveTextContent("one demand partner");
 		expect(ads).not.toHaveTextContent("test bidders");
 	});
 

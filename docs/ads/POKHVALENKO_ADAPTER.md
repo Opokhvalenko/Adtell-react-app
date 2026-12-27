@@ -75,8 +75,8 @@ Response mapping (`interpretResponse`), one Prebid bid per array item:
 
 ## Status in the demo
 
-- **Compiled in, not requested.** The live demo's ad units ask only `adtelligent`
-  (`biddersForUnit` in [`modules/prebid.auction.js`](../../modules/prebid.auction.js)).
+- **Compiled in, not requested.** The live demo's ad units ask `adtelligent`, and the 300×250
+  slot `ad-right-bidmatic` also `bidmatic` (`biddersForUnit` in [`modules/prebid.auction.js`](../../modules/prebid.auction.js)).
   `pokhvalenko_local` appears in that file only as the `POKH_ALIAS` constant, as a preferred-bidder
   name and in the `userSync` filter. None of these registers a bidder or
   alias, so it never gets a request.

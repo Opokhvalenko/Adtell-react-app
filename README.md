@@ -65,10 +65,10 @@ The UI is in English only; translations (i18n) are out of scope for this demo.
 
 ## Features
 
-- **Header Bidding** — Prebid.js auction with Adtelligent as the live demand partner; line items from AdTell's own ad server outrank it (see [what is real and what is demo](#ads-what-is-real-and-what-is-demo))
+- **Header Bidding** — Prebid.js auction with two live demand partners on test accounts, Adtelligent on every slot and Bidmatic on one 300×250 slot; line items from AdTell's own ad server outrank them (see [what is real and what is demo](#ads-what-is-real-and-what-is-demo))
 - **Virtual Modules** — Vite virtual modules for dynamic ad system loading (`virtual:ads-config`, `virtual:ads-module`, `virtual:ads-analytics`, `virtual:ads-bridge`)
-- **Ad Slot Management** — responsive ad slots (top banner, sidebars, mobile) on the feed and article pages, and on Ad Demo (`/ads/demo`) with manual refresh and no timer; the other pages (Advertise, About, Privacy, 404, sign-in) never download Prebid
-- **Ad Demo** — run an auction on demand and see bids, wins and the average programmatic CPM; AdTell's own direct-sold wins are marked "Direct" and left out of the average
+- **Ad Slot Management** — responsive auction slots (top banner, sidebars, mobile) on the feed, article pages, About and Advertise, and on Ad Demo (`/ads/demo`) with manual refresh and no timer; sign-in, sign-up, Privacy, 404, Stats, Create ad and My ads show two slots from AdTell's own ad server only and never download Prebid
+- **Ad Demo** — the page runs an auction when it opens and "Run again" runs another; see bids, wins and the average winning CPM, which counts AdTell's own direct-sold wins (marked "Direct") like any other, so it can read 0.00
 - **Auction Debug Page** (development builds only) — real-time auction logs, bid responses, CPM tracking
 - **Stats Dashboard** — table, metric tiles, chart (Recharts), CSV export and saved views
 - **Create ad** and **My ads** — create a line item, then list, pause, resume or delete your own ads
@@ -97,6 +97,7 @@ flowchart LR
     DB[("MongoDB")]
     N["News sources"]
     ADT["Adtelligent bid server<br/>ghb*.adtelligent.com"]
+    BDM["Bidmatic bid server<br/>adapter.bidmatic.io"]
     F["Sandboxed creative frame<br/>/ad-frame.html"]
     SEN["Sentry"]
 
@@ -106,27 +107,29 @@ flowchart LR
     A --> DB
     A -- "feed refresh" --> N
     B -- "Prebid bid requests" --> ADT
+    B -- "Prebid bid requests<br/>(right slot)" --> BDM
     B -- "winning creative<br/>via MessagePort" --> F
     B -- "error reports" --> SEN
 ```
 
-- Besides the site's own origin, the browser calls only Adtelligent (bid requests) and Sentry (error reports, when `VITE_SENTRY_DSN` is set); creatives, which run in the sandboxed frame, may call and load other hosts, and article images load from other hosts. Vercel rewrites `/api`, `/public` and the backend-rendered `/create-lineitem` page to the API, so the session cookies stay first-party; `middleware.ts` adds a shared secret and the visitor's IP on those paths only.
+- Besides the site's own origin, the browser calls only Adtelligent and Bidmatic (bid requests) and Sentry (error reports, when `VITE_SENTRY_DSN` is set); creatives, which run in the sandboxed frame, may call and load other hosts, and article images load from other hosts. Vercel rewrites `/api`, `/public` and the backend-rendered `/create-lineitem` page to the API, so the session cookies stay first-party; `middleware.ts` adds a shared secret and the visitor's IP on those paths only.
 - The session lives in HttpOnly cookies (no token in `localStorage`); `src/lib/http.ts` refreshes it once on a 401.
-- Ads load only on the feed, the article pages and Ad Demo. The ad code in `modules/*.js` is plain JavaScript: Vite picks the module by `VITE_ADS_MODULE` and serves it as `virtual:ads-*`, and `checkJs` is off in `tsconfig.app.json`, because most of it drives Prebid's and GPT's untyped globals. Unit tests cover it instead (`src/features/ads/*.test.ts*`, `src/test/*Bundle.test.ts`).
+- The Prebid auction runs only on the feed, the article pages, About, Advertise and Ad Demo; sign-in, sign-up, Privacy, 404, Stats, Create ad and My ads ask only the own ad server (`modules/houseAds.js`). The ad code in `modules/*.js` is plain JavaScript: Vite picks the module by `VITE_ADS_MODULE` and serves it as `virtual:ads-*`, and `checkJs` is off in `tsconfig.app.json`, because most of it drives Prebid's and GPT's untyped globals. Unit tests cover it instead (`src/features/ads/*.test.ts*`, `src/test/*Bundle.test.ts`).
 
 ## Ads: what is real and what is demo
 
 **Real**
 
 - The Prebid.js auction runs in your browser, from an own bundle built in a [Prebid fork](docs/ads/PREBID_BUNDLE.md).
-- Bid requests go to Adtelligent's bid server (account `aid 350975`); it is the one demand partner the live ad units ask.
-- AdTell's own ad server (`/api/bid`) has a house ad for every slot size the site uses, and ads you create on **Create ad** are line items there too. Its bid always wins over Prebid's, like a direct deal, even when Adtelligent bids more, so a visitor mostly sees AdTell's own ads; an Adtelligent creative shows only when the own server has no bid for that slot, or none arrives within 2 seconds.
+- Bid requests go to Adtelligent's bid server (account `aid 350975`) from every auction slot.
+- One 300×250 slot also asks Bidmatic (right of the text from 1280 px, and under the banner on Ad Demo at any width), with the test `source 886409` from Prebid's docs. Checked on 2026-12-27 from a local build at 1440 px: it answered with a 300×250 test bid at CPM 0.20, and its ad server set a `vmuid` cookie for about 3 months, which the browser sent back with the next bid request (Adtelligent's cookie too).
+- AdTell's own ad server (`/api/bid`) has a house ad for every slot size the site uses, and ads you create on **Create ad** are line items there too. Its bid always wins over Prebid's, like a direct deal, even when a partner bids more, so a visitor mostly sees AdTell's own ads; a partner's creative shows only when the own server has no bid for that slot, or none arrives within 2 seconds.
 - An impression and a win count only after the sandboxed frame reports the creative as drawn; **Stats** is built from those events.
 
 **Demo or not active**
 
 - No money moves: no advertiser pays and the site earns nothing.
-- The bundle also holds my own bidder adapter (`pokhvalenko`) and a Bidmatic alias; the live ad units never ask them ([why](docs/ads/POKHVALENKO_ADAPTER.md#status-in-the-demo)).
+- The bundle also holds my own bidder adapter (`pokhvalenko`); the live ad units never ask it ([why](docs/ads/POKHVALENKO_ADAPTER.md#status-in-the-demo)).
 - Consent is a stub that tells partners GDPR does not apply; a real site needs a consent platform (see **Privacy** under Features).
 - The shared demo account is reset at each demo sign-in (see [Demo](#demo)).
 
@@ -158,6 +161,9 @@ src/
 modules/                # Ad modules, bundled by Vite through the virtual:ads-* modules
 ├── prebid.auction.js   # Prebid.js auction orchestration (sandboxed ad rendering)
 ├── ownAdServer.js      # Direct-sold line items from the own ad server (/api/bid)
+├── houseAds.js         # House slots on form and account pages: own ad server only, no Prebid
+├── adFrame.js          # Sandboxed creative frame, shared by the auction and the house slots
+├── adWins.js           # Win report to Ad Demo's log and the stats, shared by both
 ├── google.only.js      # Google GAM integration
 ├── analytics.module.js # Ad event queue, sent in batches to the backend
 ├── ads.css             # Slot layout shared by the ad modules
@@ -203,7 +209,7 @@ In production the app calls `/api` on its own domain, and Vercel rewrites it to 
 
 See `.env.example` for all options (ad adapters, analytics, Sentry source maps).
 
-`VITE_ENABLE_PREBID`, `VITE_ENABLE_ADTELLIGENT` and `VITE_ADTELLIGENT_AID` are gone: the app never used them. If your `.env` or the Vercel project still sets them, you can delete them.
+`VITE_ENABLE_PREBID`, `VITE_ENABLE_ADTELLIGENT` and `VITE_ADTELLIGENT_AID` are gone: the app never used them. `VITE_ENABLE_BIDMATIC`, `VITE_BIDMATIC_SOURCE` and `VITE_BIDMATIC_SPN` are gone too: Bidmatic's test source is a constant in `modules/prebid.auction.js`. If your `.env` or the Vercel project still sets them, you can delete them.
 
 ## Scripts
 

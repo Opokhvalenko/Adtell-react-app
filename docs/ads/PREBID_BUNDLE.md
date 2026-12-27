@@ -1,9 +1,10 @@
 # Prebid.js bundle
 
-The site loads Prebid.js first-party from `/prebid/prebid.js`, only on pages with ad slots: `ensurePrebid`
+The site loads Prebid.js first-party from `/prebid/prebid.js`, only on pages with auction slots: `ensurePrebid`
 in `modules/prebid.auction.js` adds the script tag when the first auction needs it (`index.html` does not
-include it, so sign-in, Advertise, 404 and the advertiser pages never download it).
-When the first page is the feed or an article, `src/main.tsx` starts the download early with a
+include it, so sign-in, sign-up, Privacy, 404, Stats, Create ad and My ads never download it; their house
+slots ask only the own ad server).
+When the first page is the feed, an article, About or Advertise, `src/main.tsx` starts the download early with a
 `<link rel="preload" as="script">` (`src/lib/ads/preload.ts`), so the file is ready when the ad boot
 adds its tag. It is added after the main bundle has run: a preload sent with the HTML competed with that
 bundle and delayed the first screen on slow networks.
