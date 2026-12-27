@@ -24,6 +24,7 @@ describe("auction names", () => {
 	it("names the bidders", () => {
 		expect(bidderName(OWN_AD_SERVER_BIDDER)).toBe("AdTell ad");
 		expect(bidderName("adtelligent")).toBe("Adtelligent");
+		expect(bidderName("bidmatic")).toBe("Bidmatic");
 	});
 
 	// Codes come from page events: prototype keys must not return a function or an object

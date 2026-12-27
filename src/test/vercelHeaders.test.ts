@@ -177,15 +177,18 @@ describe("app CSP (vercel.json)", () => {
 	});
 
 	it("still lets errors reach Sentry and bids reach the bidder", () => {
-		const connect = sources(spaCsp.get("connect-src"));
-		expect(connect).toContain("'self'");
-		expect(connect).toContain("https://*.ingest.de.sentry.io");
-		// The Adtelligent adapter rotates over three hosts (its endpoint list in
-		// public/prebid/prebid.js: "ghb" + ["", 1, 2] + ".adtelligent.com")
-		for (const host of ["ghb", "ghb1", "ghb2"]) {
-			expect(connect).toContain(`https://${host}.adtelligent.com`);
-		}
-		expect(connect).not.toContain("https:");
+		// The whole list, so a wildcard or an extra host cannot slip in next to the right ones
+		expect(sources(spaCsp.get("connect-src"))).toEqual([
+			"'self'",
+			"https://*.ingest.de.sentry.io",
+			// The Adtelligent adapter rotates over three hosts (its endpoint list in
+			// public/prebid/prebid.js: "ghb" + ["", 1, 2] + ".adtelligent.com")
+			"https://ghb.adtelligent.com",
+			"https://ghb1.adtelligent.com",
+			"https://ghb2.adtelligent.com",
+			// The Bidmatic adapter's one endpoint: https://adapter.bidmatic.io/bdm/auction
+			"https://adapter.bidmatic.io",
+		]);
 	});
 
 	it("frames only https documents: the ad frame, the line-item form, adUrl creatives", () => {

@@ -26,6 +26,10 @@ const AVG_CPM_WORD = "programmatic";
 /** Adtelligent's auction endpoints (`ghb`, `ghb1`, `ghb2`), as Prebid's adapter calls them. */
 const ADTELLIGENT_AUCTION =
 	/^https:\/\/ghb\d?\.adtelligent\.com\/v2\/auction\//;
+/** Bidmatic's auction endpoint, as its Prebid adapter calls it (blocked in e2e, see fixtures). */
+const BIDMATIC_AUCTION = "https://adapter.bidmatic.io/bdm/auction";
+/** Bidmatic's test source from Prebid's bidder page: the auction module sends it. */
+const BIDMATIC_TEST_SOURCE = 886409;
 /** The programmatic bid the mocked Adtelligent answers with. */
 const PROGRAMMATIC_BID = { cpm: 1.25, w: 728, h: 90, cur: "USD" } as const;
 /** The narrowest phone the site supports. */
@@ -204,6 +208,31 @@ test.describe("ads", () => {
 				new URL(c.slice("GET ".length), "http://x").searchParams.get("size"),
 			);
 		expect(sizes).toContain(BOX_SIZE);
+	});
+
+	test("the 300×250 box asks Bidmatic through the real adapter, with the test source", async ({
+		page,
+		api,
+	}) => {
+		const bidmatic = page.waitForRequest((request) =>
+			request.url().startsWith(BIDMATIC_AUCTION),
+		);
+		await openAdDemo(page, api);
+
+		const request = await bidmatic;
+		expect(request.method()).toBe("POST");
+		// The adapter sends the `source` param as `Aid`, one entry per asked slot
+		const body: { BidRequests: Array<{ Aid: number; PlacementId: string }> } =
+			request.postDataJSON();
+		expect(
+			body.BidRequests.map(({ Aid, PlacementId }) => ({ Aid, PlacementId })),
+		).toEqual([
+			{ Aid: BIDMATIC_TEST_SOURCE, PlacementId: "ad-right-bidmatic" },
+		]);
+		// The route handler records the block after the `request` event, so poll for it
+		await expect
+			.poll(() => api.blockedPartners)
+			.toContain(new URL(BIDMATIC_AUCTION).hostname);
 	});
 
 	test("a programmatic win sets the average CPM and its currency fits a phone tile", async ({

@@ -616,20 +616,18 @@ describe("winner selection", () => {
 	it("a direct-sold line item wins over programmatic bids, even with a lower CPM", () => {
 		const bids = [
 			{ bidderCode: "adtelligent", cpm: 2.7 },
-			{ bidderCode: "bidmatic_local", cpm: 3.1 },
+			{ bidderCode: "bidmatic", cpm: 3.1 },
 			{ bidderCode: OWN_AD_SERVER, cpm: 1.2 },
 		];
-		expect(pickWinner(bids, "bidmatic_local")?.bidderCode).toBe(OWN_AD_SERVER);
+		expect(pickWinner(bids, "bidmatic")?.bidderCode).toBe(OWN_AD_SERVER);
 	});
 
 	it("without it: the slot's preferred bidder, then Adtelligent, then the best CPM", () => {
 		const bids = [
 			{ bidderCode: "adtelligent", cpm: 2.7 },
-			{ bidderCode: "bidmatic_local", cpm: 3.1 },
+			{ bidderCode: "bidmatic", cpm: 3.1 },
 		];
-		expect(pickWinner(bids, "bidmatic_local")?.bidderCode).toBe(
-			"bidmatic_local",
-		);
+		expect(pickWinner(bids, "bidmatic")?.bidderCode).toBe("bidmatic");
 		expect(pickWinner(bids, null)?.bidderCode).toBe("adtelligent");
 		expect(
 			pickWinner(

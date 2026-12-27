@@ -187,6 +187,37 @@ describe("a rendered winner is reported as a win (LIVE-09)", () => {
 		expect(bidWon.mock.calls[0][0]).toMatchObject({ bidder: "adtelligent" });
 	});
 
+	it("the 300×250 box prefers Bidmatic over a higher Adtelligent bid", async () => {
+		ownAdServer("none");
+		const auctionId = () => lastAuctionId(pbjs);
+		Object.assign(pbjs, {
+			getBidResponsesForAdUnitCode: (code: string) => ({
+				bids: [
+					{
+						...bidFor(code, "adt", auctionId()),
+						bidder: "adtelligent",
+						bidderCode: "adtelligent",
+						cpm: 2,
+					},
+					{
+						...bidFor(code, "bdm", auctionId()),
+						bidder: "bidmatic",
+						bidderCode: "bidmatic",
+						cpm: 1,
+					},
+				],
+			}),
+		});
+		mountSlot(SIDE);
+		const { initAds } = await loadModule();
+		await start(initAds());
+		await answerAuction(pbjs, 0);
+
+		expect(frameIn(SIDE)).not.toBeNull();
+		expect(bidWon).toHaveBeenCalledTimes(1);
+		expect(bidWon.mock.calls[0][0]).toMatchObject({ bidder: "bidmatic" });
+	});
+
 	it("Refresh during an auction: each auction reports its own wins once", async () => {
 		ownAdServer("none");
 		answerWithBids(pbjs);

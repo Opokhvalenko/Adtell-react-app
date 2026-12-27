@@ -17,8 +17,8 @@ What is real and what is demo: see [the main README](../../README.md#ads-what-is
 ## Prebid flow (live)
 
 1. A page with ad slots loads `/prebid/prebid.js` from the site's own origin (pages without slots never download it).
-2. Each slot asks Adtelligent (`ghb*.adtelligent.com`) and, at the same time, the own ad server (`/api/bid`, up to `REQUEST_TIMEOUT_MS`).
-3. Winner (`pickWinner`): an own ad server line item always wins; otherwise the Adtelligent bid.
+2. Each slot asks Adtelligent (`ghb*.adtelligent.com`) and, at the same time, the own ad server (`/api/bid`, up to `REQUEST_TIMEOUT_MS`). The right 300×250 slot (`ad-right-bidmatic`) also asks Bidmatic (`adapter.bidmatic.io`), with the test `source` from [Prebid's Bidmatic page](https://docs.prebid.org/dev-docs/bidders/bidmatic.html) (`BIDMATIC_SOURCE` in `modules/prebid.auction.js`); no env switch turns it off.
+3. Winner (`pickWinner`): an own ad server line item always wins; otherwise the slot's preferred partner (Bidmatic on the right slot), then Adtelligent, then the best CPM.
 4. The winner is drawn in `/ad-frame.html` (see below). An impression and a win count only after the frame answers `rendered`.
 5. No bid: the slot shows a "No ad right now" bar (`renderEmptySlot`), it does not collapse. An inline slot shrinks to a slim bar; the top banner keeps its reserved size, so the page under it does not move. The bar stays for the rest of that page; the next page asks again for it, even when it has the same slots, and leaves slots that show an ad alone.
 6. Ad events go to `/api/analytics/events` in batches (`modules/analytics.module.js`); the Stats page reads them.
@@ -35,13 +35,11 @@ To turn it on for a real site:
 - replace the demo ad units `/1234567/ad-top`, `/1234567/ad-side` and `/1234567/ad-beautiful` (the last one only in `modules/google.only.js`) with `/NETWORK_CODE/…`;
 - in GAM: allow the Prebid keys (`hb_bidder`, `hb_pb`, `hb_adid`, `hb_size`, `hb_format`, `hb_source`, `hb_uuid`), add line items that target `hb_*`, and add the site's domain under Sites.
 
-`VITE_ENABLE_BIDMATIC`, `VITE_BIDMATIC_SOURCE` and `VITE_BIDMATIC_SPN` belong to the Bidmatic alias, which the live ad units do not ask (see [POKHVALENKO_ADAPTER.md](POKHVALENKO_ADAPTER.md#status-in-the-demo) for the same state of the own adapter).
-
 ## Creative frame (`/ad-frame.html`) and CSP
 
 - Bid markup does not go into `srcdoc`: such a frame would inherit the page's CSP, and the site's CSP has no `'unsafe-inline'`. The creative is drawn in `public/ad-frame.html`, which has its own policy in `vercel.json`. That policy allows the creative's inline scripts and styles over https only and turns on `sandbox` itself (opaque origin, no `allow-same-origin`).
 - Order: the page creates `<iframe src="/ad-frame.html" sandbox="…">`. After `load` it hands over one `MessagePort` (through `postMessage(…, "*")`, because the frame's origin is `null`), and through the port the whole document (`AD_DOC_HEAD` + creative). The frame writes it with one `document.write` and answers `rendered`. Only then is the impression counted (`reportWin`). No answer within `AD_FRAME_RENDER_TIMEOUT_MS` → the slot shows the empty bar.
 - For creative scripts, `location` is `/ad-frame.html`, not `about:srcdoc`.
 - Expected console error: `Failed to read the 'cookie' property … sandboxed`. It is Adtelligent's `sync.js` inside the frame; because of it their user sync does not run. Do not fix, see [PREBID_RESEARCH.md](./PREBID_RESEARCH.md#note-the-sandboxed--cookie-console-error-is-expected).
-- A new bidder: its hosts are needed in `connect-src` of the site's CSP (today `ghb`, `ghb1`, `ghb2.adtelligent.com`).
+- A new bidder: its hosts are needed in `connect-src` of the site's CSP (today `ghb`, `ghb1`, `ghb2.adtelligent.com` and `adapter.bidmatic.io`).
 - The `/create-lineitem` form page gets its CSP and `X-Frame-Options` only from the backend (`pageCsp` in `security-headers.plugin.ts`: a script nonce per response, `frame-ancestors 'self'`, `SAMEORIGIN`). `vercel.json` sets neither for that path on purpose: Vercel replaces a header the site sets on a proxied path, so a copy there would win and could not carry the nonce. A change to the policy is made in the backend only. `npm run check:headers` with `BACKEND_COOKIE` checks that the nonce policy reaches the form through the site.

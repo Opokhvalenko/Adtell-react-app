@@ -113,7 +113,7 @@ test.describe("network fixture", () => {
 		violations.length = 0;
 	});
 
-	test("blocks the Adtelligent ad partner on purpose, without a violation", async ({
+	test("blocks the Adtelligent and Bidmatic ad partners on purpose, without a violation", async ({
 		page,
 		api,
 		violations,
@@ -121,8 +121,10 @@ test.describe("network fixture", () => {
 		await page.goto("/");
 		await page.evaluate(async () => {
 			await fetch("https://ghb.adtelligent.com/v2/auction/").catch(() => null);
+			await fetch("https://adapter.bidmatic.io/bdm/auction").catch(() => null);
 		});
 		expect(api.blockedPartners).toContain("ghb.adtelligent.com");
+		expect(api.blockedPartners).toContain("adapter.bidmatic.io");
 		expect(violations).toEqual([]);
 	});
 	test("treats /apix as a backend path, as Vite's proxy does", async ({

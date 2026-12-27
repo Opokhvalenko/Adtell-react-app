@@ -12,6 +12,8 @@ import {
 
 /** The Adtelligent test account the demo bids with (modules/prebid.auction.js). */
 const ADTELLIGENT_TEST_AID = 350975;
+/** Bidmatic's test source from Prebid's bidder page (docs.prebid.org/dev-docs/bidders/bidmatic.html). */
+const BIDMATIC_TEST_SOURCE = 886409;
 
 describe("initAds", () => {
 	let pbjs: ReturnType<typeof fakePbjs>;
@@ -70,6 +72,41 @@ describe("initAds", () => {
 				],
 			}),
 		]);
+	});
+
+	it("asks Bidmatic, with its documented test source, on the right slot only", async () => {
+		const slots = [
+			"ad-top-adtelligent",
+			"ad-left-adtelligent",
+			"ad-right-bidmatic",
+			"ad-mobile-bidmatic",
+		];
+		for (const id of slots) mountSlot(id);
+		const { initAds } = await loadModule();
+
+		await settle(initAds());
+
+		const units: Array<{ code: string; bids: unknown[] }> =
+			pbjs.addAdUnits.mock.calls[0][0];
+		const adtelligent = {
+			bidder: "adtelligent",
+			params: { aid: ADTELLIGENT_TEST_AID },
+		};
+		expect(Object.fromEntries(units.map((u) => [u.code, u.bids]))).toEqual({
+			"ad-top-adtelligent": [adtelligent],
+			"ad-left-adtelligent": [adtelligent],
+			"ad-right-bidmatic": [
+				adtelligent,
+				{ bidder: "bidmatic", params: { source: BIDMATIC_TEST_SOURCE } },
+			],
+			"ad-mobile-bidmatic": [adtelligent],
+		});
+		// The partners get bid requests only: no user-sync pixels or frames (Privacy says so)
+		expect(pbjs.setConfig).toHaveBeenCalledWith(
+			expect.objectContaining({
+				userSync: expect.objectContaining({ syncEnabled: false }),
+			}),
+		);
 	});
 
 	it("sets the page up only once, however many times it is called", async () => {

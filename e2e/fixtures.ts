@@ -58,10 +58,10 @@ const STATIC_RESOURCE_TYPES = new Set([
 ]);
 
 /**
- * Ad partners Prebid calls on its own (the Adtelligent adapter). Blocked without a violation:
- * the auction then runs on the mocked own-server bid only, the same every run.
+ * Ad partners Prebid calls on its own (the Adtelligent and Bidmatic adapters). Blocked without a
+ * violation: the auction then runs on the mocked own-server bid only, the same every run.
  */
-const AD_PARTNER_HOSTS = [/(^|\.)adtelligent\.com$/];
+const AD_PARTNER_HOSTS = [/(^|\.)adtelligent\.com$/, /^adapter\.bidmatic\.io$/];
 
 /** Chrome's console text for anything the Content Security Policy blocked. */
 const CSP_VIOLATION = /Content Security Policy/i;

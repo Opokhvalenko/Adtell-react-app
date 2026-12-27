@@ -1,11 +1,4 @@
-import {
-	ADS_DEBUG,
-	BIDMATIC_SOURCE,
-	BIDMATIC_SPN,
-	ENABLE_BIDMATIC,
-	ENABLE_GAM,
-	GAM_NETWORK_CALLS,
-} from "virtual:ads-config";
+import { ADS_DEBUG, ENABLE_GAM, GAM_NETWORK_CALLS } from "virtual:ads-config";
 import "/modules/ads.css";
 import "/modules/prebid.ads.css";
 import {
@@ -34,8 +27,13 @@ import {
 const PREBID_SRC = "/prebid/prebid.js";
 
 const GPT_SRC = "https://securepubads.g.doubleclick.net/tag/js/gpt.js";
-/** The Adtelligent test account; the Bidmatic and pokhvalenko aliases send it too. */
+/** The Adtelligent test account. */
 const ADTELLIGENT_AID = 350975;
+/**
+ * Bidmatic's test source, from Prebid's bidder page
+ * (https://docs.prebid.org/dev-docs/bidders/bidmatic.html): its one required param.
+ */
+const BIDMATIC_SOURCE = 886409;
 const USE_GAM = ENABLE_GAM && !!GAM_NETWORK_CALLS;
 
 /**
@@ -68,7 +66,9 @@ const BIDMATIC_ALLOWED = [
 	[970, 90],
 ];
 
-const BIDMATIC_ALIAS = "bidmatic_local";
+const BIDMATIC = "bidmatic";
+/** Only this slot also asks Bidmatic: one slot is enough to show a second real partner. */
+const BIDMATIC_SLOT_ID = "ad-right-bidmatic";
 const POKH_ALIAS = "pokhvalenko_local";
 
 /* ─────────────────────────── globals & helpers ────────────────────────── */
@@ -471,7 +471,7 @@ export async function ensurePrebid() {
 					pixelEnabled: false,
 					filterSettings: {
 						iframe: {
-							bidders: ["bidmatic_local", "pokhvalenko_local"],
+							bidders: [BIDMATIC, POKH_ALIAS],
 							filter: "include",
 						},
 					},
@@ -766,36 +766,14 @@ function makeAdUnits({
 	return units;
 }
 
-function biddersForUnit(sizes, _unitId) {
-	const bidders = [];
-
-	const want = ["adtelligent"];
-
-	function paramsFor(code) {
-		if (
-			code === "adtelligent" ||
-			code === BIDMATIC_ALIAS ||
-			code === POKH_ALIAS
-		) {
-			const p = { aid: ADTELLIGENT_AID };
-			if (code === BIDMATIC_ALIAS) {
-				if (Number(BIDMATIC_SOURCE)) p.source = Number(BIDMATIC_SOURCE);
-				if (BIDMATIC_SPN) p.spn = BIDMATIC_SPN;
-			}
-			return { bidder: code, params: p };
-		}
-		return null;
+function biddersForUnit(sizes, unitId) {
+	if (!allowSize(sizes)) return [];
+	const bidders = [{ bidder: "adtelligent", params: { aid: ADTELLIGENT_AID } }];
+	if (unitId === BIDMATIC_SLOT_ID) {
+		bidders.push({ bidder: BIDMATIC, params: { source: BIDMATIC_SOURCE } });
 	}
 
-	want.forEach((code) => {
-		const enabled = code === BIDMATIC_ALIAS ? ENABLE_BIDMATIC !== false : true;
-		if (enabled && allowSize(sizes)) {
-			const p = paramsFor(code);
-			if (p) bidders.push(p);
-		}
-	});
-
-	if (ADS_DEBUG) console.log("[Prebid] bidders for unit:", _unitId, bidders);
+	if (ADS_DEBUG) console.log("[Prebid] bidders for unit:", unitId, bidders);
 	return bidders;
 }
 
@@ -803,7 +781,7 @@ function biddersForUnit(sizes, _unitId) {
 
 function preferredBidderFor(code) {
 	if (code.includes("top-adtelligent")) return "adtelligent";
-	if (code.includes("right-bidmatic")) return BIDMATIC_ALIAS;
+	if (code.includes("right-bidmatic")) return BIDMATIC;
 	if (code.includes("right-beautiful")) return POKH_ALIAS;
 	if (code.includes("mobile-bidmatic")) return POKH_ALIAS;
 	return null;
