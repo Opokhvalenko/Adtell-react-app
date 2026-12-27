@@ -43,8 +43,8 @@ describe("isPrebidPage", () => {
 		["/newsletter", false],
 		["/login", false],
 		["/register", false],
-		["/advertise", true],
-		["/Advertise/", true],
+		["/advertise", false],
+		["/Advertise/", false],
 		["/about", true],
 		["/privacy", false],
 		["/no-such-page", false],
@@ -155,6 +155,9 @@ function hasAdSlots(path: string): boolean {
 	return layout.props.ads !== "house";
 }
 
+/** Has auction slots, but no early download: see `PREBID_PAGES`. */
+const NOT_PRELOADED = "/advertise";
+
 describe("PREBID_PAGES follows the routes", () => {
 	const paths = [...new Set(routePatterns(routes).map(samplePath))];
 
@@ -171,11 +174,17 @@ describe("PREBID_PAGES follows the routes", () => {
 	});
 
 	it.each(paths)(
-		"%s: preloaded exactly when its reader page has ad slots",
+		"%s: preloaded exactly when its reader page has ad slots (except Advertise)",
 		(path) => {
-			expect(isPrebidPage(path)).toBe(hasAdSlots(path));
+			expect(isPrebidPage(path)).toBe(
+				hasAdSlots(path) && path !== NOT_PRELOADED,
+			);
 		},
 	);
+
+	it("Advertise still has auction slots, so its exception is still needed", () => {
+		expect(hasAdSlots(NOT_PRELOADED)).toBe(true);
+	});
 
 	it("lists only pages with slots", () => {
 		for (const pattern of PREBID_PAGES)

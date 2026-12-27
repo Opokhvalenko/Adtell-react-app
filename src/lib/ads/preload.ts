@@ -7,11 +7,13 @@ import { matchPath } from "react-router-dom";
 export const PREBID_FILE = "/prebid/prebid.js";
 
 /**
- * First pages whose ad slots download Prebid at boot: the reader pages with auction slots (feed,
- * article, Advertise, About; Privacy and 404 share `ReaderLayout` with house slots only). Matched like
- * the router: any case, one trailing slash.
+ * First pages that download Prebid early: the reader pages with auction slots (feed, article,
+ * About; Privacy and 404 share `ReaderLayout` with house slots only). Advertise has auction slots
+ * too, but is left out: on a slow phone the early download delayed its main text by about 0.7 s,
+ * and there the text matters more than an earlier ad. Matched like the router: any case, one
+ * trailing slash.
  */
-export const PREBID_PAGES = ["/", "/news/:id", "/advertise", "/about"] as const;
+export const PREBID_PAGES = ["/", "/news/:id", "/about"] as const;
 
 export function isPrebidPage(pathname: string): boolean {
 	return PREBID_PAGES.some((pattern) => matchPath(pattern, pathname) !== null);

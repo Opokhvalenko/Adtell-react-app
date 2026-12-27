@@ -93,12 +93,23 @@ function statTile(page: Page, label: string) {
 }
 
 /**
- * Our Prebid build: index.html does not load it. main.tsx preloads it on a first page with ad slots
+ * Our Prebid build: index.html does not load it. main.tsx preloads it on most first pages with ad slots
  * (`src/lib/ads/preload.ts`), and `ensurePrebid` runs it on any page with slots.
  */
 const PREBID_PATH = "/prebid/prebid.js";
 /** The ad module chunk (`virtual:ads-module`), built by Vite as `virtual_ads-module-<hash>.js`. */
 const AD_MODULE_CHUNK = /\/virtual_ads-module-[^/]+\.js$/;
+
+/** The Prebid file and the ad module, in the order the page asks for them. */
+function recordAdRequests(page: Page): string[] {
+	const requests: string[] = [];
+	page.on("request", (request) => {
+		const { pathname } = new URL(request.url());
+		if (pathname === PREBID_PATH) requests.push("prebid");
+		else if (AD_MODULE_CHUNK.test(pathname)) requests.push("ad module");
+	});
+	return requests;
+}
 
 /** Counts this page's requests for the Prebid file, from the first navigation on. */
 function countPrebidRequests(page: Page): () => number {
@@ -639,7 +650,7 @@ test.describe("ads", () => {
 		expect(await prebidLoaded(page)).toBe(true);
 	});
 
-	for (const path of ["/", "/news/e2e-1", "/advertise", "/about"]) {
+	for (const path of ["/", "/news/e2e-1", "/about"]) {
 		test(`a first load of ${path} starts the Prebid download before the ad module, once`, async ({
 			page,
 			api,
@@ -649,12 +660,7 @@ test.describe("ads", () => {
 				status: 200,
 				body: { url: "https://news.example/1", html: "<p>Article body</p>" },
 			});
-			const requests: string[] = [];
-			page.on("request", (request) => {
-				const { pathname } = new URL(request.url());
-				if (pathname === PREBID_PATH) requests.push("prebid");
-				else if (AD_MODULE_CHUNK.test(pathname)) requests.push("ad module");
-			});
+			const requests = recordAdRequests(page);
 			await openAndSettleAds(page, path);
 
 			// Without the preload the ad module asks for the file, so it would come second; a second
@@ -666,6 +672,18 @@ test.describe("ads", () => {
 			expect(await prebidLoaded(page)).toBe(true);
 		});
 	}
+
+	test("a first load of /advertise downloads Prebid once, after the ad module, and runs the auction", async ({
+		page,
+		api,
+	}) => {
+		const requests = recordAdRequests(page);
+		await openAndSettleAds(page, "/advertise");
+		expect(requests).toEqual(["ad module", "prebid"]);
+		await expect
+			.poll(() => api.blockedPartners)
+			.toContain(new URL(BIDMATIC_AUCTION).hostname);
+	});
 
 	test("leaving the feed for /login right after the first load keeps one Prebid download and no page error", async ({
 		page,
