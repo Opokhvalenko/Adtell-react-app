@@ -109,6 +109,20 @@ describe("Privacy page", () => {
 		);
 	});
 
+	it("says our ad server gets the visitor's country, only to choose an ad, and does not store it", () => {
+		render(<PrivacyPage />);
+		const region = screen.getByRole("region", {
+			name: PRIVACY_TEXT.othersTitle,
+		});
+		const item = within(region)
+			.getAllByRole("listitem")
+			.find((li) => li.textContent?.startsWith("Hosting"));
+		// Literal text, not the constant, so a changed claim fails here
+		expect(item).toHaveTextContent(
+			"Vercel also works out your country from your IP address and passes it to our ad server, which uses it only to choose which ad to show; the country is not stored.",
+		);
+	});
+
 	it("says Google gets a request only after the Ad Demo click, and which cookies it sets", () => {
 		render(<PrivacyPage />);
 		const region = screen.getByRole("region", {

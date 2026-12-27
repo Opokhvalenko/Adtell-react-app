@@ -104,7 +104,7 @@ export const PRIVACY_TEXT = {
 	others: [
 		{
 			label: "Hosting",
-			text: "Vercel serves this site and Render runs its backend, with its traffic passing through Cloudflare. Like any web host, they see your IP address and browser with each request, and the backend's request log keeps the IP address.",
+			text: "Vercel serves this site and Render runs its backend, with its traffic passing through Cloudflare. Like any web host, they see your IP address and browser with each request, and the backend's request log keeps the IP address. Vercel also works out your country from your IP address and passes it to our ad server, which uses it only to choose which ad to show; the country is not stored.",
 		},
 		{
 			label: "Data storage",

@@ -1,13 +1,19 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import middleware from "../../middleware";
-import { EDGE_SECRET_HEADER, VISITOR_IP_HEADER } from "./edgeSecret";
+import {
+	EDGE_SECRET_HEADER,
+	VISITOR_COUNTRY_HEADER,
+	VISITOR_IP_HEADER,
+} from "./edgeSecret";
 
 const SECRET = "c".repeat(64);
 const CLIENT_SECRET = "d".repeat(64);
 /** Vercel sets `x-real-ip` to the visitor's address; `ipAddress()` reads it. */
 const VISITOR_IP = "93.184.216.34";
 const FORGED_IP = "192.0.2.1";
+/** Vercel sets `x-vercel-ip-country` (what `geolocation().country` returns). */
+const VERCEL_COUNTRY = "x-vercel-ip-country";
 /** How `@vercel/functions` `next()` hands the upstream request headers to Vercel. */
 const OVERRIDE_LIST = "x-middleware-override-headers";
 const OVERRIDE_PREFIX = "x-middleware-request-";
@@ -139,4 +145,55 @@ describe("edge middleware", () => {
 			expect(upstream).not.toContain(VISITOR_IP_HEADER);
 		},
 	);
+
+	it("sends the country Vercel reports, with the secret and the visitor", () => {
+		vi.stubEnv("EDGE_PROXY_SECRET", SECRET);
+		const { sent } = run({
+			"x-real-ip": VISITOR_IP,
+			[VERCEL_COUNTRY]: "UA",
+			"X-AdTell-Visitor-Country": "DE",
+		});
+		expect(sent(VISITOR_COUNTRY_HEADER)).toBe("UA");
+		expect(sent(EDGE_SECRET_HEADER)).toBe(SECRET);
+	});
+
+	it.each([
+		["Vercel reports no country", {}],
+		["the country is not two capital letters", { [VERCEL_COUNTRY]: "ukr" }],
+	])("drops a client-sent country when %s", (_case, vercel) => {
+		vi.stubEnv("EDGE_PROXY_SECRET", SECRET);
+		const { res, upstream } = run({
+			"x-real-ip": VISITOR_IP,
+			[VISITOR_COUNTRY_HEADER]: "DE",
+			cookie: "sid=1",
+			...vercel,
+		});
+		expect(res.headers.get("x-middleware-next")).toBe("1");
+		expect(upstream).toContain("cookie");
+		expect(upstream).toContain(EDGE_SECRET_HEADER);
+		expect(upstream).not.toContain(VISITOR_COUNTRY_HEADER);
+	});
+
+	it("drops a client-sent country without the secret, even when Vercel reports one", () => {
+		vi.stubEnv("EDGE_PROXY_SECRET", undefined);
+		const { upstream } = run({
+			"x-real-ip": VISITOR_IP,
+			[VERCEL_COUNTRY]: "UA",
+			[VISITOR_COUNTRY_HEADER]: "DE",
+			cookie: "sid=1",
+		});
+		expect(upstream).toContain("cookie");
+		expect(upstream).not.toContain(VISITOR_COUNTRY_HEADER);
+	});
+
+	it("keeps working when Vercel's city header is malformed", () => {
+		vi.stubEnv("EDGE_PROXY_SECRET", SECRET);
+		const { sent } = run({
+			"x-real-ip": VISITOR_IP,
+			[VERCEL_COUNTRY]: "UA",
+			// `geolocation()` would throw a URIError decoding this
+			"x-vercel-ip-city": "%E0",
+		});
+		expect(sent(VISITOR_COUNTRY_HEADER)).toBe("UA");
+	});
 });

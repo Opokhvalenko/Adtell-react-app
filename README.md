@@ -89,7 +89,7 @@ flowchart LR
     B["Browser: React app"]
     subgraph Vercel
         S["Static files: app, /prebid/prebid.js, /ad-frame.html"]
-        R["Rewrites: /api, /create-lineitem, /public<br/>middleware adds edge secret + visitor IP"]
+        R["Rewrites: /api, /create-lineitem, /public<br/>middleware adds edge secret + visitor IP + country"]
     end
     subgraph Render
         A["Fastify API"]
@@ -177,7 +177,7 @@ modules/                # Ad modules, bundled by Vite through the virtual:ads-* 
 └── prebid.ads.css      # Prebid-only slot and frame rules
 
 config/                  # Build helpers (vendor chunks, type checker, vercel.json headers in preview)
-middleware.ts            # Vercel middleware: adds the edge secret and the visitor IP to backend requests
+middleware.ts            # Vercel middleware: adds the edge secret, the visitor IP and country to backend requests
 scripts/                 # Build checks and manual live checks
 e2e/                     # Playwright tests (mocked API)
 public/prebid/prebid.js  # Prebid.js 10.11.0-pre bundle built from the fork, committed (see docs/ads/PREBID_BUNDLE.md)
