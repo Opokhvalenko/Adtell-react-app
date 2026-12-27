@@ -15,8 +15,9 @@ import { ErrorScreen } from "@/components/ErrorScreen";
 import Loader from "@/components/Loader";
 import ReaderLayout from "@/components/ReaderLayout";
 import WakeUpNotice from "@/components/WakeUpNotice";
+import { cn } from "@/lib/cn";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
-import { nextTargetFrom } from "@/lib/redirect";
+import { hasPendingRedirect, nextTargetFrom } from "@/lib/redirect";
 import { reportError } from "@/reporting/errors";
 import { useAuth } from "@/store/auth";
 import NotFound from "./NotFound";
@@ -131,22 +132,60 @@ const adPages: RouteObject[] = [
 	{ path: "about", element: <AboutPage /> },
 ];
 
+/**
+ * Each form's own height from `lg` (rem, so it follows the text size): sign-in 412 px, sign-in
+ * with the continue notice 492 px, sign-up 528 px.
+ */
+const LOGIN_FORM_HEIGHT = "lg:min-h-[25.75rem]";
+const LOGIN_NOTICE_FORM_HEIGHT = "lg:min-h-[30.75rem]";
+const REGISTER_FORM_HEIGHT = "lg:min-h-[33rem]";
+
+/**
+ * From `lg` the auth columns are centred, so a card that grew when its form arrived would move
+ * the page. The box keeps the form's height while the session check or the form chunk loads;
+ * the e2e `auth-layout.spec.ts` fails if a form outgrows its height.
+ */
+function ReservedFormBox({
+	height,
+	children,
+}: {
+	height: string;
+	children: ReactElement;
+}) {
+	return (
+		<div className={cn("flex flex-col justify-center", height)}>
+			<Suspense fallback={<Loader />}>
+				<PublicOnly>{children}</PublicOnly>
+			</Suspense>
+		</div>
+	);
+}
+
+/** Sent here from a page that needs sign-in, the form has one more line: the continue notice. */
+function LoginRoute() {
+	const { state, search } = useLocation();
+	const height = hasPendingRedirect(state, search)
+		? LOGIN_NOTICE_FORM_HEIGHT
+		: LOGIN_FORM_HEIGHT;
+	return (
+		<ReservedFormBox height={height}>
+			<LoginForm />
+		</ReservedFormBox>
+	);
+}
+
 /** Sign in and sign up: their own shell, with house slots away from the form. */
 const authPages: RouteObject[] = [
 	{
 		path: "login",
-		element: (
-			<PublicOnly>
-				<LoginForm />
-			</PublicOnly>
-		),
+		element: <LoginRoute />,
 	},
 	{
 		path: "register",
 		element: (
-			<PublicOnly>
+			<ReservedFormBox height={REGISTER_FORM_HEIGHT}>
 				<RegisterForm />
-			</PublicOnly>
+			</ReservedFormBox>
 		),
 	},
 ];

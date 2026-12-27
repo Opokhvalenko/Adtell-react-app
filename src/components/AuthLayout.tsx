@@ -1,10 +1,10 @@
 import { Check } from "lucide-react";
+import { Outlet } from "react-router-dom";
 import { cn } from "@/lib/cn";
 import HouseAd from "./ads/HouseAd";
 import Footer from "./Footer";
 import Header from "./Header";
 import { Logo } from "./Logo";
-import PageOutlet from "./PageOutlet";
 import SkipLink, { MAIN_CONTENT_CLASS, MAIN_CONTENT_ID } from "./SkipLink";
 
 export const AUTH_TEXT = {
@@ -21,6 +21,9 @@ export const AUTH_TEXT = {
  * phones). Its own route group, so the route, not the address text, picks this shell: `/LOGIN`
  * and `/login/` get it too. Two house slots, under the header and above the footer, away from
  * the form; no auction runs next to a password field.
+ * The form loads after the shell. Below `lg` the one column starts at the top, so the card grows
+ * only downwards, and `main` fills the screen, so the bottom slot and the footer never move into
+ * view; from `lg` the two columns stay centred in the space left, as before.
  */
 export default function AuthLayout() {
 	return (
@@ -32,7 +35,7 @@ export default function AuthLayout() {
 				id={MAIN_CONTENT_ID}
 				tabIndex={-1}
 				className={cn(
-					"mx-auto grid w-full max-w-5xl flex-1 items-center gap-6 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-16",
+					"mx-auto grid min-h-dvh w-full max-w-5xl flex-1 content-start items-center gap-6 px-4 py-10 sm:px-6 lg:min-h-0 lg:grid-cols-2 lg:content-normal lg:gap-16",
 					MAIN_CONTENT_CLASS,
 				)}
 			>
@@ -56,7 +59,7 @@ export default function AuthLayout() {
 				</section>
 				<div className="w-full">
 					<div className="card mx-auto w-full max-w-sm p-6 sm:p-8">
-						<PageOutlet />
+						<Outlet />
 					</div>
 				</div>
 			</main>
