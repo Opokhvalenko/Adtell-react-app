@@ -15,7 +15,6 @@ import {
 	SIDEBARS_QUERY,
 } from "@/components/ads/placements";
 import { Button } from "@/components/ui/Button";
-import WakeUpNotice from "@/components/WakeUpNotice";
 import { useAuctionForSlots } from "@/lib/ads/boot";
 import { isMalformedResponse } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -30,27 +29,10 @@ import { sourceHue } from "@/lib/sourceHue";
 import { splitStoryTag } from "@/lib/storyTag";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import type { FeedItem } from "@/types/feed";
+import { FeedHeader } from "./FeedHeader";
+import { FEED_TEXT } from "./feedText";
 import { STORY_IMAGE_BOX, StoryImage } from "./StoryImage";
 import { useFeed } from "./useFeed";
-
-export const FEED_TEXT = {
-	title: "Latest news",
-	loading: "Loading news...",
-	wakeUp: "Waking up the news server (free hosting, up to a minute)…",
-	readMore: "Read more",
-	latest: "Latest",
-	topStory: "Top story",
-	errorTitle: "Failed to load feed",
-	errorBody: "The news server did not answer. It may still be waking up.",
-	malformedBody:
-		"The news server sent an answer we could not read. Try again in a moment.",
-	retry: "Try again",
-	emptyTitle: "Nothing here yet",
-	emptyBody: "Check back later for new stories",
-	refresh: "Refresh",
-	points: "points",
-	comments: "comments",
-} as const;
 
 /** "1 story", "20 stories". */
 export const storyCount = (n: number) =>
@@ -104,10 +86,6 @@ export default function Feed() {
 		showInFeedAd && !isPending && !isError && items.length >= IN_FEED_AD_AFTER;
 	useAuctionForSlots(hasInFeedSlot ? INLINE_SLOT_ID : "");
 
-	// isPending, not isLoading: a first load waiting offline is paused, not fetching, and must
-	// still show the skeleton rather than an empty feed
-	if (isPending) return <FeedSkeleton paused={fetchStatus === "paused"} />;
-
 	if (isError) {
 		return (
 			<div className="max-w-3xl py-16 text-center">
@@ -134,33 +112,22 @@ export default function Feed() {
 	const [lead, ...rest] = items;
 	const latest = newestDate(items);
 
+	// One section and header for loading, loaded and empty: the intro link in it stays the same
+	// element when the stories arrive, so a keyboard user who is on it keeps their place
 	return (
 		<section className="max-w-3xl">
-			<header className="mb-8">
-				{/* Its line is kept even without a title, so the skeleton's header height always fits */}
-				<p className="mb-2 min-h-4 text-xs font-medium uppercase tracking-wider text-accent">
-					{title}
-				</p>
-				<h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-					{FEED_TEXT.title}
-				</h1>
-				{/* One line at any width: the label is short enough for a 320 px phone, and the
-				    ellipsis catches anything wider, so the header keeps the skeleton's height */}
-				<p
-					data-testid="feed-count"
-					className="mt-2 truncate text-sm text-muted"
-				>
-					{storyCount(items.length)}
-					{latest && (
-						<>
-							{" "}
-							· {FEED_TEXT.latest} {latest}
-						</>
-					)}
-				</p>
-			</header>
+			<FeedHeader
+				// isPending, not isLoading: a first load waiting offline is paused, not fetching,
+				// and must still show the skeleton rather than an empty feed
+				pending={isPending}
+				paused={fetchStatus === "paused"}
+				label={title}
+				count={`${storyCount(items.length)}${latest ? ` · ${FEED_TEXT.latest} ${latest}` : ""}`}
+			/>
 
-			{!lead ? (
+			{isPending ? (
+				<FeedSkeleton />
+			) : !lead ? (
 				<div className="py-16 text-center">
 					<span className="mx-auto mb-3 flex size-10 items-center justify-center rounded-full bg-surface-2">
 						<Inbox aria-hidden="true" className="size-5 text-muted" />
@@ -346,82 +313,63 @@ function StoryRow({ item, actionLabel }: StoryProps) {
 }
 
 /** Placeholder rows in the shape of the real list, so nothing jumps when the feed arrives. */
-function FeedSkeleton({ paused }: { paused: boolean }) {
+function FeedSkeleton() {
 	return (
-		<section className="max-w-3xl">
-			<output className="sr-only">{FEED_TEXT.loading}</output>
-			{/* The header's own heights (label line, h1 line), so the lead card below lands
-			    exactly where the real one will */}
-			<div aria-hidden="true" className="animate-pulse">
-				<div className="mb-2 h-4 w-32 rounded bg-surface-2" />
-				<div className="h-9 w-56 rounded bg-surface-2 sm:h-10" />
-			</div>
-			{/* In the count line's place, in the first screen: a cold start is the usual reason for
-			    a long wait. Outside aria-busy, which would hold the announcement back. Its lines
-			    are reserved and the margins make up the count line plus the header's gap (60 px on
-			    every width), so nothing jumps when the text appears or the stories arrive. */}
-			<WakeUpNotice
-				pending
-				paused={paused}
-				text={FEED_TEXT.wakeUp} // One line from sm, two on a phone
-				className="mt-2 mb-3 min-h-10 sm:mb-8 sm:min-h-5"
-			/>
-			<div aria-hidden="true" aria-busy="true" className="animate-pulse">
-				{/* The lead card line for line (LeadStory): the picture box, margins and line
+		<div aria-hidden="true" aria-busy="true" className="animate-pulse">
+			{/* The lead card line for line (LeadStory): the picture box, margins and line
 				    heights of the real one, a title of the usual 3 lines on a phone and 2 from sm,
 				    so nothing moves when the stories arrive */}
+			<div
+				data-testid="feed-skeleton-lead"
+				className="rounded-card border border-border p-5 sm:p-6"
+			>
 				<div
-					data-testid="feed-skeleton-lead"
-					className="rounded-card border border-border p-5 sm:p-6"
-				>
-					<div
-						className={cn(STORY_IMAGE_BOX.lead, "rounded-control bg-surface-2")}
-					/>
-					<div className="mb-3 mt-4 text-xs">
-						<SkeletonLine className="w-24" />
-					</div>
-					<div data-testid="feed-skeleton-meta" className="text-xs">
-						<SkeletonLine className="w-48" />
-					</div>
-					<div className="mt-2 text-2xl leading-tight sm:text-3xl">
-						<SkeletonLine />
-						<SkeletonLine className="w-5/6" />
-						<SkeletonLine className="w-2/3 sm:hidden" />
-					</div>
-					<div data-testid="feed-skeleton-stats" className="mt-4 text-xs">
-						<SkeletonLine className="w-32" />
-					</div>
+					className={cn(STORY_IMAGE_BOX.lead, "rounded-control bg-surface-2")}
+				/>
+				<div className="mb-3 mt-4 text-xs">
+					<SkeletonLine className="w-24" />
 				</div>
-				<div className="mt-6 divide-y divide-border">
-					{SKELETON_ROW_KEYS.map((key) => (
-						<div
-							key={key}
-							data-testid="feed-skeleton-row"
-							className="flex items-start gap-4 py-4"
-						>
-							{/* Line for line StoryRow: meta, a title of 2 lines on a phone and 1 from
-							    sm, the stats row */}
-							<div className="min-w-0 flex-1 text-xs">
-								<SkeletonLine className="w-40" />
-								<div className="mt-1.5 text-base leading-snug">
-									<SkeletonLine />
-									<SkeletonLine className="w-2/3 sm:hidden" />
-								</div>
-								<div className="mt-2">
-									<SkeletonLine className="w-24" />
-								</div>
-							</div>
-							<div
-								data-testid="feed-skeleton-picture"
-								className={cn(
-									STORY_IMAGE_BOX.row,
-									"rounded-control bg-surface-2",
-								)}
-							/>
-						</div>
-					))}
+				<div data-testid="feed-skeleton-meta" className="text-xs">
+					<SkeletonLine className="w-48" />
+				</div>
+				<div className="mt-2 text-2xl leading-tight sm:text-3xl">
+					<SkeletonLine />
+					<SkeletonLine className="w-5/6" />
+					<SkeletonLine className="w-2/3 sm:hidden" />
+				</div>
+				<div data-testid="feed-skeleton-stats" className="mt-4 text-xs">
+					<SkeletonLine className="w-32" />
 				</div>
 			</div>
-		</section>
+			<div className="mt-6 divide-y divide-border">
+				{SKELETON_ROW_KEYS.map((key) => (
+					<div
+						key={key}
+						data-testid="feed-skeleton-row"
+						className="flex items-start gap-4 py-4"
+					>
+						{/* Line for line StoryRow: meta, a title of 2 lines on a phone and 1 from
+							    sm, the stats row */}
+						<div className="min-w-0 flex-1 text-xs">
+							<SkeletonLine className="w-40" />
+							<div className="mt-1.5 text-base leading-snug">
+								<SkeletonLine />
+								<SkeletonLine className="w-2/3 sm:hidden" />
+							</div>
+							<div className="mt-2">
+								<SkeletonLine className="w-24" />
+							</div>
+						</div>
+						<div
+							data-testid="feed-skeleton-picture"
+							className={cn(
+								STORY_IMAGE_BOX.row,
+								"rounded-control bg-surface-2",
+							)}
+						/>
+					</div>
+				))}
+			</div>
+		</div>
 	);
 }

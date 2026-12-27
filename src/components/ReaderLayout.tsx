@@ -29,11 +29,11 @@ export const AD_REGION_TEXT = {
 } as const;
 
 export const AUTH_TEXT = {
-	lead: "News with a live ad auction behind every page.",
+	lead: "News with a live ad auction next to the stories.",
 	benefits: [
 		"Read full articles from the feed",
 		"Run a live header-bidding auction",
-		"See your ad stats by day",
+		"See the site's ad event stats",
 	],
 } as const;
 

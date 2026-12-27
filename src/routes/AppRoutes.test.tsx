@@ -142,7 +142,11 @@ describe("page frame", () => {
 		renderAt("/");
 
 		await screen.findByText("Loading news...");
-		expect(screen.getAllByRole("banner")).toHaveLength(1);
+		// jsdom calls every <header> a banner; a browser does not for one inside a <section>
+		// (HTML-AAM), such as the feed's own header, so only the others are counted
+		expect(
+			screen.getAllByRole("banner").filter((el) => !el.closest("section")),
+		).toHaveLength(1);
 		expect(screen.getAllByRole("main")).toHaveLength(1);
 		expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
 	});
@@ -158,6 +162,25 @@ describe("page frame", () => {
 		// jsdom draws no CSS: a plain `hidden` ancestor is what hides it below `lg`
 		expect(logos[0].closest(".hidden")).toBeNull();
 		expect(within(main).getAllByText(AUTH_TEXT.lead)).toHaveLength(1);
+	});
+
+	it("sign-in pages claim only what the site does", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/login");
+
+		const main = await screen.findByRole("main");
+		await within(main).findByRole("heading", { name: LOGIN_TEXT.title });
+		// Literal texts: ads are not on every page, and Stats counts the whole site, not one account
+		expect(main.textContent).not.toContain("behind every page");
+		expect(main.textContent).not.toContain("your ad stats");
+		expect(
+			within(main).getByText(
+				"News with a live ad auction next to the stories.",
+			),
+		).toBeInTheDocument();
+		expect(
+			within(main).getByText("See the site's ad event stats"),
+		).toBeInTheDocument();
 	});
 
 	it("the top ad sits in its own named landmark, not loose between header and main", async () => {
