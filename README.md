@@ -68,7 +68,7 @@ The UI is in English only; translations (i18n) are out of scope for this demo.
 - **Header Bidding** — Prebid.js auction with two live demand partners on test accounts, Adtelligent on every slot and Bidmatic on one 300×250 slot; line items from AdTell's own ad server outrank them (see [what is real and what is demo](#ads-what-is-real-and-what-is-demo))
 - **Virtual Modules** — Vite virtual modules for dynamic ad system loading (`virtual:ads-config`, `virtual:ads-module`, `virtual:ads-analytics`, `virtual:ads-bridge`)
 - **Ad Slot Management** — responsive auction slots (top banner, sidebars, mobile) on the feed, article pages, About and Advertise, and on Ad Demo (`/ads/demo`) with manual refresh and no timer; sign-in, sign-up, Privacy, 404, Stats, Create ad and My ads show two slots from AdTell's own ad server only and never download Prebid
-- **Ad Demo** — the page runs an auction when it opens and "Run again" runs another; see bids, wins and the average winning CPM, which counts AdTell's own direct-sold wins (marked "Direct") like any other, so it can read 0.00
+- **Ad Demo** — the page runs an auction when it opens and "Run again" runs another; see bids, wins and the average winning CPM, which counts AdTell's own direct-sold wins (marked "Direct") like any other, so it can read 0.00; apart from the auction, "Load a Google test ad" shows one ad from Google's public sample unit (see [Ads: what is real](#ads-what-is-real-and-what-is-demo))
 - **Auction Debug Page** (development builds only) — real-time auction logs, bid responses, CPM tracking
 - **Stats Dashboard** — table, metric tiles, chart (Recharts), CSV export and saved views
 - **Create ad** and **My ads** — create a line item, then list, pause, resume or delete your own ads
@@ -99,6 +99,8 @@ flowchart LR
     ADT["Adtelligent bid server<br/>ghb*.adtelligent.com"]
     BDM["Bidmatic bid server<br/>adapter.bidmatic.io"]
     F["Sandboxed creative frame<br/>/ad-frame.html"]
+    G["Google ad page<br/>adtell-ads.vercel.app/google-ad.html"]
+    GGL["Google ad servers<br/>public sample unit"]
     SEN["Sentry"]
 
     B --> S
@@ -110,9 +112,11 @@ flowchart LR
     B -- "Prebid bid requests<br/>(right slot)" --> BDM
     B -- "winning creative<br/>via MessagePort" --> F
     B -- "error reports" --> SEN
+    B -- "frame, only after the click<br/>on Ad Demo" --> G
+    G -- "GPT ad request" --> GGL
 ```
 
-- Besides the site's own origin, the browser calls only Adtelligent and Bidmatic (bid requests) and Sentry (error reports, when `VITE_SENTRY_DSN` is set); creatives, which run in the sandboxed frame, may call and load other hosts, and article images load from other hosts. Vercel rewrites `/api`, `/public` and the backend-rendered `/create-lineitem` page to the API, so the session cookies stay first-party; `middleware.ts` adds a shared secret and the visitor's IP on those paths only.
+- Besides the site's own origin, the browser calls only Adtelligent and Bidmatic (bid requests), Sentry (error reports, when `VITE_SENTRY_DSN` is set) and, after the click on Ad Demo, the Google ad page on the second address, which calls Google; creatives, which run in the sandboxed frame, may call and load other hosts, and article images load from other hosts. Vercel rewrites `/api`, `/public` and the backend-rendered `/create-lineitem` page to the API, so the session cookies stay first-party; `middleware.ts` adds a shared secret and the visitor's IP on those paths only.
 - The session lives in HttpOnly cookies (no token in `localStorage`); `src/lib/http.ts` refreshes it once on a 401.
 - The Prebid auction runs only on the feed, the article pages, About, Advertise and Ad Demo; sign-in, sign-up, Privacy, 404, Stats, Create ad and My ads ask only the own ad server (`modules/houseAds.js`). The ad code in `modules/*.js` is plain JavaScript: Vite picks the module by `VITE_ADS_MODULE` and serves it as `virtual:ads-*`, and `checkJs` is off in `tsconfig.app.json`, because most of it drives Prebid's and GPT's untyped globals. Unit tests cover it instead (`src/features/ads/*.test.ts*`, `src/test/*Bundle.test.ts`).
 
@@ -123,6 +127,9 @@ flowchart LR
 - The Prebid.js auction runs in your browser, from an own bundle built in a [Prebid fork](docs/ads/PREBID_BUNDLE.md).
 - Bid requests go to Adtelligent's bid server (account `aid 350975`) from every auction slot.
 - One 300×250 slot also asks Bidmatic (right of the text from 1280 px, and under the banner on Ad Demo at any width), with the test `source 886409` from Prebid's docs. Checked on 2026-12-27 from a local build at 1440 px: it answered with a 300×250 test bid at CPM 0.20, and its ad server set a `vmuid` cookie for about 3 months, which the browser sent back with the next bid request (Adtelligent's cookie too).
+- **Google test ad on Ad Demo**, apart from the auction. "Load a Google test ad" frames `public/google-ad.html`, which loads Google's tag (GPT) with Google's public sample unit `/6355419/Travel/Europe/France/Paris`, non-personalised; nothing goes to Google before the click.
+  - Why a second address: GPT does not run in the creative sandbox (first trial, 2026-12-27: without `allow-same-origin` it threw `SecurityError` and drew nothing), and `allow-same-origin` on the site's own origin would give Google's script the site's cookies and storage. So the page is served from `adtell-ads.vercel.app`, a second address of the same Vercel project. There every other path redirects to the site (`vercel.json`), and the page loads Google only in a frame on that address; its CSP lets only the site frame it.
+  - Checked on 2026-12-27 in Chromium, with the local build answering on both addresses: an ad was drawn, "Refresh the Google ad" drew a new one, and Google set `__gads` and `__gpi` (adtell-ads.vercel.app) and `IDE` (doubleclick.net) for about 13 months. Nothing found in Google's terms allows or forbids using the sample unit.
 - AdTell's own ad server (`/api/bid`) has a house ad for every slot size the site uses, and ads you create on **Create ad** are line items there too. Its bid always wins over Prebid's, like a direct deal, even when a partner bids more, so a visitor mostly sees AdTell's own ads; a partner's creative shows only when the own server has no bid for that slot, or none arrives within 2 seconds.
 - An impression and a win count only after the sandboxed frame reports the creative as drawn; **Stats** is built from those events.
 
@@ -175,6 +182,7 @@ scripts/                 # Build checks and manual live checks
 e2e/                     # Playwright tests (mocked API)
 public/prebid/prebid.js  # Prebid.js 10.11.0-pre bundle built from the fork, committed (see docs/ads/PREBID_BUNDLE.md)
 public/ad-frame.html     # Sandboxed page the creatives run in, with its own CSP (see docs/ads/README.md)
+public/google-ad.html    # Google test ad page: loads Google only in a frame on adtell-ads.vercel.app (see docs/ads/README.md)
 ```
 
 Ads deep dives: [How the ad modules work](docs/ads/README.md) · [Prebid bundle: source, hash, rebuild](docs/ads/PREBID_BUNDLE.md) · [Prebid research](docs/ads/PREBID_RESEARCH.md) (`bidWon` and `getHighestCpmBids` vs `onEvent('bidResponse')`) · [Own bidder adapter](docs/ads/POKHVALENKO_ADAPTER.md).

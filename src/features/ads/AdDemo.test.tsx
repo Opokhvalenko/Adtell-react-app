@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportError } from "@/reporting/errors";
 import AdDemo, { AD_DEMO_TEXT } from "./AdDemo";
+import { GOOGLE_TEST_AD_TEXT } from "./GoogleTestAd";
 
 const requestAndDisplay = vi.hoisted(() => vi.fn<() => Promise<void>>());
 const initAds = vi.hoisted(() => vi.fn<() => Promise<void>>());
@@ -97,6 +98,19 @@ describe("AdDemo page load", () => {
 		expect(reportError).toHaveBeenCalledWith(failure, { where: "AdDemo:load" });
 		fireEvent.click(screen.getByRole("button", { name: AD_DEMO_TEXT.reload }));
 		expect(reload).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("AdDemo Google test ad", () => {
+	it("offers the Google test ad apart from the auction, with no frame until the click", async () => {
+		initAds.mockReset().mockResolvedValue();
+		render(<AdDemo />);
+		await screen.findByRole("button", { name: AD_DEMO_TEXT.runAgain });
+
+		expect(
+			screen.getByRole("button", { name: GOOGLE_TEST_AD_TEXT.load }),
+		).toBeEnabled();
+		expect(document.querySelector("iframe")).toBeNull();
 	});
 });
 

@@ -1,6 +1,6 @@
 # Ads: how the ad modules work
 
-What the live site runs: a Prebid.js auction in the browser (own bundle, see [PREBID_BUNDLE.md](PREBID_BUNDLE.md)) plus line items from AdTell's own ad server (`/api/bid`, `modules/ownAdServer.js`). The winner is drawn in a sandboxed frame, `/ad-frame.html`. Google Ad Manager is an optional mode and is **off** on the live site.
+What the live site runs: a Prebid.js auction in the browser (own bundle, see [PREBID_BUNDLE.md](PREBID_BUNDLE.md)) plus line items from AdTell's own ad server (`/api/bid`, `modules/ownAdServer.js`). The winner is drawn in a sandboxed frame, `/ad-frame.html`. Google Ad Manager is an optional mode and is **off** on the live site; Ad Demo has one separate Google test ad (below).
 
 What is real and what is demo: see [the main README](../../README.md#ads-what-is-real-and-what-is-demo). Setup, scripts and variables: see [Getting Started](../../README.md#getting-started).
 
@@ -34,6 +34,16 @@ To turn it on for a real site:
 - add the GPT hosts (`securepubads.g.doubleclick.net` and others) to `script-src`, `connect-src` and `frame-src` of the site's CSP in `vercel.json`, or GPT is blocked;
 - replace the demo ad units `/1234567/ad-top`, `/1234567/ad-side` and `/1234567/ad-beautiful` (the last one only in `modules/google.only.js`) with `/NETWORK_CODE/…`;
 - in GAM: allow the Prebid keys (`hb_bidder`, `hb_pb`, `hb_adid`, `hb_size`, `hb_format`, `hb_source`, `hb_uuid`), add line items that target `hb_*`, and add the site's domain under Sites.
+
+## Google test ad on Ad Demo (`/google-ad.html`)
+
+Not part of the auction and not the GAM mode above: one ad from Google's public sample unit, loaded only after a click on "Load a Google test ad" (`src/features/ads/GoogleTestAd.tsx`).
+
+- GPT needs `allow-same-origin`, which the creative frame never gets. So the page runs on a second address of the same Vercel project, `adtell-ads.vercel.app`, framed with `allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox`. Its origin is not the site's, so it cannot read the site's cookies, storage or DOM.
+- `vercel.json`: on that host every path except `/google-ad.html` redirects to the same path on the site (not permanent). The page's own CSP is the creative frame's without `sandbox`, with `frame-ancestors https://adtell-react-app.vercel.app` and no `X-Frame-Options`. The site's CSP is unchanged: `frame-src 'self' https:` already allows the frame.
+- The page starts only in a frame on the ads origin. It posts `adtell:google-ad:loading|shown|empty|blocked` to the site's origin only, and takes one message, `adtell:google-ad:refresh`, only from its parent on the site's origin. "Blocked" means the GPT script failed, or no `slotRenderEnded` came within 8 s; Ad Demo also shows it after 12 s with no answer at all (a frame that never loaded cannot send it).
+- The component takes a state only from its own frame on the ads origin. The two origins are in `src/features/ads/googleAd.ts`; `src/test/googleAdPage.test.ts` runs the page's script and keeps its copies in step.
+- On a preview deploy the frame still points at `adtell-ads.vercel.app`, which serves Production; the page can be checked there only after the merge.
 
 ## Creative frame (`/ad-frame.html`) and CSP
 

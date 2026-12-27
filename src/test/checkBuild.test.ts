@@ -11,6 +11,7 @@ import {
 	consoleCalls,
 	cspHash,
 	DEV_ONLY_CHUNKS,
+	GOOGLE_AD_HTML,
 	INLINE_HTML_WINDOW,
 	inlineScripts,
 	LAZY_CHUNKS,
@@ -53,15 +54,12 @@ function goodBuild(): void {
 	for (const chunk of LAZY_CHUNKS) put(`assets/${chunk}-${HASH}.js`, BIG);
 	// A copied third-party file outside assets may log
 	put("prebid/prebid.js", 'console.log("pbjs")');
-	// The real shell and ad frame: their inline scripts must match the real vercel.json
+	// The real shell and the pages with their own policy: inline scripts as in the real files
 	put("index.html", SHELL, { br: false });
-	put(
-		AD_FRAME_HTML,
-		fs.readFileSync(path.join(ROOT, "public", AD_FRAME_HTML), "utf8"),
-		{
+	for (const html of [AD_FRAME_HTML, GOOGLE_AD_HTML])
+		put(html, fs.readFileSync(path.join(ROOT, "public", html), "utf8"), {
 			br: false,
-		},
-	);
+		});
 }
 
 const problems = (vercelJson = VERCEL_JSON): string[] =>
@@ -85,8 +83,8 @@ describe("checkBuild", () => {
 	it("accepts a build that meets every rule and counts the files it saw", () => {
 		expect(checkBuild(dist, VERCEL_JSON)).toEqual({
 			problems: [],
-			// 3 + small + lazy pages, each with a .br copy except small; prebid + its .br; 2 HTML
-			files: (3 + LAZY_CHUNKS.length) * 2 + 1 + 2 + 2,
+			// 3 + small + lazy pages, each with a .br copy except small; prebid + its .br; 3 HTML
+			files: (3 + LAZY_CHUNKS.length) * 2 + 1 + 2 + 3,
 		});
 	});
 
@@ -264,16 +262,21 @@ describe("checkBuild: inline scripts against the CSP hashes", () => {
 		).toEqual([]);
 	});
 
-	it("an inline script in any other HTML file is reported; the ad frame is the one exception", () => {
+	it("an inline script in any other HTML file is reported; the ad frame and Google ad page are the exceptions", () => {
 		put("other/page.html", "<script>alert(1)</script>", { br: false });
 		expect(problems()).toEqual([
 			"other/page.html has an inline script the CSP blocks",
 		]);
 	});
 
-	it("reports a missing shell or ad frame", () => {
+	it("reports a missing shell, ad frame or Google ad page", () => {
+		fs.rmSync(path.join(dist, GOOGLE_AD_HTML));
+		expect(problems()).toEqual([`${GOOGLE_AD_HTML} is missing`]);
 		fs.rmSync(path.join(dist, AD_FRAME_HTML));
-		expect(problems()).toEqual([`${AD_FRAME_HTML} is missing`]);
+		expect(problems()).toEqual([
+			`${AD_FRAME_HTML} is missing`,
+			`${GOOGLE_AD_HTML} is missing`,
+		]);
 		fs.rmSync(path.join(dist, "index.html"));
 		expect(problems()).toEqual(["index.html is missing"]);
 	});

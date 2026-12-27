@@ -42,6 +42,7 @@ const DATA_RECIPIENTS = [
 		"Grafana Cloud",
 		"Adtelligent",
 		"Bidmatic",
+		"Google",
 	].map((name) => ({ name, section: PRIVACY_TEXT.othersTitle })),
 	{ name: "Sentry", section: PRIVACY_TEXT.errorsTitle },
 ];
@@ -105,6 +106,30 @@ describe("Privacy page", () => {
 		);
 		expect(item).toHaveTextContent(
 			"the browser sends that cookie back with later auction requests",
+		);
+	});
+
+	it("says Google gets a request only after the Ad Demo click, and which cookies it sets", () => {
+		render(<PrivacyPage />);
+		const region = screen.getByRole("region", {
+			name: PRIVACY_TEXT.othersTitle,
+		});
+		const item = within(region)
+			.getAllByRole("listitem")
+			.find((li) => li.textContent?.startsWith("Google"));
+		// Literal text, not the constant, so a changed claim fails here
+		expect(item).toHaveTextContent(
+			"gets nothing until you click «Load a Google test ad» on Ad Demo",
+		);
+		expect(item).toHaveTextContent(
+			"one non-personalised ad from Google's public sample unit, in a frame on our second address, adtell-ads.vercel.app",
+		);
+		expect(item).toHaveTextContent(
+			"your IP address and your browser's user agent",
+		);
+		// Seen on 27.12 in Chromium: __gads and __gpi (adtell-ads.vercel.app), IDE (doubleclick.net), 390 days
+		expect(item).toHaveTextContent(
+			"Google sets its own cookies if the browser allows third-party cookies: two for adtell-ads.vercel.app and one for doubleclick.net, each for about 13 months",
 		);
 	});
 

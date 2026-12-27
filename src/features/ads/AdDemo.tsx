@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { reportError } from "@/reporting/errors";
 import AuctionStats from "./AuctionStats";
 import DemoSlots from "./DemoSlots";
+import GoogleTestAd from "./GoogleTestAd";
 
 export const AD_DEMO_TEXT = {
 	title: "Ad Demo",
@@ -117,6 +118,8 @@ export default function AdDemo() {
 			<DemoSlots />
 
 			<AuctionStats />
+
+			<GoogleTestAd />
 		</div>
 	);
 }
