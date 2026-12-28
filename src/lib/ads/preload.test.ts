@@ -44,6 +44,9 @@ describe("isPrebidPage", () => {
 		["/login", false],
 		["/register", false],
 		["/advertise", false],
+		["/Advertise/", false],
+		["/about", true],
+		["/privacy", false],
 		["/no-such-page", false],
 		["/stats", false],
 		["/ads/create", false],
@@ -85,7 +88,7 @@ describe("preloadPrebid", () => {
 	});
 
 	it("adds nothing on a page without ad slots", () => {
-		for (const path of ["/login", "/advertise", "/no-such-page", "/stats"]) {
+		for (const path of ["/login", "/privacy", "/no-such-page", "/stats"]) {
 			openAt(path);
 			preloadPrebid(document);
 		}
@@ -116,9 +119,6 @@ describe("the preload matches what the ad module loads", () => {
 	});
 });
 
-/** `ReaderLayout` gives these pages its sign-in shell, without slots (its `onAuthPage`). */
-const AUTH_PAGES = ["/login", "/register"];
-
 /** A path the route pattern matches: each `:param` filled in, a splat as a page that does not exist. */
 function samplePath(pattern: string): string {
 	return `/${pattern}`
@@ -140,9 +140,10 @@ function routePatterns(list: RouteObject[], parent = ""): string[] {
 }
 
 /**
- * Whether the page at `path` is a reader page with ad slots, read from the route tree the app
+ * Whether the page at `path` is a reader page with auction slots, read from the route tree the app
  * renders. Only `ReaderLayout` pages: Ad Demo also has slots, but it is a signed-in tool, not a first
  * page, and downloads Prebid itself when opened (e2e "a cold Ad Demo downloads Prebid once on open").
+ * House slots (sign-in, Privacy, 404, the tools) never use Prebid.
  */
 function hasAdSlots(path: string): boolean {
 	const layout = matchRoutes(routes, path)
@@ -150,9 +151,12 @@ function hasAdSlots(path: string): boolean {
 		.find(
 			(element) => isValidElement(element) && element.type === ReaderLayout,
 		);
-	if (!isValidElement<{ ads?: boolean }>(layout)) return false;
-	return layout.props.ads !== false && !AUTH_PAGES.includes(path);
+	if (!isValidElement<{ ads?: "auction" | "house" }>(layout)) return false;
+	return layout.props.ads !== "house";
 }
+
+/** Has auction slots, but no early download: see `PREBID_PAGES`. */
+const NOT_PRELOADED = "/advertise";
 
 describe("PREBID_PAGES follows the routes", () => {
 	const paths = [...new Set(routePatterns(routes).map(samplePath))];
@@ -170,11 +174,17 @@ describe("PREBID_PAGES follows the routes", () => {
 	});
 
 	it.each(paths)(
-		"%s: preloaded exactly when its reader page has ad slots",
+		"%s: preloaded exactly when its reader page has ad slots (except Advertise)",
 		(path) => {
-			expect(isPrebidPage(path)).toBe(hasAdSlots(path));
+			expect(isPrebidPage(path)).toBe(
+				hasAdSlots(path) && path !== NOT_PRELOADED,
+			);
 		},
 	);
+
+	it("Advertise still has auction slots, so its exception is still needed", () => {
+		expect(hasAdSlots(NOT_PRELOADED)).toBe(true);
+	});
 
 	it("lists only pages with slots", () => {
 		for (const pattern of PREBID_PAGES)

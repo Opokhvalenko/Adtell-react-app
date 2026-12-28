@@ -1,17 +1,20 @@
-import { Info, Play, RefreshCw } from "lucide-react";
+import { Info, Play, RefreshCw, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { reportError } from "@/reporting/errors";
 import AuctionStats from "./AuctionStats";
 import DemoSlots from "./DemoSlots";
+import GoogleTestAd from "./GoogleTestAd";
 
 export const AD_DEMO_TEXT = {
 	title: "Ad Demo",
 	description:
-		"Run a live Prebid auction against test bidders and watch the bids arrive.",
-	start: "Start auction",
+		"Run a live Prebid auction with Adtelligent and Bidmatic test accounts and our own ad server, and watch the bids arrive.",
+	/** Opening the page already ran the first auction, so the button repeats it. */
+	runAgain: "Run again",
 	initializing: "Initializing…",
+	reload: "Reload page",
 	refresh: "Refresh",
 	loadFailed: "The ad module did not load. Reload the page to try again.",
 	runFailed: "The auction did not finish. Try again.",
@@ -19,38 +22,50 @@ export const AD_DEMO_TEXT = {
 		"The auction fills the preview slots below: a banner and a 300×250 box.",
 } as const;
 
-export default function AdDemo() {
-	const [ready, setReady] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	/** One auction at a time: a double click must not start two. */
-	const [busy, setBusy] = useState(false);
+type ModuleState = "loading" | "ready" | "failed";
 
+/**
+ * Loads the ad module, which runs the page's first auction on its own (`initAds`).
+ * This page does not retry: after "failed" it offers a page reload.
+ */
+function useAdsModule(): ModuleState {
+	const [state, setState] = useState<ModuleState>("loading");
 	useEffect(() => {
 		let alive = true;
 		(async () => {
 			await import("virtual:ads-bridge");
 			const ads = await import("virtual:ads-module");
 			await ads.initAds?.();
-			if (alive) setReady(true);
+			if (alive) setState("ready");
 		})().catch((e: unknown) => {
 			reportError(e, { where: "AdDemo:load" });
-			if (alive) setError(AD_DEMO_TEXT.loadFailed);
+			if (alive) setState("failed");
 		});
 		return () => {
 			alive = false;
 		};
 	}, []);
+	return state;
+}
+
+export default function AdDemo() {
+	const moduleState = useAdsModule();
+	const ready = moduleState === "ready";
+	const [runError, setRunError] = useState<string | null>(null);
+	/** One auction at a time: a double click must not start two. */
+	const [busy, setBusy] = useState(false);
+	const error = moduleState === "failed" ? AD_DEMO_TEXT.loadFailed : runError;
 
 	const run = async (action: "requestAndDisplay" | "refreshAds") => {
 		setBusy(true);
-		setError(null);
+		setRunError(null);
 		try {
 			const ads = await import("virtual:ads-module");
 			await ads[action]?.();
 		} catch (e: unknown) {
 			// Shown in the page instead of an unhandled rejection, and reported like a failed load
 			reportError(e, { where: "AdDemo:run" });
-			setError(AD_DEMO_TEXT.runFailed);
+			setRunError(AD_DEMO_TEXT.runFailed);
 		} finally {
 			setBusy(false);
 		}
@@ -63,14 +78,24 @@ export default function AdDemo() {
 				description={AD_DEMO_TEXT.description}
 				actions={
 					<>
-						<Button
-							variant="primary"
-							disabled={!ready || busy}
-							onClick={() => run("requestAndDisplay")}
-						>
-							<Play aria-hidden="true" className="size-4" />
-							{ready ? AD_DEMO_TEXT.start : AD_DEMO_TEXT.initializing}
-						</Button>
+						{moduleState === "failed" ? (
+							<Button
+								variant="primary"
+								onClick={() => window.location.reload()}
+							>
+								<RotateCw aria-hidden="true" className="size-4" />
+								{AD_DEMO_TEXT.reload}
+							</Button>
+						) : (
+							<Button
+								variant="primary"
+								disabled={!ready || busy}
+								onClick={() => run("requestAndDisplay")}
+							>
+								<Play aria-hidden="true" className="size-4" />
+								{ready ? AD_DEMO_TEXT.runAgain : AD_DEMO_TEXT.initializing}
+							</Button>
+						)}
 						<Button disabled={!ready || busy} onClick={() => run("refreshAds")}>
 							<RefreshCw aria-hidden="true" className="size-4" />
 							{AD_DEMO_TEXT.refresh}
@@ -93,6 +118,8 @@ export default function AdDemo() {
 			<DemoSlots />
 
 			<AuctionStats />
+
+			<GoogleTestAd />
 		</div>
 	);
 }

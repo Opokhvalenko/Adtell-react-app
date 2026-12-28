@@ -138,7 +138,7 @@ describe("a rendered winner is reported as a win (LIVE-09)", () => {
 		});
 	});
 
-	it("two slots won by $5 line items: two Direct wins, and Ad Demo counts them outside the average", async () => {
+	it("two slots won by $5 line items: two Direct wins, and Ad Demo averages their CPM", async () => {
 		ownAdServer("line-item", 5);
 		render(<AuctionStats />);
 		mountSlot(TOP);
@@ -151,9 +151,9 @@ describe("a rendered winner is reported as a win (LIVE-09)", () => {
 		expect(bidWon).toHaveBeenCalledTimes(2);
 		const wins = screen.getByText(AUCTION_TEXT.wins).parentElement;
 		expect(wins && within(wins).getByText("2")).toBeInTheDocument();
-		// Sold directly: a $5 line item is not a market price, so it stays out of the average
+		// Our own server's wins count in the average like any other win
 		const avgCpm = screen.getByText(AUCTION_TEXT.avgCpm).parentElement;
-		expect(avgCpm && within(avgCpm).getByText("—")).toBeInTheDocument();
+		expect(avgCpm && within(avgCpm).getByText("5.00")).toBeInTheDocument();
 		expect(screen.getAllByText(AUCTION_TEXT.direct)).toHaveLength(2);
 		expect(screen.queryByText(AUCTION_TEXT.noWins)).toBeNull();
 	});
@@ -185,6 +185,51 @@ describe("a rendered winner is reported as a win (LIVE-09)", () => {
 		expect(frameIn(TOP)).not.toBeNull();
 		expect(bidWon).toHaveBeenCalledTimes(1);
 		expect(bidWon.mock.calls[0][0]).toMatchObject({ bidder: "adtelligent" });
+	});
+
+	it("the 300×250 box prefers Bidmatic over a higher Adtelligent bid", async () => {
+		ownAdServer("none");
+		const auctionId = () => lastAuctionId(pbjs);
+		Object.assign(pbjs, {
+			getBidResponsesForAdUnitCode: (code: string) => ({
+				bids: [
+					{
+						...bidFor(code, "adt", auctionId()),
+						bidder: "adtelligent",
+						bidderCode: "adtelligent",
+						cpm: 2,
+					},
+					{
+						...bidFor(code, "bdm", auctionId()),
+						bidder: "bidmatic",
+						bidderCode: "bidmatic",
+						cpm: 1,
+					},
+				],
+			}),
+		});
+		mountSlot(SIDE);
+		const { initAds } = await loadModule();
+		await start(initAds());
+		await answerAuction(pbjs, 0);
+
+		expect(frameIn(SIDE)).not.toBeNull();
+		expect(bidWon).toHaveBeenCalledTimes(1);
+		expect(bidWon.mock.calls[0][0]).toMatchObject({ bidder: "bidmatic" });
+	});
+
+	it("our own ad's log entry carries the id of its auction", async () => {
+		ownAdServer("line-item");
+		mountSlot(TOP);
+		const { initAds } = await loadModule();
+		await start(initAds());
+		await answerAuction(pbjs, 0);
+
+		const auctionId = lastAuctionId(pbjs);
+		expect(auctionId).toBeTruthy();
+		expect(winsIn(log).map((e) => e.payload)).toEqual([
+			expect.objectContaining({ bidder: "adtell", auctionId }),
+		]);
 	});
 
 	it("Refresh during an auction: each auction reports its own wins once", async () => {

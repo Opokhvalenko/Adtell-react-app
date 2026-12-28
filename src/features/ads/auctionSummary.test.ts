@@ -26,6 +26,11 @@ const bid = (
 	round: 0,
 });
 
+const inAuction = (auctionId: string, event: BidUpdate): BidUpdate => ({
+	...event,
+	auctionId,
+});
+
 const update = (adapter: string, cpm: number, adUnitCode = TOP): BidUpdate => ({
 	adapter,
 	cpm,
@@ -43,7 +48,6 @@ describe("summarizeBids", () => {
 		).toEqual({
 			bids: 3,
 			wins: 2,
-			directWins: 0,
 			avgWinCpm: 2,
 			winCurrency: "USD",
 			mixedCurrencies: false,
@@ -55,7 +59,6 @@ describe("summarizeBids", () => {
 		expect(summarizeBids([])).toEqual({
 			bids: 0,
 			wins: 0,
-			directWins: 0,
 			avgWinCpm: null,
 			winCurrency: null,
 			mixedCurrencies: false,
@@ -86,7 +89,7 @@ describe("summarizeBids", () => {
 });
 
 describe("summarizeBids with AdTell (direct-sold) wins", () => {
-	it("leaves a direct win out of the average but counts it as a win", () => {
+	it("counts a direct win in the average like any other win", () => {
 		const summary = summarizeBids([
 			bid(OWN_AD_SERVER_BIDDER, 0, true),
 			{ ...bid("adtelligent", 2, true), adUnitCode: SIDE },
@@ -94,33 +97,31 @@ describe("summarizeBids with AdTell (direct-sold) wins", () => {
 		expect(summary).toEqual({
 			bids: 2,
 			wins: 2,
-			directWins: 1,
-			avgWinCpm: 2,
+			avgWinCpm: 1,
 			winCurrency: "USD",
 			mixedCurrencies: false,
 		});
 	});
 
-	it("has no average when only AdTell ads won", () => {
+	it("averages our own server's CPM when only AdTell ads won, 0 included", () => {
 		expect(summarizeBids([bid(OWN_AD_SERVER_BIDDER, 0, true)])).toEqual({
 			bids: 1,
 			wins: 1,
-			directWins: 1,
-			avgWinCpm: null,
-			winCurrency: null,
+			avgWinCpm: 0,
+			winCurrency: "USD",
 			mixedCurrencies: false,
 		});
 	});
 
-	it("checks currencies over the programmatic wins only", () => {
+	it("checks currencies over every win, direct ones included", () => {
 		const summary = summarizeBids([
 			bid(OWN_AD_SERVER_BIDDER, 1, true, "EUR"),
 			{ ...bid("adtelligent", 3, true, "USD"), adUnitCode: SIDE },
 		]);
 		expect(summary).toMatchObject({
-			avgWinCpm: 3,
-			winCurrency: "USD",
-			mixedCurrencies: false,
+			avgWinCpm: null,
+			winCurrency: null,
+			mixedCurrencies: true,
 		});
 	});
 });
@@ -229,6 +230,63 @@ describe("recordBid and recordWin", () => {
 		rows = recordWin(rows, update("a", 0));
 		expect(row(rows, "a")?.cpm).toBe(4);
 	});
+
+	it("a late bid of the same auction keeps the AdTell win and lost to it", () => {
+		let rows = recordBid([], inAuction("a1", update("adtelligent", 5)));
+		rows = recordWin(rows, inAuction("a1", update(OWN_AD_SERVER_BIDDER, 1)));
+		rows = recordBid(rows, inAuction("a1", update("bidmatic", 0.13)));
+		expect(row(rows, OWN_AD_SERVER_BIDDER)?.winner).toBe(true);
+		expect(summarizeBids(rows)).toMatchObject({ bids: 3, wins: 1 });
+		const late = row(rows, "bidmatic");
+		expect(late && lossReason(late, rows)).toEqual({ kind: "own" });
+	});
+
+	it("an AdTell win before the auction's first bid survives the bids", () => {
+		let rows = recordWin([], inAuction("a1", update(OWN_AD_SERVER_BIDDER, 1)));
+		rows = recordBid(rows, inAuction("a1", update("adtelligent", 5)));
+		rows = recordBid(rows, inAuction("a1", update("bidmatic", 0.13)));
+		expect(row(rows, OWN_AD_SERVER_BIDDER)?.winner).toBe(true);
+		for (const adapter of ["adtelligent", "bidmatic"]) {
+			const lost = row(rows, adapter);
+			expect(lost && lossReason(lost, rows)).toEqual({ kind: "own" });
+		}
+	});
+
+	it("the winner's second bid in the same auction keeps its win and its CPM", () => {
+		let rows = recordBid([], inAuction("a1", update("bidmatic", 0.2)));
+		rows = recordWin(rows, inAuction("a1", update("bidmatic", 0.2)));
+		rows = recordBid(rows, inAuction("a1", update("bidmatic", 0.1)));
+		expect(rows).toHaveLength(1);
+		expect(row(rows, "bidmatic")).toMatchObject({ winner: true, cpm: 0.2 });
+	});
+
+	it("a bid of a new auction ends the last auction's win", () => {
+		let rows = recordWin([], inAuction("a1", update(OWN_AD_SERVER_BIDDER, 1)));
+		rows = recordBid(rows, inAuction("a2", update("bidmatic", 0.13)));
+		expect(summarizeBids(rows).wins).toBe(0);
+		const next = row(rows, "bidmatic");
+		expect(next && lossReason(next, rows)).toBeNull();
+	});
+
+	it("a win of a new auction does not explain a bid of the last one, which had no win", () => {
+		let rows = recordBid([], inAuction("a1", update("adtelligent", 5)));
+		rows = recordWin(rows, inAuction("a2", update(OWN_AD_SERVER_BIDDER, 1)));
+		const old = row(rows, "adtelligent");
+		expect(old && lossReason(old, rows)).toBeNull();
+		expect(summarizeBids(rows).wins).toBe(1);
+	});
+
+	it.each([undefined, ""])(
+		"a bid with no auction id (%j) after a win opens the next round",
+		(auctionId) => {
+			let rows = recordWin([], {
+				...update(OWN_AD_SERVER_BIDDER, 1),
+				auctionId,
+			});
+			rows = recordBid(rows, { ...update("bidmatic", 0.13), auctionId });
+			expect(summarizeBids(rows).wins).toBe(0);
+		},
+	);
 
 	it("moves the updated row to the end", () => {
 		let rows = recordBid([], update("a", 1));

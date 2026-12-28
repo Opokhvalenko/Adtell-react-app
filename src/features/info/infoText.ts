@@ -29,7 +29,7 @@ export const ABOUT_TEXT = {
 		},
 		{
 			label: "Ads",
-			text: `each ad slot runs a live Prebid.js auction with one demand partner, Adtelligent, on its test account. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and can win the slot first.`,
+			text: `the front page, story pages, About, Advertise and Ad Demo run a live Prebid.js auction with two demand partners on their test accounts: Adtelligent on every slot and Bidmatic on one 300×250 slot. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and win the slot first. Sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads show only our own ads.`,
 		},
 		{
 			label: "For advertisers",
@@ -46,8 +46,9 @@ export const ABOUT_TEXT = {
 } as const;
 
 /**
- * Every place the app stores data and every company that receives it. Google is absent because Ad
- * Manager is off (`VITE_ENABLE_GAM` + `VITE_GAM_NETWORK`): turning it on needs a line here.
+ * Every place the app stores data and every company that receives it. Google is here only for the
+ * Ad Demo test ad; Ad Manager in the auction is off (`VITE_ENABLE_GAM` + `VITE_GAM_NETWORK`), and
+ * turning it on needs its own line here.
  */
 export const PRIVACY_TEXT = {
 	documentTitle: `Privacy · ${BRAND_NAME}`,
@@ -103,7 +104,7 @@ export const PRIVACY_TEXT = {
 	others: [
 		{
 			label: "Hosting",
-			text: "Vercel serves this site and Render runs its backend, with its traffic passing through Cloudflare. Like any web host, they see your IP address and browser with each request, and the backend's request log keeps the IP address.",
+			text: "Vercel serves this site and Render runs its backend, with its traffic passing through Cloudflare. Like any web host, they see your IP address and browser with each request, and the backend's request log keeps the IP address. Vercel also works out your country from your IP address and passes it to our ad server, which uses it only to choose which ad to show; the country is not stored.",
 		},
 		{
 			label: "Data storage",
@@ -119,7 +120,19 @@ export const PRIVACY_TEXT = {
 		},
 		{
 			label: "Adtelligent",
-			text: "the test ad bidder, gets the page address, your IP address and your browser's user agent with each auction. User syncing is off, but when Adtelligent's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies.",
+			text: "a test ad bidder, gets the page address, your IP address and your browser's user agent with each auction on the front page, story pages, About, Advertise and Ad Demo. User syncing is off, but when Adtelligent's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies, and the browser sends that cookie back with later auction requests.",
+		},
+		{
+			label: "Bidmatic",
+			text: "a second test ad bidder, is asked only for one 300×250 slot: right of the text on screens 1280 px and wider, and under the banner on Ad Demo at any width. It gets the page address, your IP address and your browser's user agent, and also the page's height, how far the slot is from view, how long the page has been open and whether its tab is visible. User syncing is off, but when Bidmatic's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies, and the browser sends that cookie back with later auction requests.",
+		},
+		{
+			label: "Google",
+			text: "gets nothing until you click «Load a Google test ad» on Ad Demo. Then your browser asks Google for one non-personalised ad from Google's public sample unit, in a frame on our second address, adtell-ads.vercel.app. Google gets that address, your IP address and your browser's user agent. Even for this ad, Google sets its own cookies if the browser allows third-party cookies: two for adtell-ads.vercel.app and one for doubleclick.net, each for about 13 months.",
+		},
+		{
+			label: "Pages without an auction",
+			text: "sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads ask only our own ad server, so no ad partner gets a request from them.",
 		},
 		{
 			label: "News images",

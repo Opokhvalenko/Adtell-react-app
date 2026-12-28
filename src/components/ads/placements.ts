@@ -10,6 +10,12 @@ export const LEFT_SIDEBAR_QUERY = "(min-width: 1600px)";
 /** The one inline 300×250 slot on narrow screens (in the feed on Home, under the page elsewhere). */
 export const INLINE_SLOT_ID = "ad-mobile-bidmatic";
 
+/** "300x250" as numbers; a malformed size falls back to the rectangle. */
+export function parseSize(s: SizeStr) {
+	const [w, h] = s.split("x").map((n) => parseInt(n, 10));
+	return { w: Number.isFinite(w) ? w : 300, h: Number.isFinite(h) ? h : 250 };
+}
+
 // Module constants: AdSlot re-mounts when `sizes` changes identity
 export const RECTANGLE_SIZES: SizeStr[] = ["300x250"];
 
@@ -58,3 +64,24 @@ export const AD_SLOT_IDS = [
 	RIGHT_SLOT_ID,
 	INLINE_SLOT_ID,
 ] as const;
+
+/**
+ * The two slots on pages with a form or private numbers (sign-in, sign-up, Stats, Create ad,
+ * My ads, Privacy, 404). They ask only our own ad server, so their ids are none of the auction's:
+ * the Prebid module never finds them and never downloads Prebid for them.
+ */
+export const HOUSE_TOP_SLOT_ID = "ad-house-top";
+export const HOUSE_BOTTOM_SLOT_ID = "ad-house-bottom";
+export const HOUSE_SLOT_IDS = [
+	HOUSE_TOP_SLOT_ID,
+	HOUSE_BOTTOM_SLOT_ID,
+] as const;
+
+/**
+ * The house banner size: the reader banner's tiers without the 970 leaderboard, which our ad
+ * server has no creatives for (it serves 320×50, 300×250 and 728×90).
+ */
+export function houseBannerSizesFor(viewportWidth: number): SizeStr[] {
+	const sizes = bannerSizesFor(viewportWidth);
+	return sizes === WIDE_BANNER_SIZES ? MEDIUM_BANNER_SIZES : sizes;
+}

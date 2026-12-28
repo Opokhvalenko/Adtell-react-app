@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	CLIENT_ADDRESS_HEADERS,
 	EDGE_SECRET_HEADER,
+	VISITOR_COUNTRY_HEADER,
 	VISITOR_IP_HEADER,
 	withEdgeSecret,
 } from "./edgeSecret";
@@ -11,6 +12,9 @@ const OTHER = "b".repeat(64);
 /** The address Vercel reports for the visitor (already checked to be an IP by the caller). */
 const VISITOR_IP = "93.184.216.34";
 const FORGED_IP = "192.0.2.1";
+/** The country Vercel reports for the visitor, and one a client could send itself. */
+const COUNTRY = "UA";
+const FORGED_COUNTRY = "DE";
 
 describe("withEdgeSecret", () => {
 	it("sets the secret and the visitor, and keeps the other headers", () => {
@@ -104,4 +108,53 @@ describe("withEdgeSecret", () => {
 		expect(incoming.get(VISITOR_IP_HEADER)).toBe(FORGED_IP);
 		expect(incoming.get("x-forwarded-for")).toBe(FORGED_IP);
 	});
+
+	it("sends the visitor's country with the secret and the visitor", () => {
+		const headers = withEdgeSecret(new Headers(), SECRET, VISITOR_IP, COUNTRY);
+		expect(headers.get(VISITOR_COUNTRY_HEADER)).toBe(COUNTRY);
+		expect(headers.get(EDGE_SECRET_HEADER)).toBe(SECRET);
+		expect(headers.get(VISITOR_IP_HEADER)).toBe(VISITOR_IP);
+	});
+
+	it.each([
+		["missing", undefined],
+		["empty", ""],
+		["lower case", "ua"],
+		["three letters", "UKR"],
+		["a digit", "U1"],
+		["one letter", "U"],
+		["not Latin", "УА"],
+		["padded", " UA"],
+	])(
+		"sends no country, but still the secret and the visitor, when the country is %s",
+		(_case, country) => {
+			const headers = withEdgeSecret(
+				new Headers(),
+				SECRET,
+				VISITOR_IP,
+				country,
+			);
+			expect(headers.has(VISITOR_COUNTRY_HEADER)).toBe(false);
+			expect(headers.get(EDGE_SECRET_HEADER)).toBe(SECRET);
+			expect(headers.get(VISITOR_IP_HEADER)).toBe(VISITOR_IP);
+		},
+	);
+
+	it.each([
+		["the secret and a country", SECRET, VISITOR_IP, COUNTRY, COUNTRY],
+		["the secret and no country", SECRET, VISITOR_IP, undefined, null],
+		["no secret and a country", undefined, VISITOR_IP, COUNTRY, null],
+		["no secret and no country", undefined, VISITOR_IP, undefined, null],
+		["a malformed secret and a country", "short", VISITOR_IP, COUNTRY, null],
+		["no visitor address and a country", SECRET, undefined, COUNTRY, null],
+	])(
+		"never passes a client-sent country on, with %s",
+		(_case, secret, ip, country, expected) => {
+			const incoming = new Headers();
+			incoming.append("X-AdTell-Visitor-Country", FORGED_COUNTRY);
+			incoming.append(VISITOR_COUNTRY_HEADER, FORGED_COUNTRY);
+			const headers = withEdgeSecret(incoming, secret, ip, country);
+			expect(headers.get(VISITOR_COUNTRY_HEADER)).toBe(expected);
+		},
+	);
 });

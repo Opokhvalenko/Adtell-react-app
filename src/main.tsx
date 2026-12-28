@@ -7,6 +7,7 @@ import "./tailwind.css";
 import { initAnalytics } from "virtual:ads-analytics";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { markAdsBooted } from "@/lib/ads/boot";
+import { adsSwitchedOn } from "@/lib/ads/houseAds";
 import { forgetOldAdUid } from "@/lib/ads/oldAdUid";
 import { preloadPrebid } from "@/lib/ads/preload";
 import { queryClient } from "@/lib/query";
@@ -17,7 +18,7 @@ import { ErrorBoundary } from "./reporting/ErrorBoundary";
 import "virtual:ads-bridge";
 
 const ENABLE_REPORTING = import.meta.env.VITE_ENABLE_REPORTING === "true";
-const ENABLE_ADS = (import.meta.env.VITE_ENABLE_ADS ?? "true") === "true";
+const ENABLE_ADS = adsSwitchedOn();
 /** The ad module of this build is the Prebid one (vite.config.ts, `virtual:ads-module`). */
 const USES_PREBID =
 	(import.meta.env.VITE_ADS_MODULE ?? "").toLowerCase() === "prebid";

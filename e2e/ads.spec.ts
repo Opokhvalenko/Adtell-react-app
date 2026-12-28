@@ -1,4 +1,4 @@
-import type { Page, Request } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 import {
 	type ApiMock,
 	expect,
@@ -6,7 +6,7 @@ import {
 	signIn,
 	test,
 } from "./fixtures";
-import { OWN_AD } from "./mockData";
+import { AD_WAIT_MS, OWN_AD, ownAdAtAskedSize } from "./mockData";
 
 /** The box slot asks for this size; the banner asks for a wide one. */
 const BOX_SIZE = `${OWN_AD.w}x${OWN_AD.h}`;
@@ -19,15 +19,23 @@ const SLOW_AD_SERVER_MS = 1_300;
  * before the new one (`DEFAULT_FALLBACK_MS` in AdSlot), as a cold Slow 4G load can take (AFE-R76).
  */
 const SLOW_BOOT_MS = 3_200;
-/** The Ad Demo tile with the average of programmatic wins only: keep in step with `AUCTION_TEXT.avgCpm`. */
-const AVG_CPM_LABEL = "Avg programmatic CPM";
+/** The Ad Demo tile with the average of all wins: keep in step with `AUCTION_TEXT.avgCpm`. */
+const AVG_CPM_LABEL = "Avg winning CPM";
 /** The longest word of the average label: it must stay on one line in a phone tile. */
-const AVG_CPM_WORD = "programmatic";
+const AVG_CPM_WORD = "winning";
+/** The Ad Demo button once the page's own first auction ran: keep in step with `AD_DEMO_TEXT.runAgain`. */
+const RUN_AGAIN = "Run again";
 /** Adtelligent's auction endpoints (`ghb`, `ghb1`, `ghb2`), as Prebid's adapter calls them. */
 const ADTELLIGENT_AUCTION =
 	/^https:\/\/ghb\d?\.adtelligent\.com\/v2\/auction\//;
+/** Bidmatic's auction endpoint, as its Prebid adapter calls it (blocked in e2e, see fixtures). */
+const BIDMATIC_AUCTION = "https://adapter.bidmatic.io/bdm/auction";
+/** Bidmatic's test source from Prebid's bidder page: the auction module sends it. */
+const BIDMATIC_TEST_SOURCE = 886409;
 /** The programmatic bid the mocked Adtelligent answers with. */
 const PROGRAMMATIC_BID = { cpm: 1.25, w: 728, h: 90, cur: "USD" } as const;
+/** The bid the mocked Bidmatic sends after our own ad has won the box. */
+const LATE_BID = { cpm: 0.13, w: 300, h: 250, cur: "USD" } as const;
 /** The narrowest phone the site supports. */
 const PHONE_VIEWPORT = { width: 375, height: 812 };
 /** Bids, Wins and the average CPM. */
@@ -41,6 +49,27 @@ function isNamedEvent(value: unknown): value is { event: string } {
 		typeof value.event === "string"
 	);
 }
+
+/** The two slots that ask only our own ad server (`HOUSE_SLOT_IDS` in placements.ts). */
+const HOUSE_SLOT_IDS = ["ad-house-top", "ad-house-bottom"] as const;
+/**
+ * Pages with a form or private numbers: house slots only. `/login/` checks that the route, not the
+ * address text, picks the slots.
+ */
+const HOUSE_PAGES = [
+	{ path: "/login", signedIn: false },
+	{ path: "/login/", signedIn: false },
+	{ path: "/register", signedIn: false },
+	{ path: "/privacy", signedIn: false },
+	{ path: "/no-such-page", signedIn: false },
+	{ path: "/stats", signedIn: true },
+	{ path: "/ads/create", signedIn: true },
+	{ path: "/ads/mine", signedIn: true },
+] as const;
+/** The smaller house banner's height (320×50): an empty slot never gets lower. */
+const HOUSE_BANNER_MIN_HEIGHT = 50;
+/** A cookie of this site that a house request must not carry (it asks as a guest). */
+const SITE_COOKIE = { name: "e2e_session", value: "signed-in" };
 
 /** Longer than both analytics flush delays the app ever had (1.5 s and 2 s). */
 const DUPLICATE_WINDOW_MS = 3_000;
@@ -66,12 +95,23 @@ function statTile(page: Page, label: string) {
 }
 
 /**
- * Our Prebid build: index.html does not load it. main.tsx preloads it on a first page with ad slots
+ * Our Prebid build: index.html does not load it. main.tsx preloads it on most first pages with ad slots
  * (`src/lib/ads/preload.ts`), and `ensurePrebid` runs it on any page with slots.
  */
 const PREBID_PATH = "/prebid/prebid.js";
 /** The ad module chunk (`virtual:ads-module`), built by Vite as `virtual_ads-module-<hash>.js`. */
 const AD_MODULE_CHUNK = /\/virtual_ads-module-[^/]+\.js$/;
+
+/** The Prebid file and the ad module, in the order the page asks for them. */
+function recordAdRequests(page: Page): string[] {
+	const requests: string[] = [];
+	page.on("request", (request) => {
+		const { pathname } = new URL(request.url());
+		if (pathname === PREBID_PATH) requests.push("prebid");
+		else if (AD_MODULE_CHUNK.test(pathname)) requests.push("ad module");
+	});
+	return requests;
+}
 
 /** Counts this page's requests for the Prebid file, from the first navigation on. */
 function countPrebidRequests(page: Page): () => number {
@@ -129,6 +169,55 @@ async function openAdDemo(page: Page, api: ApiMock): Promise<void> {
 	).toBeVisible();
 }
 
+type PartnerBid = { cpm: number; w: number; h: number; cur: string };
+
+/** Answers a partner's auction request with one bid for `slotId`, as Adtelligent and Bidmatic do. */
+function answerWithBid(
+	page: Page,
+	route: Route,
+	slotId: string,
+	bid: PartnerBid,
+): Promise<void> {
+	const body: unknown = route.request().postDataJSON();
+	const requests =
+		typeof body === "object" &&
+		body !== null &&
+		"BidRequests" in body &&
+		Array.isArray(body.BidRequests)
+			? body.BidRequests
+			: [];
+	const asked = requests.find(
+		(r: unknown) =>
+			typeof r === "object" &&
+			r !== null &&
+			"PlacementId" in r &&
+			r.PlacementId === slotId,
+	);
+	const bids =
+		typeof asked === "object" && asked !== null && "CallbackId" in asked
+			? [
+					{
+						requestId: asked.CallbackId,
+						cpm: bid.cpm,
+						width: bid.w,
+						height: bid.h,
+						cur: bid.cur,
+						cmpId: "e2e-programmatic",
+						ad: "<p>Programmatic e2e ad</p>",
+					},
+				]
+			: [];
+	return route.fulfill({
+		status: 200,
+		contentType: "application/json",
+		headers: {
+			"access-control-allow-origin": new URL(page.url()).origin,
+			"access-control-allow-credentials": "true",
+		},
+		body: JSON.stringify({ source: { aid: 0 }, bids }),
+	});
+}
+
 test.describe("ads", () => {
 	test("a direct-sold ad renders in a sandboxed frame and counts as one win", async ({
 		page,
@@ -175,8 +264,10 @@ test.describe("ads", () => {
 		).toBeVisible();
 		await expect(ownRow.getByText("Won", { exact: true })).toBeVisible();
 		await expect(ownRow.getByText("Direct", { exact: true })).toBeVisible();
-		// A direct-sold win has no market price: it stays out of the average
-		await expect(statTile(page, AVG_CPM_LABEL)).toHaveText("—");
+		// Only our server won, so the average is its CPM, not a dash
+		const avgCpm = statTile(page, AVG_CPM_LABEL);
+		await expect(avgCpm).toContainText(OWN_AD.cpm.toFixed(2));
+		await expect(avgCpm).toContainText("USD");
 		const sizes = api.calls
 			.filter((c) => c.startsWith("GET /api/bid?"))
 			.map((c) =>
@@ -185,62 +276,78 @@ test.describe("ads", () => {
 		expect(sizes).toContain(BOX_SIZE);
 	});
 
-	test("a programmatic win sets the average CPM and its currency fits a phone tile", async ({
+	test("the 300×250 box asks Bidmatic through the real adapter, with the test source", async ({
+		page,
+		api,
+	}) => {
+		const bidmatic = page.waitForRequest((request) =>
+			request.url().startsWith(BIDMATIC_AUCTION),
+		);
+		await openAdDemo(page, api);
+
+		const request = await bidmatic;
+		expect(request.method()).toBe("POST");
+		// The adapter sends the `source` param as `Aid`, one entry per asked slot
+		const body: { BidRequests: Array<{ Aid: number; PlacementId: string }> } =
+			request.postDataJSON();
+		expect(
+			body.BidRequests.map(({ Aid, PlacementId }) => ({ Aid, PlacementId })),
+		).toEqual([
+			{ Aid: BIDMATIC_TEST_SOURCE, PlacementId: "ad-right-bidmatic" },
+		]);
+		// The route handler records the block after the `request` event, so poll for it
+		await expect
+			.poll(() => api.blockedPartners)
+			.toContain(new URL(BIDMATIC_AUCTION).hostname);
+	});
+
+	test("a Bidmatic bid that comes after our ad has won the box does not take the win away", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/bid", boxOnly);
+		const table = page.getByRole("main").getByRole("table");
+		const row = (bidder: string) =>
+			table
+				.getByRole("row")
+				.filter({ has: page.getByRole("rowheader", { name: bidder }) });
+		const ownWin = row("AdTell ad").getByText("Won", { exact: true });
+		await page.route(BIDMATIC_AUCTION, async (route) => {
+			await ownWin.waitFor();
+			await answerWithBid(page, route, "ad-right-bidmatic", LATE_BID);
+		});
+		await openAdDemo(page, api);
+
+		await expect(
+			row("Bidmatic").getByText("Lost to an AdTell ad", { exact: true }),
+		).toBeVisible({ timeout: AUCTION_DONE_MS });
+		await expect(ownWin).toBeVisible();
+		await expect(statTile(page, "Wins")).toHaveText("1");
+		await expect(statTile(page, AVG_CPM_LABEL)).toContainText(
+			OWN_AD.cpm.toFixed(2),
+		);
+	});
+
+	test("a programmatic win counts in the average CPM and its currency fits a phone tile", async ({
 		page,
 		api,
 	}) => {
 		api.set("GET /api/bid", boxOnly);
 		// Wins over the fixture's partner block: page routes are checked before context routes.
 		// The adapter posts text/plain (a simple CORS request), so there is no preflight to answer.
-		await page.route(ADTELLIGENT_AUCTION, (route) => {
-			const body: unknown = route.request().postDataJSON();
-			const requests =
-				typeof body === "object" &&
-				body !== null &&
-				"BidRequests" in body &&
-				Array.isArray(body.BidRequests)
-					? body.BidRequests
-					: [];
-			const banner = requests.find(
-				(r: unknown) =>
-					typeof r === "object" &&
-					r !== null &&
-					"PlacementId" in r &&
-					r.PlacementId === "ad-top-adtelligent",
-			);
-			const bids =
-				typeof banner === "object" && banner !== null && "CallbackId" in banner
-					? [
-							{
-								requestId: banner.CallbackId,
-								cpm: PROGRAMMATIC_BID.cpm,
-								width: PROGRAMMATIC_BID.w,
-								height: PROGRAMMATIC_BID.h,
-								cur: PROGRAMMATIC_BID.cur,
-								cmpId: "e2e-programmatic",
-								ad: "<p>Programmatic e2e ad</p>",
-							},
-						]
-					: [];
-			const origin = new URL(page.url()).origin;
-			return route.fulfill({
-				status: 200,
-				contentType: "application/json",
-				headers: {
-					"access-control-allow-origin": origin,
-					"access-control-allow-credentials": "true",
-				},
-				body: JSON.stringify({ source: { aid: 0 }, bids }),
-			});
-		});
+		await page.route(ADTELLIGENT_AUCTION, (route) =>
+			answerWithBid(page, route, "ad-top-adtelligent", PROGRAMMATIC_BID),
+		);
 		await openAdDemo(page, api);
 
 		await expect(statTile(page, "Wins")).toHaveText("2", {
 			timeout: AUCTION_DONE_MS,
 		});
-		// One direct-sold win, one programmatic: the average is the programmatic price only
+		// One direct-sold win, one programmatic: the average counts both
 		const avgCpm = statTile(page, AVG_CPM_LABEL);
-		await expect(avgCpm).toContainText(String(PROGRAMMATIC_BID.cpm));
+		await expect(avgCpm).toContainText(
+			((OWN_AD.cpm + PROGRAMMATIC_BID.cpm) / 2).toFixed(2),
+		);
 		await expect(avgCpm).toContainText(PROGRAMMATIC_BID.cur);
 		// The «Direct» chip marks only the own server's win, not the programmatic one
 		const table = page.getByRole("main").getByRole("table");
@@ -256,12 +363,12 @@ test.describe("ads", () => {
 			programmaticWin.getByText("Direct", { exact: true }),
 		).toHaveCount(0);
 
-		// The average and its currency fit the narrowest tile, not "1.25 U…"
+		// The average and its currency fit the narrowest tile, not "3.13 U…"
 		await page.setViewportSize(PHONE_VIEWPORT);
 		expect(await avgCpm.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
 			false,
 		);
-		// The label takes the lines it needs instead of being cut to «Avg programmat…»
+		// The label takes the lines it needs instead of being cut to «Avg winni…»
 		const label = page
 			.getByRole("main")
 			.getByRole("term")
@@ -509,35 +616,72 @@ test.describe("ads", () => {
 		).toHaveCount(0);
 	});
 
-	for (const path of [
-		"/login",
-		"/advertise",
-		"/about",
-		"/privacy",
-		"/no-such-page",
-		"/news",
-	]) {
-		test(`a guest on ${path} never downloads Prebid`, async ({ page }) => {
-			const prebidRequests = countPrebidRequests(page);
-			await openAndSettleAds(page, path);
-			expect(prebidRequests()).toBe(0);
-			expect(await prebidLoaded(page)).toBe(false);
-		});
-	}
-
-	test("a signed-in user on /stats never downloads Prebid", async ({
-		page,
-		api,
-	}) => {
-		await signIn(page, api);
-		// Statistics asks for its rows as soon as it opens; whether that lands before the test
-		// ends is a race, so it gets an answer (an empty table) instead of an unmocked request.
-		api.set("GET /api/analytics/stats", { status: 200, body: [] });
+	test("a guest on /news never downloads Prebid", async ({ page }) => {
 		const prebidRequests = countPrebidRequests(page);
-		await openAndSettleAds(page, "/stats");
+		await openAndSettleAds(page, "/news");
 		expect(prebidRequests()).toBe(0);
 		expect(await prebidLoaded(page)).toBe(false);
 	});
+
+	for (const { path, signedIn } of HOUSE_PAGES) {
+		test(`${path} shows two house ads from our own server: no partner, no Prebid, no cookie`, async ({
+			page,
+			api,
+			baseURL,
+		}) => {
+			if (signedIn) await signIn(page, api);
+			// The tools ask for their own rows as they open; an empty answer keeps them quiet
+			api.set("GET /api/analytics/stats", { status: 200, body: [] });
+			api.set("GET /api/adserver/line-items", {
+				status: 200,
+				body: { items: [] },
+			});
+			api.set("GET /api/bid", ownAdAtAskedSize);
+			await page.context().addCookies([{ ...SITE_COOKIE, url: baseURL ?? "" }]);
+			const bidCookies: Array<string | undefined> = [];
+			page.on("request", (request) => {
+				if (new URL(request.url()).pathname !== "/api/bid") return;
+				void request.allHeaders().then((h) => bidCookies.push(h.cookie));
+			});
+			const prebidRequests = countPrebidRequests(page);
+
+			await openAndSettleAds(page, path);
+
+			for (const id of HOUSE_SLOT_IDS) {
+				await expect(
+					page.frameLocator(`#${id} iframe`).getByText("Own e2e ad", {
+						exact: true,
+					}),
+				).toBeVisible({ timeout: AD_WAIT_MS });
+			}
+			expect(api.count("GET /api/bid")).toBe(HOUSE_SLOT_IDS.length);
+			expect(bidCookies).toEqual([undefined, undefined]);
+			expect(prebidRequests()).toBe(0);
+			expect(await prebidLoaded(page)).toBe(false);
+			expect(api.blockedPartners).toEqual([]);
+		});
+	}
+
+	for (const status of [204, 500]) {
+		test(`a house slot whose ad server answers ${status} says «No ad right now» at full size`, async ({
+			page,
+			api,
+		}) => {
+			api.set("GET /api/bid", { status });
+			await openAndSettleAds(page, "/login");
+
+			for (const id of HOUSE_SLOT_IDS) {
+				await expect(
+					slot(page, id).getByText("No ad right now", { exact: true }),
+				).toBeVisible({ timeout: AD_WAIT_MS });
+				const box = await slot(page, id).boundingBox();
+				// The banner keeps its height: nothing under it moves
+				expect(box?.height ?? 0).toBeGreaterThanOrEqual(
+					HOUSE_BANNER_MIN_HEIGHT,
+				);
+			}
+		});
+	}
 
 	test("the feed downloads Prebid exactly once", async ({ page }) => {
 		const prebidRequests = countPrebidRequests(page);
@@ -546,7 +690,7 @@ test.describe("ads", () => {
 		expect(await prebidLoaded(page)).toBe(true);
 	});
 
-	for (const path of ["/", "/news/e2e-1"]) {
+	for (const path of ["/", "/news/e2e-1", "/about"]) {
 		test(`a first load of ${path} starts the Prebid download before the ad module, once`, async ({
 			page,
 			api,
@@ -556,12 +700,7 @@ test.describe("ads", () => {
 				status: 200,
 				body: { url: "https://news.example/1", html: "<p>Article body</p>" },
 			});
-			const requests: string[] = [];
-			page.on("request", (request) => {
-				const { pathname } = new URL(request.url());
-				if (pathname === PREBID_PATH) requests.push("prebid");
-				else if (AD_MODULE_CHUNK.test(pathname)) requests.push("ad module");
-			});
+			const requests = recordAdRequests(page);
 			await openAndSettleAds(page, path);
 
 			// Without the preload the ad module asks for the file, so it would come second; a second
@@ -573,6 +712,18 @@ test.describe("ads", () => {
 			expect(await prebidLoaded(page)).toBe(true);
 		});
 	}
+
+	test("a first load of /advertise downloads Prebid once, after the ad module, and runs the auction", async ({
+		page,
+		api,
+	}) => {
+		const requests = recordAdRequests(page);
+		await openAndSettleAds(page, "/advertise");
+		expect(requests).toEqual(["ad module", "prebid"]);
+		await expect
+			.poll(() => api.blockedPartners)
+			.toContain(new URL(BIDMATIC_AUCTION).hostname);
+	});
 
 	test("leaving the feed for /login right after the first load keeps one Prebid download and no page error", async ({
 		page,
@@ -597,30 +748,54 @@ test.describe("ads", () => {
 		expect(pageErrors).toEqual([]);
 	});
 
-	test("a cold Ad Demo downloads Prebid once on open, and Start auction runs", async ({
+	test("a cold Ad Demo downloads Prebid once on open, runs its auction, and Run again runs", async ({
 		page,
 		api,
 	}) => {
 		api.set("GET /api/bid", boxOnly);
 		const prebidRequests = countPrebidRequests(page);
 		await openAdDemo(page, api);
-		const start = page.getByRole("button", { name: "Start auction" });
-		await expect(start).toBeEnabled({ timeout: AUCTION_DONE_MS });
+		const runAgain = page.getByRole("button", { name: RUN_AGAIN, exact: true });
+		await expect(runAgain).toBeEnabled({ timeout: AUCTION_DONE_MS });
 		expect(prebidRequests()).toBe(1);
 		expect(await prebidLoaded(page)).toBe(true);
 
-		await start.click();
-		// The run is over when the button is back; it must not have failed, nor fetched the file again
-		await expect(start).toBeEnabled({ timeout: AUCTION_DONE_MS });
+		const bidCalls = () =>
+			api.calls.filter((c) => c.startsWith("GET /api/bid?")).length;
+		const bidsBefore = bidCalls();
+		await runAgain.click();
+		// The first auction already filled the box, so only new requests prove the click ran one
+		await expect.poll(bidCalls).toBeGreaterThan(bidsBefore);
+		// The button comes back once the run is queued (not when its bids are in): no error, no second download
+		await expect(runAgain).toBeEnabled({ timeout: AUCTION_DONE_MS });
 		await expect(
 			page.getByText("The auction did not finish. Try again."),
 		).toHaveCount(0);
-		await expect(
-			slot(page, "ad-right-bidmatic").getByTitle("Advertisement", {
-				exact: true,
-			}),
-		).toBeAttached({ timeout: AUCTION_DONE_MS });
 		expect(prebidRequests()).toBe(1);
+	});
+
+	test("a blocked Prebid file on Ad Demo offers «Reload page», not «Initializing…»", async ({
+		page,
+		api,
+	}) => {
+		await page.route(
+			(url) => url.pathname === PREBID_PATH,
+			(route) => route.abort("blockedbyclient"),
+		);
+		await openAdDemo(page, api);
+
+		await expect(
+			page.getByText(
+				"The ad module did not load. Reload the page to try again.",
+				{ exact: true },
+			),
+		).toBeVisible({ timeout: AUCTION_DONE_MS });
+		await expect(
+			page.getByRole("button", { name: "Reload page", exact: true }),
+		).toBeEnabled();
+		await expect(page.getByText("Initializing…", { exact: true })).toHaveCount(
+			0,
+		);
 	});
 
 	test("from /login to the feed in the app, Prebid is downloaded then, once", async ({

@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Google test ad</title>
+<style>html, body { margin: 0; background: transparent; }</style>
+<div id="google-test-ad" style="width: 300px; height: 250px"></div>
+<script>
+  // Google's tag for the Ad Demo test ad (src/features/ads/GoogleTestAd.tsx). The values below
+  // repeat src/features/ads/googleAd.ts; src/test/googleAdPage.test.ts keeps them in step.
+  // Every global is reached through `window` and `document`, so that test can run this script.
+  (() => {
+    const ADS_ORIGIN = "https://adtell-ads.vercel.app";
+    const SITE_ORIGIN = "https://adtell-react-app.vercel.app";
+    // Only in a frame on the ads origin. On the site's own origin Google's tag would share the
+    // site's cookies and storage; opened as a page there is nobody to show the ad to.
+    if (window.location.origin !== ADS_ORIGIN || window.top === window) return;
+
+    const PREFIX = "adtell:google-ad:";
+    const UNIT = "/6355419/Travel/Europe/France/Paris";
+    const SLOT_ID = "google-test-ad";
+    const WAIT_MS = 8000;
+
+    // Always to the site's origin: if another page frames this one, it learns nothing
+    const say = (state) => window.parent.postMessage(PREFIX + state, SITE_ORIGIN);
+    let timer;
+    const wait = () => {
+      window.clearTimeout(timer);
+      say("loading");
+      timer = window.setTimeout(() => say("blocked"), WAIT_MS);
+    };
+    const tag = () => window.googletag;
+    const queue = (fn) => tag().cmd.push(fn);
+
+    window.googletag = window.googletag || { cmd: [] };
+    wait();
+    const script = document.createElement("script");
+    script.src = "https://securepubads.g.doubleclick.net/tag/js/gpt.js";
+    script.async = true;
+    script.onerror = () => {
+      window.clearTimeout(timer);
+      say("blocked");
+    };
+    document.head.append(script);
+
+    queue(() => {
+      const pubads = tag().pubads();
+      pubads.setPrivacySettings({ nonPersonalizedAds: true });
+      tag().defineSlot(UNIT, [300, 250], SLOT_ID).addService(pubads);
+      pubads.addEventListener("slotRenderEnded", (event) => {
+        window.clearTimeout(timer);
+        say(event.isEmpty ? "empty" : "shown");
+      });
+      tag().enableServices();
+      tag().display(SLOT_ID);
+    });
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== SITE_ORIGIN || event.source !== window.parent) return;
+      if (event.data !== PREFIX + "refresh") return;
+      wait();
+      queue(() => tag().pubads().refresh());
+    });
+  })();
+</script>

@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/store/auth";
 import AdvertiserLayout from "./AdvertiserLayout";
+import AuthLayout from "./AuthLayout";
 import { NAV_TEXT } from "./nav/navText";
 import ReaderLayout from "./ReaderLayout";
 import { MAIN_CONTENT_ID } from "./SkipLink";
@@ -31,13 +32,18 @@ function renderShell(shell: ReactElement, path: string) {
 
 const SHELLS = [
 	{ name: "reader shell", shell: <ReaderLayout />, path: "/" },
-	{ name: "auth shell", shell: <ReaderLayout />, path: "/login" },
+	{ name: "auth shell", shell: <AuthLayout />, path: "/login" },
 	{
-		name: "reader shell without ads",
-		shell: <ReaderLayout ads={false} />,
-		path: "/advertise",
+		name: "reader shell with house slots",
+		shell: <ReaderLayout ads="house" />,
+		path: "/privacy",
 	},
-	{ name: "advertiser shell", shell: <AdvertiserLayout />, path: "/stats" },
+	{ name: "advertiser shell", shell: <AdvertiserLayout />, path: "/ads/demo" },
+	{
+		name: "advertiser shell with house slots",
+		shell: <AdvertiserLayout houseAds />,
+		path: "/stats",
+	},
 ] as const;
 
 beforeEach(() => {

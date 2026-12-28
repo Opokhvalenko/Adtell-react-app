@@ -110,10 +110,13 @@ function immutableSources(vercelJson: string): RegExp[] {
 }
 
 /**
- * The one HTML file with inline scripts besides the app shell: ad creatives run there, under its
- * own permissive, sandboxed policy in vercel.json (see modules/prebid.auction.js, AD_FRAME_SRC).
+ * The HTML files with inline scripts besides the app shell, each under its own permissive policy
+ * in vercel.json: ad creatives run in the sandboxed ad frame (modules/prebid.auction.js,
+ * AD_FRAME_SRC), and Google's tag in the Google ad page (src/features/ads/googleAd.ts).
  */
 export const AD_FRAME_HTML = "ad-frame.html";
+export const GOOGLE_AD_HTML = "google-ad.html";
+const OWN_POLICY_HTML = [AD_FRAME_HTML, GOOGLE_AD_HTML];
 
 const SCRIPT_TAG = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 const SRC_ATTRIBUTE = /\ssrc\s*=/i;
@@ -151,8 +154,8 @@ function checkInlineScripts(
 	const problems: string[] = [];
 	const shell = path.join(distDir, "index.html");
 	if (!fs.existsSync(shell)) return ["index.html is missing"];
-	if (!files.includes(AD_FRAME_HTML))
-		problems.push(`${AD_FRAME_HTML} is missing`);
+	for (const html of OWN_POLICY_HTML)
+		if (!files.includes(html)) problems.push(`${html} is missing`);
 
 	// Raw file text, never normalised: the hash covers indentation and line endings
 	const scripts = inlineScripts(fs.readFileSync(shell, "utf8"));
@@ -183,7 +186,7 @@ function checkInlineScripts(
 	}
 
 	for (const html of files.filter((f) => f.endsWith(".html"))) {
-		if (html === "index.html" || html === AD_FRAME_HTML) continue;
+		if (html === "index.html" || OWN_POLICY_HTML.includes(html)) continue;
 		if (
 			inlineScripts(fs.readFileSync(path.join(distDir, html), "utf8")).length >
 			0

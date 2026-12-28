@@ -1,10 +1,10 @@
-import { Check } from "lucide-react";
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuctionForSlots } from "@/lib/ads/boot";
 import { cn } from "@/lib/cn";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import AdSlot from "./ads/AdSlot";
+import HouseAd from "./ads/HouseAd";
 import {
 	bannerSizesFor,
 	INLINE_SLOT_ID,
@@ -15,93 +15,39 @@ import {
 	SIDEBARS_QUERY,
 	TOP_SLOT_ID,
 } from "./ads/placements";
+import { AD_REGION_TEXT } from "./ads/regionText";
 import Footer from "./Footer";
 import Header from "./Header";
-import { Logo } from "./Logo";
 import PageOutlet from "./PageOutlet";
 import SkipLink, { MAIN_CONTENT_CLASS, MAIN_CONTENT_ID } from "./SkipLink";
 
-/** Names of the ad landmarks, so a screen-reader user can tell them apart and skip them. */
-export const AD_REGION_TEXT = {
-	top: "Top ad",
-	side: "Ads",
-	more: "More ads",
-} as const;
-
-export const AUTH_TEXT = {
-	lead: "News with a live ad auction next to the stories.",
-	benefits: [
-		"Read full articles from the feed",
-		"Run a live header-bidding auction",
-		"See the site's ad event stats",
-	],
-} as const;
-
-/** Sign in and sign up: brand and reasons on the left, the form on the right (one column on phones). */
-function AuthShell() {
-	return (
-		<div className="min-h-screen flex flex-col">
-			<SkipLink />
-			<Header />
-			<main
-				id={MAIN_CONTENT_ID}
-				tabIndex={-1}
-				className={cn(
-					"mx-auto grid w-full max-w-5xl flex-1 items-center gap-6 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-16",
-					MAIN_CONTENT_CLASS,
-				)}
-			>
-				{/* One logo and one tagline at every width: centred above the card on phones */}
-				<section className="text-center lg:text-left">
-					<Logo className="justify-center text-xl lg:justify-start" />
-					<p className="mt-3 text-sm text-muted lg:mt-4 lg:text-2xl lg:font-semibold lg:tracking-tight lg:text-fg">
-						{AUTH_TEXT.lead}
-					</p>
-					<ul className="mt-6 hidden space-y-3 text-sm text-muted lg:block">
-						{AUTH_TEXT.benefits.map((benefit) => (
-							<li key={benefit} className="flex items-center gap-2">
-								<Check
-									aria-hidden="true"
-									className="size-4 shrink-0 text-accent"
-								/>
-								{benefit}
-							</li>
-						))}
-					</ul>
-				</section>
-				<div className="w-full">
-					<div className="card mx-auto w-full max-w-sm p-6 sm:p-8">
-						<PageOutlet />
-					</div>
-				</div>
-			</main>
-			<Footer />
-		</div>
-	);
-}
-
 type ReaderLayoutProps = {
-	/** False for pages that sell or explain the slots (Advertise, 404): no slots, no auction, no Prebid download. */
-	ads?: boolean;
+	/**
+	 * `auction`: the Prebid slots (feed, story, Advertise, About). `house`: two slots that ask only
+	 * our own ad server (Privacy, 404), so no auction runs and Prebid is not downloaded.
+	 */
+	ads?: "auction" | "house";
 };
 
-/** The reader shell: feed, articles, sign-in pages, Advertise and 404. The only shell with ad slots. */
-export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
+/** The reader shell: feed, stories, Advertise, About, Privacy and 404. */
+export default function ReaderLayout({
+	ads: adKind = "auction",
+}: ReaderLayoutProps) {
 	const { pathname } = useLocation();
-	const onAuthPage = pathname === "/login" || pathname === "/register";
+	const auction = adKind === "auction";
 	const wideForRightAd = useMediaQuery(SIDEBARS_QUERY);
 	const wideForLeftAd = useMediaQuery(LEFT_SIDEBAR_QUERY);
-	// Without ads the page keeps the narrow column at every width: no side columns to make room for
-	const hasRightAd = ads && wideForRightAd;
-	const hasLeftAd = ads && wideForLeftAd;
+	// With house slots the page keeps the narrow column at every width: no side columns to make room for
+	const hasRightAd = auction && wideForRightAd;
+	const hasLeftAd = auction && wideForLeftAd;
 	// Chosen once: a new size on resize would empty the slot, and nothing re-runs the auction
 	const [bannerSizes] = useState(() =>
 		bannerSizesFor(typeof window === "undefined" ? 0 : window.innerWidth),
 	);
 
-	const hasInlineSlot = ads && !hasRightAd && pathname !== "/";
+	const hasInlineSlot = auction && !hasRightAd && pathname !== "/";
 	useAuctionForSlots(
-		onAuthPage || !ads
+		!auction
 			? ""
 			: [
 					TOP_SLOT_ID,
@@ -113,8 +59,6 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 					.join(" "),
 	);
 
-	if (onAuthPage) return <AuthShell />;
-
 	return (
 		<div className="min-h-screen flex flex-col">
 			<SkipLink />
@@ -122,7 +66,8 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 			<Header />
 
 			{/* Its own landmark: between <header> and <main> the ad would sit outside any */}
-			{ads && (
+			{!auction && <HouseAd placement="top" />}
+			{auction && (
 				<aside
 					aria-label={AD_REGION_TEXT.top}
 					// Below ad-fit the phone banner needs the gutters (index.css)
@@ -140,8 +85,8 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 						!hasLeftAd &&
 						"grid max-w-7xl grid-ads-right items-start gap-10",
 					// Ad pages keep the header's width without the right ad too, so the page starts
-					// at the header's edge; pages without ads (Advertise, 404) stay a centred column
-					!hasRightAd && (ads ? "max-w-7xl" : "max-w-5xl"),
+					// at the header's edge; pages with house slots (Privacy, 404) stay a centred column
+					!hasRightAd && (auction ? "max-w-7xl" : "max-w-5xl"),
 				)}
 			>
 				{hasLeftAd && (
@@ -174,6 +119,7 @@ export default function ReaderLayout({ ads = true }: ReaderLayoutProps) {
 				</div>
 			)}
 
+			{!auction && <HouseAd placement="bottom" />}
 			<Footer />
 		</div>
 	);

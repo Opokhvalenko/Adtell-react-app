@@ -11,28 +11,29 @@ export interface BidInfo {
 	 * never explained by a newer round's winner.
 	 */
 	round: number;
+	/** The auction the event came from; an event without one is placed by its order alone. */
+	auctionId?: string;
 }
 
 /** What one bid or win event says about a row. */
 export type BidUpdate = Pick<
 	BidInfo,
-	"adapter" | "cpm" | "currency" | "adUnitCode"
+	"adapter" | "cpm" | "currency" | "adUnitCode" | "auctionId"
 >;
 
 export type AuctionSummary = {
 	bids: number;
 	/** Every win, AdTell (direct-sold) ones included. */
 	wins: number;
-	/** Wins of our own ad server: sold directly, so their CPM (often 0) is not a market price. */
-	directWins: number;
 	/**
-	 * Average CPM of the programmatic wins; `null` before the first one, when only AdTell ads
-	 * won, or across currencies.
+	 * Average CPM of all wins, our own server's included: it wins every slot it fills, so
+	 * leaving it out would leave the tile empty on most auctions. Its CPM may be 0, and then
+	 * so is the average. `null` before the first win or across currencies.
 	 */
 	avgWinCpm: number | null;
-	/** The currency of the programmatic wins (upper case); `null` when there is no average. */
+	/** The currency of the wins (upper case); `null` when there is no average. */
 	winCurrency: string | null;
-	/** The programmatic wins are in different currencies, so they have no average. */
+	/** The wins are in different currencies, so they have no average. */
 	mixedCurrencies: boolean;
 };
 
@@ -60,11 +61,37 @@ function withoutSlotWinner(rows: BidInfo[], update: BidUpdate): BidInfo[] {
 		);
 }
 
+/** A row of the slot's current round from the same auction as `update`, if there is one. */
+function sameAuctionRow(
+	rows: BidInfo[],
+	update: BidUpdate,
+): BidInfo | undefined {
+	if (!update.auctionId) return undefined;
+	const current = latestRound(rows, update.adUnitCode);
+	return rows.find(
+		(b) =>
+			b.adUnitCode === update.adUnitCode &&
+			b.round === current &&
+			b.auctionId === update.auctionId,
+	);
+}
+
 /**
- * A bid response. If the slot already has a winner, the previous round is over and this
- * bid opens the next one. The row moves to the end: the table shows the newest first.
+ * A bid response. In one auction a bidder can answer after an ad has already won the slot (our
+ * own ad is drawn without waiting for the bidders), so a bid of the same auction joins the round
+ * and the win stays. Any other bid in a slot with a winner opens the next round. The row moves
+ * to the end: the table shows the newest first.
  */
 export function recordBid(rows: BidInfo[], bid: BidUpdate): BidInfo[] {
+	const sameAuction = sameAuctionRow(rows, bid);
+	if (sameAuction) {
+		// The winner bids again: its row already says what was shown and at what price
+		if (rows.some((b) => sameRow(b, bid) && b.winner)) return rows;
+		return [
+			...rows.filter((b) => !sameRow(b, bid)),
+			{ ...bid, round: sameAuction.round, winner: false },
+		];
+	}
 	return [
 		...withoutSlotWinner(rows, bid),
 		{ ...bid, round: roundOf(rows, bid, "bid"), winner: false },
@@ -92,10 +119,21 @@ export function recordWin(rows: BidInfo[], win: BidUpdate): BidInfo[] {
 	];
 }
 
+/** Every row that names its auction names another one than `update` does. */
+function isFromOtherAuction(rows: BidInfo[], update: BidUpdate): boolean {
+	const named = rows.filter((b) => b.auctionId);
+	return (
+		Boolean(update.auctionId) &&
+		named.length > 0 &&
+		named.every((b) => b.auctionId !== update.auctionId)
+	);
+}
+
 /**
  * The slot's current round, or the next one when the current one is over: it has a winner,
  * or, for a bid, this bidder already bid in it (a bidder bids once per round, so the last
- * round ended with no win). A win after its own bid stays in the bid's round.
+ * round ended with no win), or, for a win, its rows are all from other auctions. A win after
+ * its own bid stays in the bid's round.
  */
 function roundOf(
 	rows: BidInfo[],
@@ -103,12 +141,13 @@ function roundOf(
 	event: "bid" | "win",
 ): number {
 	const current = latestRound(rows, update.adUnitCode);
-	const roundEnded = rows.some(
-		(b) =>
-			b.adUnitCode === update.adUnitCode &&
-			(b.winner ||
-				(event === "bid" && sameRow(b, update) && b.round === current)),
-	);
+	const inSlot = rows.filter((b) => b.adUnitCode === update.adUnitCode);
+	const inRound = inSlot.filter((b) => b.round === current);
+	const roundEnded =
+		inSlot.some((b) => b.winner) ||
+		(event === "bid"
+			? inRound.some((b) => sameRow(b, update))
+			: isFromOtherAuction(inRound, update));
 	return roundEnded ? current + 1 : current;
 }
 
@@ -127,18 +166,16 @@ export function lossReason(bid: BidInfo, bids: BidInfo[]): LossReason | null {
 /** CPM is a price per 1000 impressions, so the tiles show an average, not a "revenue" sum. */
 export function summarizeBids(bids: BidInfo[]): AuctionSummary {
 	const won = bids.filter((b) => b.winner);
-	const programmatic = won.filter((b) => b.adapter !== OWN_AD_SERVER_BIDDER);
-	const currencies = new Set(programmatic.map((b) => b.currency.toUpperCase()));
+	const currencies = new Set(won.map((b) => b.currency.toUpperCase()));
 	const mixedCurrencies = currencies.size > 1;
 	const [winCurrency = null] = mixedCurrencies ? [] : currencies;
 	const avgWinCpm =
-		programmatic.length && !mixedCurrencies
-			? programmatic.reduce((sum, b) => sum + b.cpm, 0) / programmatic.length
+		won.length && !mixedCurrencies
+			? won.reduce((sum, b) => sum + b.cpm, 0) / won.length
 			: null;
 	return {
 		bids: bids.length,
 		wins: won.length,
-		directWins: won.length - programmatic.length,
 		avgWinCpm,
 		winCurrency,
 		mixedCurrencies,

@@ -2,10 +2,21 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { config as middlewareConfig } from "../../middleware";
+import {
+	GOOGLE_AD_ORIGIN,
+	GOOGLE_AD_PARENT_ORIGIN,
+	GOOGLE_AD_SRC,
+} from "../features/ads/googleAd";
 
 type VercelConfig = {
 	regions?: string[];
 	rewrites?: Array<{ source: string; destination: string }>;
+	redirects?: Array<{
+		source: string;
+		destination: string;
+		permanent?: boolean;
+		has?: Array<{ type: string; value?: string }>;
+	}>;
 	headers?: Array<{
 		source: string;
 		headers: Array<{ key: string; value: string }>;
@@ -72,6 +83,9 @@ const SPA_PATHS = [
 	"/AD-FRAME.HTML",
 	"/ad-frame.html/",
 	"/ad-frame.htmlx",
+	// nor the Google ad page
+	"/GOOGLE-AD.HTML",
+	"/google-ad.html/",
 	// not the backend paths either
 	"/apis",
 	"/create-lineitem/x",
@@ -90,16 +104,18 @@ const BACKEND_PATHS = [
 	"/create-lineitem",
 ];
 const AD_FRAME = "/ad-frame.html";
+const GOOGLE_AD = new URL(GOOGLE_AD_SRC).pathname;
 /**
  * The production origin, written in two vercel.json rules (it cannot read env vars). It must
  * change with the primary domain; the tests below keep both rules on the same value.
  */
 const SITE_ORIGIN = "https://adtell-react-app.vercel.app";
 const LINE_ITEM = "/create-lineitem";
-const ALL_PATHS = [...SPA_PATHS, ...BACKEND_PATHS, AD_FRAME];
+const ALL_PATHS = [...SPA_PATHS, ...BACKEND_PATHS, AD_FRAME, GOOGLE_AD];
 
 const spaCsp = directives(header("/", CSP));
 const adCsp = directives(header(AD_FRAME, CSP));
+const googleCsp = directives(header(GOOGLE_AD, CSP));
 
 describe("which CSP each path gets (vercel.json)", () => {
 	it.each(ALL_PATHS)(
@@ -120,11 +136,11 @@ describe("which CSP each path gets (vercel.json)", () => {
 		},
 	);
 
-	it("only the exact ad frame path gets the permissive creative policy", () => {
+	it("only the exact ad frame and Google ad paths get a permissive ad policy", () => {
 		const permissive = ALL_PATHS.filter((p) =>
 			headerValues(p, CSP).some((v) => v.includes("'unsafe-inline'")),
 		);
-		expect(permissive).toEqual([AD_FRAME]);
+		expect(permissive).toEqual([AD_FRAME, GOOGLE_AD]);
 	});
 
 	it.each(ALL_PATHS)("%s gets the baseline headers, each once", (path) => {
@@ -142,7 +158,7 @@ describe("which CSP each path gets (vercel.json)", () => {
 	// Vercel sends `Access-Control-Allow-Origin: *` on static files unless a rule sets one (preview
 	// of PR #123, 14.12). The site's own files get its origin; proxied paths get none from the
 	// site, because there it would overwrite the backend's CORS answer.
-	it.each([...SPA_PATHS, AD_FRAME])(
+	it.each([...SPA_PATHS, AD_FRAME, GOOGLE_AD])(
 		"%s allows only the site's own origin",
 		(path) => {
 			expect(header(path, "Access-Control-Allow-Origin")).toBe(SITE_ORIGIN);
@@ -177,15 +193,18 @@ describe("app CSP (vercel.json)", () => {
 	});
 
 	it("still lets errors reach Sentry and bids reach the bidder", () => {
-		const connect = sources(spaCsp.get("connect-src"));
-		expect(connect).toContain("'self'");
-		expect(connect).toContain("https://*.ingest.de.sentry.io");
-		// The Adtelligent adapter rotates over three hosts (its endpoint list in
-		// public/prebid/prebid.js: "ghb" + ["", 1, 2] + ".adtelligent.com")
-		for (const host of ["ghb", "ghb1", "ghb2"]) {
-			expect(connect).toContain(`https://${host}.adtelligent.com`);
-		}
-		expect(connect).not.toContain("https:");
+		// The whole list, so a wildcard or an extra host cannot slip in next to the right ones
+		expect(sources(spaCsp.get("connect-src"))).toEqual([
+			"'self'",
+			"https://*.ingest.de.sentry.io",
+			// The Adtelligent adapter rotates over three hosts (its endpoint list in
+			// public/prebid/prebid.js: "ghb" + ["", 1, 2] + ".adtelligent.com")
+			"https://ghb.adtelligent.com",
+			"https://ghb1.adtelligent.com",
+			"https://ghb2.adtelligent.com",
+			// The Bidmatic adapter's one endpoint: https://adapter.bidmatic.io/bdm/auction
+			"https://adapter.bidmatic.io",
+		]);
 	});
 
 	it("frames only https documents: the ad frame, the line-item form, adUrl creatives", () => {
@@ -231,6 +250,66 @@ describe("ad frame CSP (vercel.json)", () => {
 		expect(adCsp.get("frame-ancestors")).toBe("'self'");
 		// an http:// image in a creative was upgraded under the page policy before; it still is
 		expect(adCsp.has("upgrade-insecure-requests")).toBe(true);
+	});
+});
+
+describe("Google ad page headers (vercel.json)", () => {
+	it("lets only the site frame it, and adds no sandbox: Google's tag needs its own origin", () => {
+		expect(googleCsp.get("frame-ancestors")).toBe(SITE_ORIGIN);
+		expect(googleCsp.has("sandbox")).toBe(false);
+		// frame-ancestors decides who may frame it; a SAMEORIGIN header would block the site
+		expect(headerValues(GOOGLE_AD, "X-Frame-Options")).toEqual([]);
+		// the same two origins as the Ad Demo component
+		expect(GOOGLE_AD_PARENT_ORIGIN).toBe(SITE_ORIGIN);
+		expect(new URL(GOOGLE_AD_SRC).origin).toBe(GOOGLE_AD_ORIGIN);
+	});
+
+	it("otherwise keeps the ad frame's policy: https only, no plugins, forms or <base>", () => {
+		const rest = (csp: Map<string, string>) =>
+			[...csp].filter(
+				([name]) => name !== "sandbox" && name !== "frame-ancestors",
+			);
+		expect(rest(googleCsp)).toEqual(rest(adCsp));
+	});
+});
+
+describe("the second address serves only the Google ad page (vercel.json)", () => {
+	const ADS_HOST = new URL(GOOGLE_AD_ORIGIN).host;
+	const redirects = config.redirects ?? [];
+	const redirect = redirects[0];
+	/** Where a path on the ads host goes, or undefined when it is served there. */
+	const target = (path: string) => {
+		const match = new RegExp(`^${redirect?.source}$`).exec(path);
+		return match
+			? redirect?.destination.replace("$1", match[1] ?? "")
+			: undefined;
+	};
+
+	it("has one redirect, only on the ads host, and not a permanent one", () => {
+		expect(redirects).toHaveLength(1);
+		expect(redirect?.has).toEqual([{ type: "host", value: ADS_HOST }]);
+		expect(redirect?.permanent).toBe(false);
+	});
+
+	it.each([
+		"/",
+		"/login",
+		"/news/68e2cf52a1b2c3d4e5f60718",
+		"/api/feed",
+		"/api/",
+		"/create-lineitem",
+		"/public/x.css",
+		"/ad-frame.html",
+		"/prebid/prebid.js",
+		"/GOOGLE-AD.HTML",
+		"/google-ad.html/",
+		"/google-ad.htmlx",
+	])("%s on the ads host goes to the same path on the site", (path) => {
+		expect(target(path)).toBe(`${SITE_ORIGIN}${path}`);
+	});
+
+	it("/google-ad.html is served on the ads host", () => {
+		expect(target(GOOGLE_AD)).toBeUndefined();
 	});
 });
 

@@ -23,8 +23,7 @@ const SLOT_NAMES: ReadonlyMap<string, string> = new Map([
 const BIDDER_NAMES: ReadonlyMap<string, string> = new Map([
 	[OWN_AD_SERVER_BIDDER, "AdTell ad"],
 	["adtelligent", "Adtelligent"],
-	// Configured in the auction, but not requested today: kept so a future switch reads well
-	["bidmatic_local", "Bidmatic (test)"],
+	["bidmatic", "Bidmatic"],
 	["pokhvalenko_local", "Test bidder"],
 ]);
 

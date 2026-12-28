@@ -1,8 +1,9 @@
 import type { JSX } from "react";
 import { useEffect, useId, useMemo, useRef } from "react";
 import { ensureAdsModule, getAdsModule } from "@/lib/ads/window";
-import { cn } from "@/lib/cn";
 import { reportError } from "@/reporting/errors";
+import AdSlotBox, { AD_SLOT_TEXT } from "./AdSlotBox";
+import { parseSize } from "./placements";
 
 export type AdSlotProps = {
 	id?: string;
@@ -14,11 +15,6 @@ export type AdSlotProps = {
 	disableBadge?: boolean;
 };
 
-function parseSize(s: SizeStr) {
-	const [w, h] = s.split("x").map((n) => parseInt(n, 10));
-	return { w: Number.isFinite(w) ? w : 300, h: Number.isFinite(h) ? h : 250 };
-}
-
 function toTuple(s: SizeStr): SizeTuple {
 	const [w, h] = s.split("x").map(Number);
 	return [w, h] as SizeTuple;
@@ -27,10 +23,7 @@ function toTuple(s: SizeStr): SizeTuple {
 /** A module constant: `sizes` is an effect dependency, so a fresh default array would re-mount. */
 const DEFAULT_SIZES: SizeStr[] = ["300x250"];
 
-export const AD_SLOT_TEXT = {
-	label: "Advertisement",
-	empty: "No ad right now",
-} as const;
+export { AD_SLOT_TEXT };
 
 /**
  * From the slot showing until the module starts its auction on a cold, slow (Slow 4G) load:
@@ -169,30 +162,14 @@ export default function AdSlot({
 	}, [domId, sizes, type, fallbackMs]);
 
 	return (
-		<div
-			className={cn(
-				"relative inline-flex max-w-full flex-col items-center gap-1.5",
-				className,
-			)}
-		>
-			{!disableBadge && (
-				<span className="text-xs font-medium uppercase leading-none tracking-wider text-muted">
-					{AD_SLOT_TEXT.label}
-				</span>
-			)}
-			<div
-				id={domId}
-				ref={hostRef}
-				className={cn(
-					// content-box: the 1px frame sits outside the reserved size, as the module sizes it
-					"ad-slot box-content max-w-full rounded-control border border-border bg-surface",
-					"flex items-center justify-center text-center relative overflow-hidden",
-					// Below ad-fit the phone banner spans the screen (index.css): a side frame
-					// would push it 1 px past each edge, round corners would clip the creative
-					type === "banner" && "max-ad-fit:rounded-none max-ad-fit:border-x-0",
-				)}
-				style={{ width: first.w, height: first.h, minHeight: first.h }}
-			/>
-		</div>
+		<AdSlotBox
+			id={domId}
+			boxRef={hostRef}
+			width={first.w}
+			height={first.h}
+			banner={type === "banner"}
+			className={className}
+			disableBadge={disableBadge}
+		/>
 	);
 }

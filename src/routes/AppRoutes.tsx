@@ -10,12 +10,14 @@ import {
 	useRouteError,
 } from "react-router-dom";
 import AdvertiserLayout from "@/components/AdvertiserLayout";
+import AuthLayout from "@/components/AuthLayout";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import Loader from "@/components/Loader";
 import ReaderLayout from "@/components/ReaderLayout";
 import WakeUpNotice from "@/components/WakeUpNotice";
+import { cn } from "@/lib/cn";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
-import { nextTargetFrom } from "@/lib/redirect";
+import { hasPendingRedirect, nextTargetFrom } from "@/lib/redirect";
 import { reportError } from "@/reporting/errors";
 import { useAuth } from "@/store/auth";
 import NotFound from "./NotFound";
@@ -117,51 +119,109 @@ export function RouteError() {
 	return <ErrorScreen />;
 }
 
-/** Reader pages with ad slots (sign-in pages use the slot-free form shell inside the same layout). */
+/** Reader pages with the auction's ad slots. */
 const adPages: RouteObject[] = [
 	{ index: true, element: <Feed /> },
-	{
-		path: "login",
-		element: (
-			<PublicOnly>
-				<LoginForm />
-			</PublicOnly>
-		),
-	},
-	{
-		path: "register",
-		element: (
-			<PublicOnly>
-				<RegisterForm />
-			</PublicOnly>
-		),
-	},
 	{
 		// Guests read stories too; sign-in is only for the advertiser tools
 		path: "news/:id",
 		element: <ArticlePage />,
 	},
-];
-
-/** Reader pages without ad slots: no auction runs and the Prebid file is not downloaded. */
-const noAdPages: RouteObject[] = [
 	// Public: the page sells the slots, so a guest must see it without signing in
 	{ path: "advertise", element: <AdvertisePage /> },
-	// Static pages: nothing to sell next to them, and the privacy page must not start an auction
 	{ path: "about", element: <AboutPage /> },
+];
+
+/**
+ * Each form's own height from `lg` (rem, so it follows the text size): sign-in 412 px, sign-in
+ * with the continue notice 492 px, sign-up 528 px.
+ */
+const LOGIN_FORM_HEIGHT = "lg:min-h-[25.75rem]";
+const LOGIN_NOTICE_FORM_HEIGHT = "lg:min-h-[30.75rem]";
+const REGISTER_FORM_HEIGHT = "lg:min-h-[33rem]";
+
+/**
+ * From `lg` the auth columns are centred, so a card that grew when its form arrived would move
+ * the page. The box keeps the form's height while the session check or the form chunk loads;
+ * the e2e `auth-layout.spec.ts` fails if a form outgrows its height.
+ */
+function ReservedFormBox({
+	height,
+	children,
+}: {
+	height: string;
+	children: ReactElement;
+}) {
+	return (
+		<div className={cn("flex flex-col justify-center", height)}>
+			<Suspense fallback={<Loader />}>
+				<PublicOnly>{children}</PublicOnly>
+			</Suspense>
+		</div>
+	);
+}
+
+/** Sent here from a page that needs sign-in, the form has one more line: the continue notice. */
+function LoginRoute() {
+	const { state, search } = useLocation();
+	const height = hasPendingRedirect(state, search)
+		? LOGIN_NOTICE_FORM_HEIGHT
+		: LOGIN_FORM_HEIGHT;
+	return (
+		<ReservedFormBox height={height}>
+			<LoginForm />
+		</ReservedFormBox>
+	);
+}
+
+/** Sign in and sign up: their own shell, with house slots away from the form. */
+const authPages: RouteObject[] = [
+	{
+		path: "login",
+		element: <LoginRoute />,
+	},
+	{
+		path: "register",
+		element: (
+			<ReservedFormBox height={REGISTER_FORM_HEIGHT}>
+				<RegisterForm />
+			</ReservedFormBox>
+		),
+	},
+];
+
+/** Reader pages with house slots only: no auction runs and the Prebid file is not downloaded. */
+const houseAdPages: RouteObject[] = [
+	// The privacy page must not start the auction it describes
 	{ path: "privacy", element: <PrivacyPage /> },
 	// Inside the frame: the header stays, so the visitor still has every way out
 	{ path: "*", element: <NotFound /> },
 ];
 
-/** Signed-in tools; one RequireAuth for all of them, inside the shell, so the header stays. */
-const advertiserPages: RouteObject[] = [
+/** Signed-in tools with a form or private numbers: house slots only. */
+const advertiserToolPages: RouteObject[] = [
 	{ path: "stats", element: <StatsPage /> },
 	{ path: "ads/create", element: <CreateAdShadow /> },
 	{ path: "ads/mine", element: <MyAdsPage /> },
+];
+
+/** Signed-in pages that run their own auction slots. */
+const advertiserDemoPages: RouteObject[] = [
 	{ path: "ads/demo", element: <AdDemo /> },
 	...(ADS_DEBUG ? [{ path: "ads/debug", element: <AdsDebugPage /> }] : []),
 ];
+
+/** Each signed-in group checks the session inside its shell, so the header stays while it waits. */
+function signedInOnly(children: RouteObject[]): RouteObject {
+	return {
+		element: (
+			<RequireAuth>
+				<Outlet />
+			</RequireAuth>
+		),
+		children,
+	};
+}
 
 export const routes = [
 	{
@@ -170,19 +230,15 @@ export const routes = [
 		errorElement: <RouteError />,
 		children: [
 			{ element: <ReaderLayout />, children: adPages },
-			{ element: <ReaderLayout ads={false} />, children: noAdPages },
+			{ element: <AuthLayout />, children: authPages },
+			{ element: <ReaderLayout ads="house" />, children: houseAdPages },
+			{
+				element: <AdvertiserLayout houseAds />,
+				children: [signedInOnly(advertiserToolPages)],
+			},
 			{
 				element: <AdvertiserLayout />,
-				children: [
-					{
-						element: (
-							<RequireAuth>
-								<Outlet />
-							</RequireAuth>
-						),
-						children: advertiserPages,
-					},
-				],
+				children: [signedInOnly(advertiserDemoPages)],
 			},
 			...(ADS_DEBUG
 				? [{ path: "ads-debug", element: <Navigate to="/ads/debug" replace /> }]

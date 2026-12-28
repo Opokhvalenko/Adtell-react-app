@@ -30,6 +30,8 @@ export default defineConfig({
 		pool: "forks",
 		globals: true,
 		setupFiles: "src/test/setup.ts",
+		// CI has no .env, so the tests set the ad module themselves
+		env: { VITE_ADS_MODULE: "prebid" },
 		// A page test waits several times in a row (findBy / waitFor, 3 s each in setup.ts). On a
 		// busy machine two slow waits can pass Vitest's 5 s default; setup.test.ts fails if there is
 		// no room for several.

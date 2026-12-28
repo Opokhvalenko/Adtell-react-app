@@ -55,7 +55,7 @@ describe("link preview tags (index.html)", () => {
 
 	it("the description claims only what the site does", () => {
 		const description = meta("name", "description");
-		// One demand partner is asked; the own ad server is the other source of ads
+		// Two test partners are asked, not a list of adapters; the own ad server is the other source of ads
 		expect(description).not.toContain("multi-adapter");
 		expect(description).toContain("its own ad server");
 	});
