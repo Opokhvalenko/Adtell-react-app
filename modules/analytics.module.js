@@ -43,13 +43,13 @@ const MAX_CPM = 1000;
 const MAX_ADOMAINS = 10;
 const MAX_DOMAIN_CHARS = 253;
 
-/**
- * The Prebid events relayed to the backend. With `pageLoad`, the only names it stores: any other
- * name still gets 204 but is dropped.
- */
 /** The `adapter` every relayed Prebid event carries; Stats names it (`PREBID_ADAPTER` in `src/config/analytics.ts`). */
 export const PREBID_ADAPTER = "prebid";
 
+/**
+ * The Prebid events relayed to the backend. With `pageLoad` and `adModuleLoad`, the only names
+ * it stores: any other name still gets 204 but is dropped.
+ */
 export const PREBID_EVENTS = [
 	"auctionInit",
 	"auctionEnd",
@@ -383,9 +383,13 @@ export function initAnalytics(options = {}) {
 		scheduleFlush();
 	});
 
-	// Our renderer, not Prebid's, shows the winner, so it reports wins itself
-	// (`prebid.auction.js` `reportWin`)
 	window.__analytics = {
+		// The ad module calls it once per page, when it is ready for the first auction
+		adModuleLoad() {
+			emit({ event: "adModuleLoad" });
+		},
+		// Our renderer, not Prebid's, shows the winner, so it reports wins itself
+		// (`adWins.js` `reportWin`)
 		bidWon(extra = {}) {
 			emit({ ...extra, event: "bidWon" });
 		},
@@ -394,7 +398,7 @@ export function initAnalytics(options = {}) {
 	subscribeToPrebid();
 }
 
-/** Queues a custom event. The backend stores only `pageLoad` and `PREBID_EVENTS`; other names are dropped. */
+/** Queues a custom event. The backend stores only `pageLoad`, `adModuleLoad` and `PREBID_EVENTS`; other names are dropped. */
 export function track(name, payload = {}) {
 	emit({ ...payload, event: String(name) });
 }

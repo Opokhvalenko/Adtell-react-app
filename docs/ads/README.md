@@ -21,7 +21,7 @@ What is real and what is demo: see [the main README](../../README.md#ads-what-is
 3. Winner (`pickWinner`): an own ad server line item always wins; otherwise the slot's preferred partner (Bidmatic on the two slots that ask it), then Adtelligent, then the best CPM.
 4. The winner is drawn in `/ad-frame.html` (see below). An impression and a win count only after the frame answers `rendered`.
 5. No bid: the slot shows a "No ad right now" bar (`renderEmptySlot`), it does not collapse. An inline slot shrinks to a slim bar; the top banner keeps its reserved size, so the page under it does not move. The bar stays for the rest of that page; the next page asks again for it, even when it has the same slots, and leaves slots that show an ad alone.
-6. Ad events go to `/api/analytics/events` in batches (`modules/analytics.module.js`); the Stats page reads them.
+6. Ad events go to `/api/analytics/events` in batches (`modules/analytics.module.js`); the Stats page reads them. `adModuleLoad` ("Ad module loaded" in Stats) is sent once per page load, when Prebid is ready and before the first auction; pages with house slots only send none.
 
 ## Optional GAM mode
 

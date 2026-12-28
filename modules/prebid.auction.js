@@ -1021,6 +1021,15 @@ let _adsReady = false;
 /** An early `/api/bid` of a boot that still waits for Prebid: a second boot meanwhile asks none. */
 let _earlyLookupPending = false;
 
+/** Tells the backend stats that this page's ad module is ready; nothing when reporting is off. */
+function reportAdModuleLoad() {
+	try {
+		window.__analytics?.adModuleLoad?.();
+	} catch {
+		// Reporting must never stop the auction
+	}
+}
+
 /**
  * Prebid, GPT and the event hooks: set up once per page, but only when a slot first
  * needs them. A page opened without slots (sign-in, Stats) must not use this up, or slots that
@@ -1035,6 +1044,7 @@ function ensureAdsReady() {
 		hookPrebidEvents();
 		applyNetworkTargeting();
 		_adsReady = true;
+		reportAdModuleLoad();
 	})().catch((err) => {
 		// A failed load (offline, blocked script) may be retried by the next call
 		_readyPromise = null;

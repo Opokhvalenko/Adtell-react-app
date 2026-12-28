@@ -877,9 +877,10 @@ test.describe("ads", () => {
 		await page.goto("/");
 		await expect
 			.poll(() => events, { timeout: AUCTION_DONE_MS })
-			.toContain("pageLoad");
+			.toEqual(expect.arrayContaining(["pageLoad", "adModuleLoad"]));
 		// A second pageLoad (the old duplicate pipeline) would land within 2 s of the first
 		await page.waitForTimeout(DUPLICATE_WINDOW_MS);
 		expect(events.filter((e) => e === "pageLoad")).toHaveLength(1);
+		expect(events.filter((e) => e === "adModuleLoad")).toHaveLength(1);
 	});
 });

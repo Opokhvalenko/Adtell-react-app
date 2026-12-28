@@ -7,6 +7,7 @@ export const NO_VALUE = "—";
 // A Map, not an object: names come from stored events, and "constructor" must not hit the prototype
 const EVENT_LABELS: ReadonlyMap<string, string> = new Map([
 	["pageLoad", "Page view"],
+	["adModuleLoad", "Ad module loaded"],
 	["auctionInit", "Auction started"],
 	["auctionEnd", "Auction ended"],
 	["bidRequested", "Bid requested"],

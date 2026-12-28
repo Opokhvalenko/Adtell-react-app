@@ -36,6 +36,7 @@ describe("initAds", () => {
 		document.head.replaceChildren();
 		Reflect.deleteProperty(window, "pbjs");
 		Reflect.deleteProperty(window, "__ads");
+		Reflect.deleteProperty(window, "__analytics");
 	});
 
 	it("a page with no slots at boot does not use up the setup: a slot mounted later gets a hooked auction", async () => {
@@ -161,6 +162,8 @@ describe("initAds", () => {
 
 	it("a failed Prebid load is tried again by the next call", async () => {
 		mountSlot("ad-right-bidmatic");
+		const adModuleLoad = vi.fn();
+		Object.assign(window, { __analytics: { adModuleLoad } });
 		const offline = fakePbjs(false);
 		Object.assign(window, { pbjs: offline });
 		const { initAds } = await loadModule();
@@ -179,10 +182,52 @@ describe("initAds", () => {
 		expect(await settle(first)).toBe("failed");
 		// The failed tag is gone, so it cannot count as loaded
 		expect(document.querySelector('script[src*="/prebid/"]')).toBeNull();
+		expect(adModuleLoad).not.toHaveBeenCalled();
 
 		// Back online: Prebid is there now
 		Object.assign(window, { pbjs });
 		await settle(initAds());
+		expect(pbjs.requestBids).toHaveBeenCalledTimes(1);
+		expect(adModuleLoad).toHaveBeenCalledTimes(1);
+	});
+
+	it("reports the loaded ad module once per page, before the first auction", async () => {
+		mountSlot("ad-right-bidmatic");
+		const adModuleLoad = vi.fn();
+		Object.assign(window, { __analytics: { adModuleLoad } });
+		const { initAds } = await loadModule();
+
+		await settle(initAds());
+		await settle(initAds());
+
+		expect(pbjs.requestBids).toHaveBeenCalledTimes(2);
+		expect(adModuleLoad).toHaveBeenCalledTimes(1);
+		expect(adModuleLoad.mock.invocationCallOrder[0]).toBeLessThan(
+			pbjs.requestBids.mock.invocationCallOrder[0],
+		);
+	});
+
+	it("a page without slots does not report the ad module", async () => {
+		const adModuleLoad = vi.fn();
+		Object.assign(window, { __analytics: { adModuleLoad } });
+		const { initAds } = await loadModule();
+
+		await settle(initAds());
+
+		expect(adModuleLoad).not.toHaveBeenCalled();
+	});
+
+	it("a report that throws does not stop the auction", async () => {
+		mountSlot("ad-right-bidmatic");
+		const adModuleLoad = vi.fn(() => {
+			throw new Error("reporting is broken");
+		});
+		Object.assign(window, { __analytics: { adModuleLoad } });
+		const { initAds } = await loadModule();
+
+		await settle(initAds());
+
+		expect(adModuleLoad).toHaveBeenCalledTimes(1);
 		expect(pbjs.requestBids).toHaveBeenCalledTimes(1);
 	});
 

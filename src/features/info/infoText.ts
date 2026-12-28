@@ -100,7 +100,7 @@ export const PRIVACY_TEXT = {
 		},
 		{
 			label: "Ad events",
-			text: `page views, auctions, bids and wins, with the page address (its query and anchor included), the page you came from and the visitor and visit ids above (${ANALYTICS_UID_KEY}, ${ANALYTICS_SID_KEY}). They are deleted after ${EVENT_RETENTION_DAYS} days.`,
+			text: `page views, loads of the ad module, auctions, bids and wins, with the page address (its query and anchor included), the page you came from and the visitor and visit ids above (${ANALYTICS_UID_KEY}, ${ANALYTICS_SID_KEY}). They are deleted after ${EVENT_RETENTION_DAYS} days.`,
 		},
 	] satisfies InfoItem[],
 	errorsTitle: "Error reports",

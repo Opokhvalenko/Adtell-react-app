@@ -9,12 +9,13 @@ import {
 } from "./eventNames";
 
 // What the page sends; the backend stores only these (it drops any other name)
-const SENT_EVENTS = ["pageLoad", ...PREBID_EVENTS];
+const SENT_EVENTS = ["pageLoad", "adModuleLoad", ...PREBID_EVENTS];
 
 describe("event names", () => {
 	it("names the events in words", () => {
 		expect(eventLabel("bidWon")).toBe("Bid won");
 		expect(eventLabel("pageLoad")).toBe("Page view");
+		expect(eventLabel("adModuleLoad")).toBe("Ad module loaded");
 		expect(eventLabel("adRenderFailed")).toBe("Ad failed to show");
 	});
 
