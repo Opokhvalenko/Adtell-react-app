@@ -29,6 +29,97 @@
 
 	"overrides": [
 		{
+			"includes": [
+				"**",
+				"!**/*.test.*",
+				"!**/*.spec.*",
+				"!**/e2e/**",
+				"!**/tests/**",
+				"!**/test/**"
+			],
+			"linter": {
+				"rules": {
+					"complexity": {
+						"noExcessiveCognitiveComplexity": "error",
+						"noExcessiveLinesPerFunction": {
+							"level": "error",
+							"options": {
+								"maxLines": 80,
+								"skipBlankLines": true
+							}
+						}
+					},
+					"style": {
+						"noExcessiveLinesPerFile": {
+							"level": "error",
+							"options": {
+								"maxLines": 500,
+								"skipBlankLines": true
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": [
+				"modules/google.only.js",
+				"modules/prebid.auction.js",
+				"scripts/buildChecks.ts",
+				"scripts/check-auction.ts",
+				"src/components/ReaderLayout.tsx",
+				"src/features/ads/AuctionStats.tsx",
+				"src/features/news/ArticlePage.tsx",
+				"src/features/news/renderSafeHtml.tsx",
+				"src/features/stats/components/Controls.tsx",
+				"src/features/stats/components/SavedViewsControls.tsx",
+				"src/features/stats/components/StatsTable.tsx",
+				"src/lib/sentryScrub.ts"
+			],
+			"linter": {
+				"rules": {
+					"complexity": {
+						"noExcessiveCognitiveComplexity": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": [
+				"modules/prebid.auction.js",
+				"scripts/check-auction.ts",
+				"src/components/Header.tsx",
+				"src/features/ads/AdsDebugPage.tsx",
+				"src/features/ads/AuctionStats.tsx",
+				"src/features/ads/CreateAdShadow.tsx",
+				"src/features/myAds/MyAdsPage.tsx",
+				"src/features/news/renderSafeHtml.tsx",
+				"src/features/stats/StatsPage.tsx",
+				"src/features/stats/components/DateRangePicker.tsx",
+				"src/features/stats/components/SavedViewsControls.tsx",
+				"src/features/stats/components/StatsTable.tsx",
+				"src/features/stats/useSavedViews.ts",
+				"vite.config.ts"
+			],
+			"linter": {
+				"rules": {
+					"complexity": {
+						"noExcessiveLinesPerFunction": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["modules/prebid.auction.js"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noExcessiveLinesPerFile": "off"
+					}
+				}
+			}
+		},
+		{
 			"includes": ["**/*.css"],
 			"linter": {
 				"rules": {
