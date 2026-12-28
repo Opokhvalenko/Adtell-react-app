@@ -22,7 +22,8 @@ import {
 	fetchArticleById,
 } from "@/lib/api";
 import { queryClient as appQueryClient } from "@/lib/query";
-import ArticlePage, { ARTICLE_TEXT } from "./ArticlePage";
+import ArticlePage from "./ArticlePage";
+import { ARTICLE_TEXT } from "./articleText";
 
 const SOURCE_URL = "https://news.example/story";
 const STORY_ID = "6b20416016db8ddaf771b94f";

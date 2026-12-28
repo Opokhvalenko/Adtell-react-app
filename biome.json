@@ -69,7 +69,6 @@
 				"scripts/check-auction.ts",
 				"src/components/ReaderLayout.tsx",
 				"src/features/ads/AuctionStats.tsx",
-				"src/features/news/ArticlePage.tsx",
 				"src/features/news/renderSafeHtml.tsx",
 				"src/features/stats/components/Controls.tsx",
 				"src/features/stats/components/SavedViewsControls.tsx",
