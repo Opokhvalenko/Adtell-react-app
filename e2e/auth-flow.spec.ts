@@ -248,7 +248,10 @@ test.describe("auth flow", () => {
 		await expect(main.getByRole("heading", { level: 1 })).toHaveText(
 			"Same story title | News Example",
 		);
-		await expect(main.getByRole("heading", { level: 2 })).toHaveText("Part A");
+		// The story's own headings: the page adds «Next stories» after them
+		await expect(
+			main.locator(".prose").getByRole("heading", { level: 2 }),
+		).toHaveText("Part A");
 	});
 
 	test("a story opened offline says so, sends nothing, and loads once back online", async ({

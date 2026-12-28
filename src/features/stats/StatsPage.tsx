@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SignInAgain } from "@/features/auth/SignInAgain";
 import { isSessionExpired } from "@/lib/requestError";
+import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { STATS_ROW_LIMIT, type StatsQuery, statsErrorMessage } from "./api";
 import { ChartModal } from "./components/ChartModal";
 import { Controls, ExportActions } from "./components/Controls";
@@ -67,6 +68,7 @@ function statsFiltersKey(q: StatsQuery): string {
 }
 
 export default function StatsPage() {
+	useDocumentTitle(pageTitle(PAGE_TEXT.title));
 	const [to, setTo] = useState(utcToday);
 	const [from, setFrom] = useState(() =>
 		addDays(utcToday(), -DEFAULT_RANGE_DAYS),

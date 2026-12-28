@@ -3,18 +3,18 @@ import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { leadImageSources } from "./storyImageSources";
 
-/** The lead story's picture spans the card; a row's sits beside its text. */
+/** The lead's picture is above its text and beside it from lg; a row's is always beside its text. */
 export type StoryImageVariant = "lead" | "row";
 
 /**
  * Sized before anything loads (width + ratio), so a slow picture never moves the feed.
  * Shared by the stories and the skeleton, so the skeleton has the same shape.
- * The lead gets lower on wider screens, so its title stays in the first screen: from lg the
- * card is as wide as it gets (max-w-3xl), and 3/1 keeps a 2-line title inside 1024×768 under
- * the top banner.
+ * The lead: above its text up to lg, lower from sm so the title stays in the first screen. From
+ * lg it stands beside the text, half the card wide, and 1.91/1 is the usual shape of a site's
+ * share picture (1200×630), so most pictures fill the box.
  */
 export const STORY_IMAGE_BOX: Record<StoryImageVariant, string> = {
-	lead: "aspect-video w-full sm:aspect-[2/1] lg:aspect-[3/1]",
+	lead: "aspect-video w-full sm:aspect-[2/1] lg:aspect-[1.91/1]",
 	row: "aspect-video w-24 shrink-0 sm:w-32",
 };
 
@@ -68,7 +68,8 @@ function Picture({
 			decoding="async"
 			// The source site does not learn which page of ours the reader is on
 			referrerPolicy="no-referrer"
-			className="size-full object-cover"
+			// The lead can be a logo or a square picture: whole, with bars. A row is a small thumbnail
+			className={cn("size-full", isLead ? "object-contain" : "object-cover")}
 			onError={() => setStage(stage === "resized" ? "source" : "broken")}
 		/>
 	);

@@ -40,6 +40,12 @@ describe("StoryImage", () => {
 		expect(image).toHaveAttribute("fetchpriority", "high");
 	});
 
+	it("the lead picture is shown whole, never cropped", () => {
+		const { container } = render(<StoryImage url={URL_1} variant="lead" />);
+		expect(img(container)).toHaveClass("object-contain");
+		expect(img(container)).not.toHaveClass("object-cover");
+	});
+
 	it.each(["lead", "row"] as const)(
 		"the %s box has its size before anything loads",
 		(variant) => {
@@ -91,6 +97,7 @@ describe("StoryImage", () => {
 				`${optimizedUrl(URL_1, 828)} 828w, ${optimizedUrl(URL_1, 1536)} 1536w`,
 			);
 			expect(image).toHaveAttribute("sizes", LEAD_IMAGE_SIZES);
+			expect(image).toHaveClass("object-contain");
 			expect(image).toHaveAttribute("loading", "eager");
 			expect(image).toHaveAttribute("fetchpriority", "high");
 			expect(image).toHaveAttribute("referrerpolicy", "no-referrer");

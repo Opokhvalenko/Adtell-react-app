@@ -22,7 +22,7 @@
  * Values live in plain CSS variables, so `html.dark` can swap them at runtime.
  * (A nested `@theme` inside `html.dark` is compiled into the global theme, and the
  * dark values then leaked into the light theme.) `@theme inline` maps them to utilities:
- * `bg-page`, `bg-surface`, `bg-surface-2`, `border-border`, `text-fg`, `text-muted`,
+ * `bg-page`, `bg-surface`, `bg-surface-2`, `border-border`, `border-control` (form fields only), `text-fg`, `text-muted`,
  * `text-accent`, `bg-accent-solid`, `bg-accent-soft`, `rounded-control|card|dialog`, `shadow-card`.
  */
 :root {
@@ -31,6 +31,8 @@
   --app-surface: #ffffff;
   --app-surface-2: #eef0f4;
   --app-border: #e4e6eb;
+  /* Frames of form fields: ≥ 3:1 on page and surface */
+  --app-control-border: #7f8592;
   --app-fg: #0f1117;
   --app-muted: #5b6170;
   /* Links, eyebrows, active nav: 4.9:1 on white */
@@ -56,6 +58,7 @@ html.dark {
   --app-surface: #12151c;
   --app-surface-2: #1a1e28;
   --app-border: #232836;
+  --app-control-border: #656d7e;
   --app-fg: #e8eaf0;
   --app-muted: #9aa1af;
   --app-accent: #9b87ff;
@@ -75,6 +78,7 @@ html.dark {
   --color-surface: var(--app-surface);
   --color-surface-2: var(--app-surface-2);
   --color-border: var(--app-border);
+  --color-control: var(--app-control-border);
   --color-fg: var(--app-fg);
   --color-muted: var(--app-muted);
   --color-accent: var(--app-accent);

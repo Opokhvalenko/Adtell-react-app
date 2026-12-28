@@ -20,6 +20,9 @@ const LINK_CLASSES =
 /** Links inside a sentence of the same colour: underlined, and 24 px tall for a finger. */
 const CREDIT_LINK_CLASSES = `${LINK_CLASSES} inline-block py-0.5 underline`;
 
+/** Links that stand alone: 44 px high on phones and for a finger. */
+const NAV_LINK_CLASSES = `${LINK_CLASSES} inline-flex items-center max-md:min-h-11 pointer-coarse:min-h-11`;
+
 /** Product footer: brand and product links only; the stack and build time live in the README. */
 export default function Footer() {
 	return (
@@ -33,29 +36,29 @@ export default function Footer() {
 					<AuthorCredit linkClassName={CREDIT_LINK_CLASSES} />
 				</div>
 				<nav aria-label={FOOTER_TEXT.nav}>
-					<ul className="flex flex-wrap gap-x-5 gap-y-2">
+					<ul className="flex flex-wrap gap-x-5 gap-y-2 max-md:gap-y-0 pointer-coarse:gap-y-0">
 						<li>
-							<Link to="/" className={LINK_CLASSES}>
+							<Link to="/" className={NAV_LINK_CLASSES}>
 								{FOOTER_TEXT.news}
 							</Link>
 						</li>
 						<li>
-							<Link to={PATHS.advertise} className={LINK_CLASSES}>
+							<Link to={PATHS.advertise} className={NAV_LINK_CLASSES}>
 								{FOOTER_TEXT.advertise}
 							</Link>
 						</li>
 						<li>
-							<Link to={PATHS.adDemo} className={LINK_CLASSES}>
+							<Link to={PATHS.adDemo} className={NAV_LINK_CLASSES}>
 								{FOOTER_TEXT.adDemo}
 							</Link>
 						</li>
 						<li>
-							<Link to={PATHS.about} className={LINK_CLASSES}>
+							<Link to={PATHS.about} className={NAV_LINK_CLASSES}>
 								{FOOTER_TEXT.about}
 							</Link>
 						</li>
 						<li>
-							<Link to={PATHS.privacy} className={LINK_CLASSES}>
+							<Link to={PATHS.privacy} className={NAV_LINK_CLASSES}>
 								{FOOTER_TEXT.privacy}
 							</Link>
 						</li>
@@ -64,7 +67,7 @@ export default function Footer() {
 								href={FRONTEND_REPO_URL}
 								target="_blank"
 								rel="noopener noreferrer"
-								className={LINK_CLASSES}
+								className={NAV_LINK_CLASSES}
 							>
 								{FOOTER_TEXT.sourceCode}
 							</a>

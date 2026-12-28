@@ -127,7 +127,7 @@ function expectWhole(fit: SlotFit, width: number, height: number): void {
 
 type RowStyle = { tag: string; paddingLeft: string; marginLeft: string };
 
-/** The row an ad sits in: slot → its labelled wrapper → the row (aside, feed item, column). */
+/** The row an ad sits in: slot → its labelled wrapper → the row (aside, in-feed row, column). */
 async function readRow(slot: Locator): Promise<RowStyle> {
 	return slot.evaluate((el) => {
 		const row = el.parentElement?.parentElement;
@@ -255,7 +255,7 @@ test.describe("ads fit a narrow phone (AFE-R86)", () => {
 			if (inFeed) {
 				const inline = page.locator(`#${INLINE_SLOT_ID}`);
 				await inline.scrollIntoViewIfNeeded();
-				await expectRow(inline, "LI", "marginLeft", "0px");
+				await expectRow(inline, "DIV", "marginLeft", "0px");
 			}
 		});
 	}

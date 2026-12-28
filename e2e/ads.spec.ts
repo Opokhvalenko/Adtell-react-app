@@ -6,7 +6,12 @@ import {
 	signIn,
 	test,
 } from "./fixtures";
-import { AD_WAIT_MS, OWN_AD, ownAdAtAskedSize } from "./mockData";
+import {
+	AD_WAIT_MS,
+	INLINE_SLOT_ID,
+	OWN_AD,
+	ownAdAtAskedSize,
+} from "./mockData";
 
 /** The box slot asks for this size; the banner asks for a wide one. */
 const BOX_SIZE = `${OWN_AD.w}x${OWN_AD.h}`;
@@ -218,6 +223,24 @@ function answerWithBid(
 	});
 }
 
+type BidmaticSlot = { Aid: number; PlacementId: string };
+
+/** The slots of one Bidmatic request: the adapter sends the `source` param as `Aid`, one entry per slot. */
+function askedBidmaticSlots(request: Request): BidmaticSlot[] {
+	const body: { BidRequests: BidmaticSlot[] } = request.postDataJSON();
+	return body.BidRequests.map(({ Aid, PlacementId }) => ({ Aid, PlacementId }));
+}
+
+/** Every slot the page asks Bidmatic for from now on; the list grows as requests go out. */
+function recordBidmaticSlots(page: Page): BidmaticSlot[] {
+	const asked: BidmaticSlot[] = [];
+	page.on("request", (request) => {
+		if (request.url().startsWith(BIDMATIC_AUCTION))
+			asked.push(...askedBidmaticSlots(request));
+	});
+	return asked;
+}
+
 test.describe("ads", () => {
 	test("a direct-sold ad renders in a sandboxed frame and counts as one win", async ({
 		page,
@@ -287,12 +310,7 @@ test.describe("ads", () => {
 
 		const request = await bidmatic;
 		expect(request.method()).toBe("POST");
-		// The adapter sends the `source` param as `Aid`, one entry per asked slot
-		const body: { BidRequests: Array<{ Aid: number; PlacementId: string }> } =
-			request.postDataJSON();
-		expect(
-			body.BidRequests.map(({ Aid, PlacementId }) => ({ Aid, PlacementId })),
-		).toEqual([
+		expect(askedBidmaticSlots(request)).toEqual([
 			{ Aid: BIDMATIC_TEST_SOURCE, PlacementId: "ad-right-bidmatic" },
 		]);
 		// The route handler records the block after the `request` event, so poll for it
@@ -300,6 +318,30 @@ test.describe("ads", () => {
 			.poll(() => api.blockedPartners)
 			.toContain(new URL(BIDMATIC_AUCTION).hostname);
 	});
+
+	for (const path of ["/", "/news/e2e-1", "/about", "/advertise"]) {
+		test(`on a phone ${path} asks Bidmatic for the inline slot only`, async ({
+			page,
+			api,
+		}) => {
+			// Only the story page asks for it; harmless elsewhere
+			api.set("GET /api/article/e2e-1", {
+				status: 200,
+				body: { url: "https://news.example/1", html: "<p>Article body</p>" },
+			});
+			await page.setViewportSize(PHONE_VIEWPORT);
+			const asked = recordBidmaticSlots(page);
+			await openAndSettleAds(page, path);
+
+			await expect.poll(() => asked.length).toBeGreaterThan(0);
+			// A second auction may ask again (openAndSettleAds starts one), but never for another slot
+			for (const slotAsked of asked)
+				expect(slotAsked).toEqual({
+					Aid: BIDMATIC_TEST_SOURCE,
+					PlacementId: INLINE_SLOT_ID,
+				});
+		});
+	}
 
 	test("a Bidmatic bid that comes after our ad has won the box does not take the win away", async ({
 		page,

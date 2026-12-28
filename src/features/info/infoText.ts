@@ -12,14 +12,16 @@ import {
 	SUMMARY_WINDOW_DAYS,
 } from "@/config/analytics";
 import { LAST_HOP_KEY } from "@/lib/leavePage";
+import { SCROLL_POSITIONS_KEY } from "@/lib/scrollPositions";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
+import { pageTitle } from "@/lib/useDocumentTitle";
 import { THEME_STORAGE_KEY } from "@/store/theme";
 
 /** One line of a list: a stored key (shown as code) or a plain label, then what it is. */
 export type InfoItem = { key?: string; label?: string; text: string };
 
 export const ABOUT_TEXT = {
-	documentTitle: `About · ${BRAND_NAME}`,
+	documentTitle: pageTitle("About"),
 	title: `About ${BRAND_NAME}`,
 	intro: `${BRAND_NAME} is a portfolio project: a news reader with a working ad stack behind it.`,
 	points: [
@@ -29,7 +31,7 @@ export const ABOUT_TEXT = {
 		},
 		{
 			label: "Ads",
-			text: `the front page, story pages, About, Advertise and Ad Demo run a live Prebid.js auction with two demand partners on their test accounts: Adtelligent on every slot and Bidmatic on one 300×250 slot. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and win the slot first. Sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads show only our own ads.`,
+			text: `the front page, story pages, About, Advertise and Ad Demo run a live Prebid.js auction with two demand partners on their test accounts: Adtelligent on every slot and Bidmatic on one 300×250 slot of each page. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and win the slot first. Sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads show only our own ads.`,
 		},
 		{
 			label: "For advertisers",
@@ -51,7 +53,7 @@ export const ABOUT_TEXT = {
  * turning it on needs its own line here.
  */
 export const PRIVACY_TEXT = {
-	documentTitle: `Privacy · ${BRAND_NAME}`,
+	documentTitle: pageTitle("Privacy"),
 	title: "Privacy",
 	intro: `${BRAND_NAME} is a demo, so it keeps as little as it can. This page lists everything it stores and everyone it shares data with.`,
 	browserTitle: "In your browser",
@@ -80,6 +82,10 @@ export const PRIVACY_TEXT = {
 		{
 			key: LAST_HOP_KEY,
 			text: "the last server page this tab opened and when, so the app notices if that page sends it straight back. Gone when you close the tab.",
+		},
+		{
+			key: SCROLL_POSITIONS_KEY,
+			text: "how far down you had scrolled each page opened in this tab, so Back returns you to the same place. Gone when you close the tab.",
 		},
 	] satisfies InfoItem[],
 	serverTitle: "On our server",
@@ -124,7 +130,7 @@ export const PRIVACY_TEXT = {
 		},
 		{
 			label: "Bidmatic",
-			text: "a second test ad bidder, is asked only for one 300×250 slot: right of the text on screens 1280 px and wider, and under the banner on Ad Demo at any width. It gets the page address, your IP address and your browser's user agent, and also the page's height, how far the slot is from view, how long the page has been open and whether its tab is visible. User syncing is off, but when Bidmatic's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies, and the browser sends that cookie back with later auction requests.",
+			text: "a second test ad bidder, is asked only for one 300×250 slot of each page with an auction: right of the text on screens 1280 px and wider, inside the feed on the front page and under the page elsewhere on narrower ones, and under the banner on Ad Demo at any width. It gets the page address, your IP address and your browser's user agent, and also the page's height, how far the slot is from view, how long the page has been open and whether its tab is visible. User syncing is off, but when Bidmatic's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies, and the browser sends that cookie back with later auction requests.",
 		},
 		{
 			label: "Google",

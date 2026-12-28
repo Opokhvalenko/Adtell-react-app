@@ -29,6 +29,8 @@ export type FeedItem = {
 	excerpt: string | null;
 	points: number | null;
 	comments: number | null;
+	/** The story's page on Hacker News, or null: other feeds have none */
+	discussionUrl: string | null;
 	/** An absolute https picture address, or null when there is none */
 	image: string | null;
 };

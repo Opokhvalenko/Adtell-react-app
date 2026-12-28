@@ -1,6 +1,8 @@
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import { NAV_TEXT } from "@/components/nav/navText";
 import { buttonClasses } from "@/components/ui/Button";
+import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
 import { AudienceBlock } from "./AudienceBlock";
@@ -35,6 +37,7 @@ function useCtaText() {
 
 /** Public page that sells the ad slots: audience, formats, how the auction works, one action. */
 export default function AdvertisePage() {
+	useDocumentTitle(pageTitle(NAV_TEXT.advertise));
 	const cta = useCtaText();
 	return (
 		<div className="space-y-12">

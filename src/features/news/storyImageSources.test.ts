@@ -82,7 +82,7 @@ describe("leadImageSources", () => {
 			src: optimizedUrl(URL_1, 828),
 			srcSet: `${optimizedUrl(URL_1, 828)} 828w, ${optimizedUrl(URL_1, 1536)} 1536w`,
 			sizes:
-				"(min-width: 51rem) 718px, (min-width: 40rem) calc(100vw - 98px), calc(100vw - 74px)",
+				"(min-width: 64rem) 347px, (min-width: 51rem) 718px, (min-width: 40rem) calc(100vw - 98px), calc(100vw - 74px)",
 		});
 	});
 });

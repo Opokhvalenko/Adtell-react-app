@@ -74,7 +74,7 @@ describe("initAds", () => {
 		]);
 	});
 
-	it("asks Bidmatic, with its documented test source, on the right slot only", async () => {
+	it("asks Bidmatic, with its documented test source, on the right and the phone slot only", async () => {
 		const slots = [
 			"ad-top-adtelligent",
 			"ad-left-adtelligent",
@@ -92,14 +92,15 @@ describe("initAds", () => {
 			bidder: "adtelligent",
 			params: { aid: ADTELLIGENT_TEST_AID },
 		};
+		const bidmatic = {
+			bidder: "bidmatic",
+			params: { source: BIDMATIC_TEST_SOURCE },
+		};
 		expect(Object.fromEntries(units.map((u) => [u.code, u.bids]))).toEqual({
 			"ad-top-adtelligent": [adtelligent],
 			"ad-left-adtelligent": [adtelligent],
-			"ad-right-bidmatic": [
-				adtelligent,
-				{ bidder: "bidmatic", params: { source: BIDMATIC_TEST_SOURCE } },
-			],
-			"ad-mobile-bidmatic": [adtelligent],
+			"ad-right-bidmatic": [adtelligent, bidmatic],
+			"ad-mobile-bidmatic": [adtelligent, bidmatic],
 		});
 		// The partners get bid requests only: no user-sync pixels or frames (Privacy says so)
 		expect(pbjs.setConfig).toHaveBeenCalledWith(

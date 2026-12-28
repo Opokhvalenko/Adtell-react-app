@@ -11,9 +11,10 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { INLINE_SLOT_ID } from "@/components/ads/placements";
+import { INLINE_SLOT_ID, SIDEBARS_QUERY } from "@/components/ads/placements";
 import { OFFLINE_TEXT } from "@/components/wakeUpText";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
@@ -40,7 +41,7 @@ const FEED = {
 	],
 };
 
-function renderFeed() {
+function renderFeed(extra?: ReactNode) {
 	// `useFeed` sets its own retry (one more try for a failing server); only the wait is dropped
 	const client = new QueryClient({
 		defaultOptions: { queries: { retryDelay: 0 } },
@@ -49,6 +50,7 @@ function renderFeed() {
 		<QueryClientProvider client={client}>
 			<MemoryRouter>
 				<Feed />
+				{extra}
 			</MemoryRouter>
 		</QueryClientProvider>,
 	);
@@ -165,26 +167,6 @@ describe("Feed states", () => {
 		expect(await screen.findByText("First story")).toBeInTheDocument();
 	});
 
-	it("Try again while offline: back to the skeleton with the offline line, loads once back", async () => {
-		mockFetch
-			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
-			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
-			.mockReturnValueOnce(reply(200, FEED));
-		renderFeed();
-		const retry = await screen.findByRole("button", { name: "Try again" });
-		// The first try and the hook's own retry
-		expect(mockFetch).toHaveBeenCalledTimes(2);
-
-		onlineManager.setOnline(false);
-		fireEvent.click(retry);
-		expect(await screen.findByText(OFFLINE_TEXT)).toBeInTheDocument();
-		expect(mockFetch).toHaveBeenCalledTimes(2);
-
-		act(() => onlineManager.setOnline(true));
-		expect(await screen.findByText("First story")).toBeInTheDocument();
-		expect(mockFetch).toHaveBeenCalledTimes(3);
-	});
-
 	it("offline with stories on screen: a refresh waits quietly, no offline line", async () => {
 		mockFetch.mockImplementation(() => reply(200, FEED));
 		const view = renderFeed();
@@ -207,6 +189,150 @@ describe("Feed states", () => {
 		renderFeed();
 		expect(await screen.findByText("First story")).toBeInTheDocument();
 		expect(screen.queryByText(WAKE_UP_TEXT)).not.toBeInTheDocument();
+	});
+});
+
+describe("Feed «Try again»", () => {
+	/** Long enough for a request or a focus change that must not happen to show up. */
+	const SETTLE_MS = 50;
+	const settle = () =>
+		act(async () => {
+			await new Promise((r) => setTimeout(r, SETTLE_MS));
+		});
+	const failTwice = () =>
+		// The first try and the hook's own retry
+		mockFetch
+			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
+			.mockReturnValueOnce(reply(503, { error: "unavailable" }));
+	/** The next request waits until the returned function answers it. */
+	function holdNext(): (answer: Promise<Response>) => void {
+		let answer: (r: Promise<Response>) => void = () => {};
+		mockFetch.mockReturnValueOnce(
+			new Promise<Response>((resolve) => {
+				answer = resolve;
+			}),
+		);
+		return answer;
+	}
+	const retryButton = () =>
+		screen.findByRole("button", { name: FEED_TEXT.retry });
+
+	it("keeps the error box and the focused button, ignores a second press, then focuses the page title", async () => {
+		failTwice();
+		const answer = holdNext();
+		renderFeed();
+		const button = await retryButton();
+		button.focus();
+		fireEvent.click(button);
+
+		expect(await screen.findByText(FEED_TEXT.retrying)).toBeInTheDocument();
+		expect(screen.getByRole("alert")).toHaveTextContent(FEED_TEXT.retrying);
+		expect(screen.queryByText(FEED_TEXT.errorBody)).not.toBeInTheDocument();
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		expect(button).toHaveFocus();
+
+		fireEvent.click(button);
+		await settle();
+		expect(await retryButton()).toBe(button);
+		expect(button).toHaveFocus();
+		expect(mockFetch).toHaveBeenCalledTimes(3);
+
+		answer(reply(200, FEED));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		await waitFor(() =>
+			expect(
+				screen.getByRole("heading", { level: 1, name: FEED_TEXT.title }),
+			).toHaveFocus(),
+		);
+		expect(mockFetch).toHaveBeenCalledTimes(3);
+	});
+
+	it("focus the reader moved elsewhere during the retry stays there", async () => {
+		failTwice();
+		const answer = holdNext();
+		renderFeed(<button type="button">Elsewhere</button>);
+		const button = await retryButton();
+		button.focus();
+		fireEvent.click(button);
+		await screen.findByText(FEED_TEXT.retrying);
+		const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+		elsewhere.focus();
+
+		answer(reply(200, FEED));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		await settle();
+		expect(elsewhere).toHaveFocus();
+	});
+
+	it("a failed retry shows the new error, the same button active and focused; the next press loads", async () => {
+		failTwice()
+			.mockReturnValueOnce(reply(200, { items: "x" }))
+			.mockReturnValueOnce(reply(200, FEED));
+		renderFeed();
+		const button = await retryButton();
+		button.focus();
+		fireEvent.click(button);
+
+		expect(
+			await screen.findByText(FEED_TEXT.malformedBody),
+		).toBeInTheDocument();
+		await settle();
+		expect(await retryButton()).toBe(button);
+		expect(button).not.toHaveAttribute("aria-disabled");
+		expect(button).toHaveFocus();
+
+		fireEvent.click(button);
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+	});
+
+	it("offline: the box says offline, sends nothing, and asks once when the network is back", async () => {
+		failTwice().mockReturnValueOnce(reply(200, FEED));
+		renderFeed();
+		const button = await retryButton();
+		button.focus();
+
+		act(() => onlineManager.setOnline(false));
+		fireEvent.click(button);
+		expect(await screen.findByText(OFFLINE_TEXT)).toBeInTheDocument();
+		expect(screen.queryByText(FEED_TEXT.retrying)).not.toBeInTheDocument();
+		expect(await retryButton()).toBe(button);
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		expect(button).toHaveFocus();
+		fireEvent.click(button);
+		await settle();
+		expect(mockFetch).toHaveBeenCalledTimes(2);
+
+		act(() => onlineManager.setOnline(true));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		await waitFor(() =>
+			expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+		);
+		expect(mockFetch).toHaveBeenCalledTimes(3);
+	});
+
+	it("after a failed refresh of a loaded feed the retry is shown the same way", async () => {
+		mockFetch.mockReturnValueOnce(reply(200, FEED));
+		const view = renderFeed();
+		await screen.findByText("First story");
+		failTwice();
+		await act(() => view.client.refetchQueries());
+		const button = await retryButton();
+		const answer = holdNext();
+		button.focus();
+		fireEvent.click(button);
+
+		expect(await screen.findByText(FEED_TEXT.retrying)).toBeInTheDocument();
+		expect(button).toHaveFocus();
+		// With stories in memory a second request would cancel the first and start again
+		fireEvent.click(button);
+		await settle();
+		expect(mockFetch).toHaveBeenCalledTimes(4);
+
+		answer(reply(200, FEED));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		await waitFor(() =>
+			expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+		);
 	});
 });
 
@@ -506,17 +632,6 @@ describe("Feed layout", () => {
 		expect(count).toHaveClass("truncate");
 	});
 
-	it("shows no in-feed ad in a short feed", async () => {
-		useAuth.setState({ isLoading: false, isLoggedIn: true });
-		mockFetch.mockImplementation(() =>
-			reply(200, { ...FEED, items: [story(1, "2025-10-01T10:00:00Z")] }),
-		);
-		renderFeed();
-
-		expect(await screen.findByText("Story 1")).toBeInTheDocument();
-		expect(document.getElementById(INLINE_SLOT_ID)).toBeNull();
-	});
-
 	describe("after the ad module booted", () => {
 		const initAds = vi.fn();
 
@@ -532,25 +647,154 @@ describe("Feed layout", () => {
 			Reflect.deleteProperty(window, "__ads");
 		});
 
-		it.each([
-			[6, 1, 1],
-			[5, 0, 0],
-		])(
-			"with %i stories: %i in-feed slot(s), %i auction request(s) once the stories arrive",
-			async (count, slots, auctions) => {
-				const items = Array.from({ length: count }, (_, i) =>
-					story(i, "2025-10-01T10:00:00Z"),
+		const feedOf = (count: number) => ({
+			...FEED,
+			items: Array.from({ length: count }, (_, i) =>
+				story(i, "2025-10-01T10:00:00Z"),
+			),
+		});
+		const slots = () => document.querySelectorAll(`#${INLINE_SLOT_ID}`);
+		/** How many stories stand above the ad. */
+		const storiesAbove = () =>
+			screen
+				.queryAllByRole("article")
+				.filter(
+					(card) =>
+						card.compareDocumentPosition(slots()[0]) &
+						Node.DOCUMENT_POSITION_FOLLOWING,
+				).length;
+		/** True if the slot was taken out of the page or moved: its frame then loads again, empty. */
+		function watchSlot(slot: Element): () => boolean {
+			const removed: Node[] = [];
+			const collect = (records: MutationRecord[]) => {
+				for (const { removedNodes } of records) removed.push(...removedNodes);
+			};
+			const observer = new MutationObserver(collect);
+			observer.observe(document.body, { childList: true, subtree: true });
+			return () => {
+				collect(observer.takeRecords());
+				observer.disconnect();
+				return removed.some((node) => node.contains(slot));
+			};
+		}
+		async function openFeed(count: number) {
+			mockFetch.mockImplementation(() => reply(200, feedOf(count)));
+			const { client } = renderFeed();
+			await screen.findByTestId("feed-count");
+			await waitFor(() => expect(slots()).toHaveLength(1));
+			return async (next: number) => {
+				mockFetch.mockImplementation(() => reply(200, feedOf(next)));
+				await act(() => client.refetchQueries());
+				await waitFor(() =>
+					expect(screen.queryAllByRole("article")).toHaveLength(next),
 				);
-				mockFetch.mockImplementation(() => reply(200, { ...FEED, items }));
-				renderFeed();
+			};
+		}
 
-				expect(await screen.findByText("Story 0")).toBeInTheDocument();
-				expect(document.querySelectorAll(`#${INLINE_SLOT_ID}`)).toHaveLength(
-					slots,
-				);
-				expect(initAds).toHaveBeenCalledTimes(auctions);
+		it.each([
+			{ count: 0, above: 0 },
+			{ count: 1, above: 1 },
+			{ count: 5, above: 5 },
+			{ count: 6, above: 6 },
+			{ count: 50, above: 6 },
+		])(
+			"$count stories: one slot after $above of them, one auction request",
+			async ({ count, above }) => {
+				await openFeed(count);
+				expect(storiesAbove()).toBe(above);
+				expect(initAds).toHaveBeenCalledTimes(1);
 			},
 		);
+
+		it("an empty feed that gets a few stories keeps the same slot and its ad", async () => {
+			const refreshTo = await openFeed(0);
+			const slot = slots()[0];
+
+			await refreshTo(3);
+
+			expect(slots()).toHaveLength(1);
+			expect(slots()[0]).toBe(slot);
+			expect(storiesAbove()).toBe(3);
+			expect(initAds).toHaveBeenCalledTimes(1);
+		});
+
+		it.each([
+			{ from: 5, to: 6 },
+			{ from: 6, to: 5 },
+			{ from: 6, to: 0 },
+			{ from: 50, to: 49 },
+		])(
+			"from $from to $to stories the slot stays, with no new request",
+			async ({ from, to }) => {
+				const refreshTo = await openFeed(from);
+				const slot = slots()[0];
+				const wasMoved = watchSlot(slot);
+
+				await refreshTo(to);
+
+				expect(wasMoved()).toBe(false);
+				expect(slots()).toHaveLength(1);
+				expect(slots()[0]).toBe(slot);
+				expect(storiesAbove()).toBe(Math.min(to, 6));
+				expect(initAds).toHaveBeenCalledTimes(1);
+			},
+		);
+
+		it.each([
+			{ what: "another story in sixth place", swap: [5, 6] },
+			{ what: "a story from below the ad jumps above it", swap: [2, 8] },
+		])("$what: the ad is not touched", async ({ swap: [a, b] }) => {
+			mockFetch.mockImplementation(() => reply(200, feedOf(50)));
+			const { client } = renderFeed();
+			await waitFor(() => expect(slots()).toHaveLength(1));
+			const slot = slots()[0];
+			const wasMoved = watchSlot(slot);
+
+			const next = feedOf(50);
+			const { title } = next.items[b];
+			[next.items[a], next.items[b]] = [next.items[b], next.items[a]];
+			mockFetch.mockImplementation(() => reply(200, next));
+			await act(() => client.refetchQueries());
+			await waitFor(() =>
+				expect(screen.getAllByRole("article")[a]).toHaveTextContent(title),
+			);
+
+			expect(slots()[0]).toBe(slot);
+			expect(wasMoved()).toBe(false);
+			expect(storiesAbove()).toBe(6);
+			expect(initAds).toHaveBeenCalledTimes(1);
+		});
+
+		it("no slot and no request while the feed loads and after it failed", async () => {
+			let answer: (r: Promise<Response>) => void = () => {};
+			mockFetch.mockReturnValueOnce(
+				new Promise<Response>((resolve) => {
+					answer = resolve;
+				}),
+			);
+			renderFeed();
+			expect(slots()).toHaveLength(0);
+
+			answer(reply(200, { items: null }));
+
+			await screen.findByRole("heading", { name: FEED_TEXT.errorTitle });
+			expect(slots()).toHaveLength(0);
+			expect(initAds).not.toHaveBeenCalled();
+		});
+
+		it("no slot in a short feed beside the side ads (from 1280 px)", async () => {
+			vi.stubGlobal("matchMedia", (query: string) => ({
+				matches: query === SIDEBARS_QUERY,
+				addEventListener: () => {},
+				removeEventListener: () => {},
+			}));
+			mockFetch.mockImplementation(() => reply(200, feedOf(3)));
+			renderFeed();
+
+			expect(await screen.findByText("Story 0")).toBeInTheDocument();
+			expect(slots()).toHaveLength(0);
+			expect(initAds).not.toHaveBeenCalled();
+		});
 	});
 });
 
