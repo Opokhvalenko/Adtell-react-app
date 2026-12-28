@@ -1,7 +1,6 @@
 import { STAT_TILE_FRAME, StatTileText } from "@/components/ui/StatTile";
 import { cn } from "@/lib/cn";
-import { METRIC_KEYS, type MetricKey } from "../types";
-import type { StatsSummary } from "../utils/summary";
+import { METRIC_KEYS, type MetricKey, type StatsTotals } from "../types";
 
 export const TILE_TEXT = {
 	group: "Metrics in the table",
@@ -12,10 +11,7 @@ export const TILE_TEXT = {
 } as const;
 
 /** Why a tile shows 0 or —, so an empty range does not read as an error. */
-export function emptyHint(
-	key: MetricKey,
-	summary: StatsSummary,
-): string | null {
+export function emptyHint(key: MetricKey, summary: StatsTotals): string | null {
 	if (summary.count === 0) return TILE_TEXT.noEvents;
 	if (key !== "count" && summary.wins === 0) return TILE_TEXT.noWins;
 	return null;
@@ -26,7 +22,7 @@ type Props = {
 		MetricKey,
 		{ label: string; fmt: (n: number | null | undefined) => string }
 	>;
-	summary: StatsSummary;
+	summary: StatsTotals;
 	selected: MetricKey[];
 	toggle: (m: MetricKey) => void;
 	isLoading?: boolean;
@@ -68,7 +64,7 @@ export function MetricTiles({
 					>
 						<StatTileText
 							label={meta[key].label}
-							value={unknown || value === null ? "—" : meta[key].fmt(value)}
+							value={unknown || value == null ? "—" : meta[key].fmt(value)}
 							hint={hint}
 						/>
 						{/* The state is already in aria-pressed; this line is for sighted users */}

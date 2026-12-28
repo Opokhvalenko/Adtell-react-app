@@ -9,6 +9,7 @@ import { addDays, utcToday } from "../utils/dates";
 import { groupByParam, parseGroupBy, toggleGroupKey } from "../utils/groupBy";
 import { DateRangePicker } from "./DateRangePicker";
 import { FIELD_LABEL } from "./fieldStyles";
+import { UpdatingSign } from "./UpdatingSign";
 
 export type ControlsProps = {
 	from: string;
@@ -17,6 +18,8 @@ export type ControlsProps = {
 	setFrom: (v: string) => void;
 	setTo: (v: string) => void;
 	setGroupBy: (v: string) => void;
+	/** New rows for these filters are on their way: said right under Group by. */
+	updating?: boolean;
 
 	/** The saved-views block; the page owns it, Controls only places it. */
 	savedViews: ReactNode;
@@ -68,7 +71,8 @@ type ExportActionsProps = {
 function GroupByChoice({
 	groupBy,
 	setGroupBy,
-}: Pick<ControlsProps, "groupBy" | "setGroupBy">) {
+	updating,
+}: Pick<ControlsProps, "groupBy" | "setGroupBy" | "updating">) {
 	const hintId = useId();
 	const keys = parseGroupBy(groupBy);
 	const onlyOne = keys.length === 1;
@@ -103,16 +107,18 @@ function GroupByChoice({
 					);
 				})}
 			</div>
-			{/* The line keeps its height, so the hint never moves the table */}
-			<p id={hintId} className="mt-1 min-h-4 text-xs text-muted">
-				{onlyOne ? GROUP_TEXT.keepOne : ""}
-			</p>
+			{/* The line keeps its height, so neither text moves the table */}
+			<div className="mt-1 flex min-h-5 items-center gap-x-3 text-xs text-muted">
+				<span id={hintId}>{onlyOne ? GROUP_TEXT.keepOne : ""}</span>
+				{updating && <UpdatingSign />}
+			</div>
 		</fieldset>
 	);
 }
 
 export function Controls(props: ControlsProps) {
-	const { from, to, groupBy, setFrom, setTo, setGroupBy, savedViews } = props;
+	const { from, to, groupBy, setFrom, setTo, setGroupBy } = props;
+	const { updating, savedViews } = props;
 	const retentionId = useId();
 	// Read on each render: a page left open past UTC midnight catches up on the next change
 	const firstFullDay = firstFullDataDay();
@@ -134,7 +140,11 @@ export function Controls(props: ControlsProps) {
 						describedBy={retentionId}
 					/>
 
-					<GroupByChoice groupBy={groupBy} setGroupBy={setGroupBy} />
+					<GroupByChoice
+						groupBy={groupBy}
+						setGroupBy={setGroupBy}
+						updating={updating}
+					/>
 				</div>
 
 				<div className="flex items-end gap-2 lg:ml-auto">{savedViews}</div>

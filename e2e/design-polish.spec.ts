@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { statsAnswer } from "../src/test/statsAnswer";
 import type { ApiMock } from "./fixtures";
 import {
 	CLS_LIMIT,
@@ -68,7 +69,7 @@ function serveArticle(api: ApiMock): void {
 	});
 }
 
-/** Two Stats rows, so the table shows its sort, filter and page controls. */
+/** Two Stats rows, so the table shows its sort and page controls. */
 const STATS_ROWS = [
 	{
 		day: "2026-12-13",
@@ -90,7 +91,7 @@ const STATS_ROWS = [
 
 function serveTools(api: ApiMock): void {
 	api.set(LIST, { status: HTTP_OK, body: { items: [AD] } });
-	api.set(STATS, { status: HTTP_OK, body: [] });
+	api.set(STATS, { status: HTTP_OK, body: statsAnswer([]) });
 }
 
 /** Left edge of the header's content: its first item, the logo link. */
@@ -327,7 +328,7 @@ test.describe("touch targets are 44 px on a touch screen (DES14-13)", () => {
 				api,
 			}) => {
 				await signIn(page, api);
-				api.set(STATS, { status: HTTP_OK, body: STATS_ROWS });
+				api.set(STATS, { status: HTTP_OK, body: statsAnswer(STATS_ROWS) });
 				await page.goto("/stats");
 				const main = page.getByRole("main");
 				await expect(

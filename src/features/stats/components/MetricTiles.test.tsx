@@ -95,7 +95,7 @@ describe("emptyHint", () => {
 		["wins", { count: 5, wins: 0, cpmAvg: null }, TILE_TEXT.noWins],
 		["cpmAvg", { count: 5, wins: 0, cpmAvg: null }, TILE_TEXT.noWins],
 		["wins", { count: 5, wins: 2, cpmAvg: 1 }, null],
-		["wins", { count: null, wins: null, cpmAvg: null }, null],
+		["wins", {}, null],
 	] as const)("%s with %o → %s", (key, summary, hint) => {
 		expect(emptyHint(key, summary)).toBe(hint);
 	});

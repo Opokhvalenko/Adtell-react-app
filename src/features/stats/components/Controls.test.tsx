@@ -417,6 +417,6 @@ describe("Group by", () => {
 		expect(chip("Day")).not.toHaveAttribute("aria-describedby");
 		expect(screen.queryByText(GROUP_TEXT.keepOne)).not.toBeInTheDocument();
 		const group = screen.getByRole("group", { name: GROUP_TEXT.legend });
-		expect(group.querySelector("p")).toHaveClass("min-h-4");
+		expect(group.querySelector(".min-h-5")).not.toBeNull();
 	});
 });

@@ -30,12 +30,19 @@ const ADAPTER_LABELS: ReadonlyMap<string, string> = new Map([
 
 export const GROUP_LABELS: Record<GroupKey, string> = {
 	day: "Day",
+	hour: "Hour",
 	event: "Event",
 	adapter: "Adapter",
+	creativeId: "Creative ID",
+	cpm: "CPM",
 };
 
-/** The Day column header: stored days are UTC days. */
-export const DAY_HEADER = `${GROUP_LABELS.day} (UTC)`;
+/** Column headers: stored days and hours are in UTC. */
+export const GROUP_HEADERS: Record<GroupKey, string> = {
+	...GROUP_LABELS,
+	day: `${GROUP_LABELS.day} (UTC)`,
+	hour: `${GROUP_LABELS.hour} (UTC)`,
+};
 
 /** The raw names that have a label; the drift test compares them with what the page sends. */
 export const LABELLED_EVENTS: readonly string[] = [...EVENT_LABELS.keys()];

@@ -1,4 +1,5 @@
 import type { Page, Request, Route } from "@playwright/test";
+import { statsAnswer } from "../src/test/statsAnswer";
 import {
 	type ApiMock,
 	expect,
@@ -673,7 +674,10 @@ test.describe("ads", () => {
 		}) => {
 			if (signedIn) await signIn(page, api);
 			// The tools ask for their own rows as they open; an empty answer keeps them quiet
-			api.set("GET /api/analytics/stats", { status: 200, body: [] });
+			api.set("GET /api/analytics/stats", {
+				status: 200,
+				body: statsAnswer([]),
+			});
 			api.set("GET /api/adserver/line-items", {
 				status: 200,
 				body: { items: [] },

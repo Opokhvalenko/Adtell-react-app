@@ -7,12 +7,15 @@ import { useAuth } from "@/store/auth";
 import { StatsRequestError } from "../api";
 import { useColumns } from "../hooks/useColumns";
 import {
-	GROUP_KEYS,
+	DEFAULT_GROUP_KEYS,
 	type GroupKey,
 	type MetricKey,
 	type StatRow,
 } from "../types";
-import { DEFAULT_PAGE_SIZE, StatsTable, TABLE_TEXT } from "./StatsTable";
+import { StatsTable, TABLE_TEXT } from "./StatsTable";
+import { PAGER_TEXT } from "./TablePager";
+
+const DEFAULT_PAGE_SIZE = 25;
 
 const METRICS_SHOWN: MetricKey[] = ["count", "wins"];
 /** Column order of `useColumns`: day, event, adapter, then the selected metrics. */
@@ -21,7 +24,7 @@ const ADAPTER_COLUMN = 2;
 function Table({
 	data,
 	metrics = METRICS_SHOWN,
-	groupKeys = GROUP_KEYS,
+	groupKeys = DEFAULT_GROUP_KEYS,
 	error,
 	onRetry,
 	retrying,
@@ -37,9 +40,11 @@ function Table({
 }) {
 	const { columns } = useColumns(groupKeys, metrics);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+	const [pageIndex, setPageIndex] = useState(0);
 	return (
 		<StatsTable
 			data={data}
+			totalRows={data.length}
 			columns={columns}
 			selectedMetrics={metrics}
 			error={error}
@@ -47,7 +52,9 @@ function Table({
 			retrying={retrying}
 			isLoading={isLoading}
 			pageSize={pageSize}
-			setPageSize={setPageSize}
+			pageIndex={pageIndex}
+			onPage={setPageIndex}
+			onPageSize={setPageSize}
 		/>
 	);
 }
@@ -120,14 +127,6 @@ describe("StatsTable", () => {
 			"c-second-5",
 			"b-ten",
 		]);
-	});
-
-	it("filters a text column and shows only the matching rows", () => {
-		render(<Table data={ROWS} />);
-		fireEvent.change(screen.getByRole("textbox", { name: "Filter Adapter" }), {
-			target: { value: "second" },
-		});
-		expect(adapterOrder()).toEqual(["c-second-5", "e-second-1"]);
 	});
 
 	it("formats missing metrics as before: 0 for counts, a dash for eCPM", () => {
@@ -290,8 +289,9 @@ function nextButton(): HTMLElement {
 /** Footer says «0 of 0» and neither button moves through rows nobody sees. */
 function expectNoPage(): void {
 	expect(screen.getByText(NO_PAGE, { exact: true })).toBeVisible();
-	expect(previousButton()).toBeDisabled();
-	expect(nextButton()).toBeDisabled();
+	// Not `disabled` on a button that was pressed before the error: it keeps the focus
+	expect(previousButton()).toHaveAttribute("aria-disabled", "true");
+	expect(nextButton()).toHaveAttribute("aria-disabled", "true");
 }
 
 // The query keeps the old rows when a refetch fails; the table shows only its error row then
@@ -364,21 +364,11 @@ describe("StatsTable footer under the error row", () => {
 		expectNoPage();
 	});
 
-	it("a filter, then an error: «0 of 0», not the filtered count", () => {
-		const { rerender } = render(<Table data={MANY_ROWS} />);
-		fireEvent.change(screen.getByRole("textbox", { name: "Filter Adapter" }), {
-			target: { value: "ad-1" },
-		});
-		expect(screen.getByText("1–11 of 11", { exact: true })).toBeVisible();
-		rerender(<Table data={MANY_ROWS} error={FAILED} onRetry={vi.fn()} />);
-		expectNoPage();
-	});
-
 	it("Rows per page still works under the error and moves nothing", () => {
 		const { rerender } = render(
 			<Table data={MANY_ROWS} error={FAILED} onRetry={vi.fn()} />,
 		);
-		const select = screen.getByRole("combobox", { name: TABLE_TEXT.rows });
+		const select = screen.getByRole("combobox", { name: PAGER_TEXT.rows });
 		expect(select).toBeEnabled();
 		fireEvent.change(select, { target: { value: "50" } });
 		expectNoPage();
@@ -523,37 +513,6 @@ describe("StatsTable names and dates", () => {
 		expect(columnText(0)).toEqual(["9 Dec 2026", "10 Dec 2026", "1 Jan 2027"]);
 	});
 
-	it.each([
-		["Event", "bid won", ["Bid won"]],
-		["Event", "bidWon", ["Bid won"]],
-		["Event", "proto", ["__proto__"]],
-		["Adapter", "AdTell", ["Bid won"]],
-		["Adapter", "—", ["Page view"]],
-		["Day", "13 Dec", ["Auction started", "Bid won", "Page view"]],
-		["Day", "2026-02", ["No bid"]],
-		[
-			"Event",
-			"  ",
-			[
-				"Auction started",
-				"Bid won",
-				"Page view",
-				"futureEvent",
-				"__proto__",
-				"No bid",
-			],
-		],
-	])("filters %s by %j, the label or the raw value", (column, text, events) => {
-		render(<Table data={NAMED_ROWS} />);
-		fireEvent.change(
-			screen.getByRole("textbox", { name: new RegExp(`^Filter ${column}`) }),
-			{
-				target: { value: text },
-			},
-		);
-		expect(columnText(EVENT_COLUMN)).toEqual(events);
-	});
-
 	it("aligns headers to the top and metric headers to the right", () => {
 		render(<Table data={NAMED_ROWS} />);
 		expect(header("Event")).toHaveClass("align-top", "text-left");
@@ -567,5 +526,58 @@ describe("StatsTable names and dates", () => {
 		expect(scroller).toHaveAttribute("tabindex", "0");
 		expect(scroller).toHaveClass("scroll-fade-x", "overflow-x-auto");
 		expect(scroller).toContainElement(screen.getByRole("table"));
+	});
+});
+
+describe("StatsTable: Hour, Creative ID and CPM", () => {
+	const SLICES: StatRow[] = [
+		{ hour: "2026-12-21T12:00Z", creativeId: "li-9", cpm: 10, count: 1 },
+		{ hour: "2026-12-21T09:00Z", creativeId: "", cpm: 2.6, count: 2 },
+		{ hour: "someday", creativeId: "広告 🚀", cpm: 0, count: 3 },
+	];
+	const KEYS: readonly GroupKey[] = ["hour", "creativeId", "cpm"];
+
+	it("shows hours in UTC, an empty creative as a dash, prices with two decimals", () => {
+		render(<Table data={SLICES} groupKeys={KEYS} />);
+		expect(header("Hour")).toHaveTextContent("Hour (UTC)");
+		expect(columnText(0)).toEqual([
+			"21 Dec 2026, 12:00",
+			"21 Dec 2026, 09:00",
+			"someday",
+		]);
+		expect(columnText(1)).toEqual(["li-9", "—", "広告 🚀"]);
+		expect(columnText(2)).toEqual(["10.00", "2.60", "0.00"]);
+	});
+
+	it("sorts CPM as numbers: 10 after 2.6", () => {
+		render(<Table data={SLICES} groupKeys={KEYS} />);
+		const sort = within(header("CPM")).getByRole("button");
+		fireEvent.click(sort);
+		expect(columnText(2)).toEqual(["10.00", "2.60", "0.00"]);
+		fireEvent.click(sort);
+		expect(columnText(2)).toEqual(["0.00", "2.60", "10.00"]);
+	});
+
+	it("sorts hours by time", () => {
+		render(<Table data={SLICES} groupKeys={KEYS} />);
+		fireEvent.click(within(header("Hour")).getByRole("button"));
+		expect(columnText(0)).toEqual([
+			// Not a date, so before them
+			"someday",
+			"21 Dec 2026, 09:00",
+			"21 Dec 2026, 12:00",
+		]);
+	});
+
+	it("a row without a group value does not break the table", () => {
+		render(
+			<Table
+				data={[{ count: 1 }, { hour: null, creativeId: null, cpm: null }]}
+				groupKeys={KEYS}
+			/>,
+		);
+		expect(columnText(0)).toEqual(["—", "—"]);
+		expect(columnText(1)).toEqual(["—", "—"]);
+		expect(columnText(2)).toEqual(["—", "—"]);
 	});
 });

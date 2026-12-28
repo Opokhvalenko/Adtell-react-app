@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
+import { statsAnswer, statsAnswerFor } from "../src/test/statsAnswer";
 import type { ApiMock } from "./fixtures";
 import {
 	expect,
@@ -31,11 +32,11 @@ function serveStats(api: ApiMock): void {
 		});
 		return {
 			status: HTTP_OK,
-			body: [
+			body: statsAnswer([
 				row("bidWon", "adtell", 2_147_483_647),
 				row("adRenderFailed", "prebid", 1),
 				row("pageLoad", "", 300),
-			],
+			]),
 		};
 	});
 }
@@ -134,7 +135,7 @@ test.describe("Stats", () => {
 		);
 	});
 
-	test("at 375 px «Updating…» shows within a screen of the tapped button while new rows are on their way", async ({
+	test("at 375 px «Updating…» is on screen and the old rows stay while new rows are on their way", async ({
 		page,
 		api,
 	}) => {
@@ -143,21 +144,66 @@ test.describe("Stats", () => {
 		const release = api.hold(STATS);
 		const group = page.getByRole("group", { name: "Group by" });
 		const adapter = group.getByRole("button", { name: "Adapter" });
+		const before = await frame(page).boundingBox();
 		await adapter.click();
 		const sign = page.getByText("Updating…");
 		await expect(sign).toBeVisible();
-		// A tap on Group by on a phone throws the page to the top, so «on screen» cannot hold until
-		// that is fixed; until then the sign must at least sit within one screen below the button
-		const signBox = await sign.boundingBox();
-		const buttonBox = await adapter.boundingBox();
-		if (!signBox || !buttonBox)
-			throw new Error("the sign or the button has no box");
-		const below = signBox.y - buttonBox.y;
-		expect(below).toBeGreaterThan(0);
-		expect(below).toBeLessThan(PHONE.height);
+		await expect(sign).toBeInViewport();
+		expect((await frame(page).boundingBox())?.y).toBe(before?.y);
+		// The old rows stay, so the page keeps its height and the reader their place
+		await expect(
+			page.getByRole("cell", { name: "Ad failed to show" }),
+		).toBeVisible();
 		await expect(frame(page)).toHaveAttribute("aria-busy", "true");
 		release();
 		await expect(sign).toHaveCount(0);
+	});
+
+	test("at 375 px Next at row 1,000 loads the next thousand: old rows stay, the sign is beside the pager", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(PHONE);
+		await signIn(page, api);
+		const rows = Array.from({ length: 1001 }, (_, i) => ({
+			day: "2026-12-13",
+			event: "noBid",
+			adapter: `row-${i + 1}`,
+			count: 1,
+			wins: 0,
+			cpmAvg: null,
+		}));
+		api.set(STATS, (request) => ({
+			status: HTTP_OK,
+			body: statsAnswerFor(request.url(), rows),
+		}));
+		await page.goto("/stats");
+		await expect(page.getByText("1–25 of 1,001")).toBeVisible();
+		await page.getByRole("combobox", { name: "Rows" }).selectOption("500");
+		const next = page.getByRole("button", { name: "Next page" });
+		await next.click();
+		await expect(page.getByText("501–1,000 of 1,001")).toBeVisible();
+		await expect(
+			page.getByRole("cell", { name: "row-1000", exact: true }),
+		).toBeVisible();
+
+		const release = api.hold(STATS);
+		await next.click();
+		await expect(page.getByText("Updating…")).toBeInViewport();
+		await expect(next).toBeFocused();
+		await expect(page.getByText("501–1,000 of 1,001")).toBeVisible();
+		await expect(
+			page.getByRole("cell", { name: "row-1000", exact: true }),
+		).toBeVisible();
+		release();
+		await expect(page.getByText("1,001–1,001 of 1,001")).toBeVisible();
+		await expect(
+			page.getByRole("cell", { name: "row-1001", exact: true }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("cell", { name: "row-1000", exact: true }),
+		).toHaveCount(0);
+		await expect(page.getByText("Updating…")).toHaveCount(0);
 	});
 
 	test("Try again keeps its row and focus while it runs, then shows the rows", async ({
@@ -279,7 +325,7 @@ test.describe("Stats CSV export", () => {
 		const params = new URL((await request).url()).searchParams;
 		expect(params.get("groupBy")).toBe("day,event,adapter");
 		expect(params.get("metrics")).toBe("count,wins,cpmAvg");
-		expect(params.get("limit")).toBe("100");
+		expect(params.get("limit")).toBe("1000");
 		const file = await download;
 		expect(file.suggestedFilename()).toBe(
 			`stats_${params.get("from")}_${params.get("to")}.csv`,
@@ -299,7 +345,7 @@ test.describe("Stats CSV export", () => {
 		await csvButton(page).click();
 		await download;
 		await expect(
-			page.getByText("CSV has the first 100 rows; there may be more."),
+			page.getByText("CSV has the first 1,000 rows; there may be more."),
 		).toBeVisible();
 	});
 
@@ -699,7 +745,7 @@ test.describe("Stats saved views", () => {
 
 const STATS_ROWS = {
 	status: HTTP_OK,
-	body: [{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1.25 }],
+	body: statsAnswer([{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1.25 }]),
 };
 const UNAUTHORIZED = {
 	status: HTTP_UNAUTHORIZED,

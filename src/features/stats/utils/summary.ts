@@ -1,6 +1,7 @@
+import { formatFullCount } from "@/lib/format";
 import { METRIC_KEYS, type MetricKey, type StatRow } from "../types";
 
-/** Page totals for the KPI tiles; `null` means the metric was not requested. */
+/** One chart day added up from its rows; `null` means the metric was not requested. */
 export type StatsSummary = {
 	count: number | null;
 	wins: number | null;
@@ -35,7 +36,7 @@ export function pageRangeLabel(
 	if (total === 0) return "0 of 0";
 	const start = Math.min(total, pageIndex * pageSize + 1);
 	const end = Math.min(total, (pageIndex + 1) * pageSize);
-	return `${start}–${end} of ${total}`;
+	return `${formatFullCount(start)}–${formatFullCount(end)} of ${formatFullCount(total)}`;
 }
 
 /** Rows as the table shows them: metrics that are switched off are left out (for CSV export). */

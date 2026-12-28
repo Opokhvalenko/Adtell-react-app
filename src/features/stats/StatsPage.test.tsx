@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
 import { useAuth } from "@/store/auth";
+import { statsAnswer, statsAnswerFor } from "@/test/statsAnswer";
 import {
 	csvBytes,
 	csvResponse,
@@ -25,11 +26,14 @@ import {
 import { STATS_ERROR_TEXT } from "./api";
 import { EXPORT_TEXT } from "./components/Controls";
 import { TILE_TEXT } from "./components/MetricTiles";
-import { DEFAULT_PAGE_SIZE, TABLE_TEXT } from "./components/StatsTable";
+import { TABLE_TEXT } from "./components/StatsTable";
+import { PAGER_TEXT } from "./components/TablePager";
+import { UPDATING_TEXT } from "./components/UpdatingSign";
 import StatsPage, { EXPORT_NOTICE } from "./StatsPage";
 import type { StatRow } from "./types";
 
 const HTTP_OK = 200;
+const DEFAULT_PAGE_SIZE = 25;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 
@@ -43,6 +47,11 @@ function jsonResponse(status: number, body: unknown): Response {
 		status,
 		headers: { "content-type": "application/json" },
 	});
+}
+
+/** A stats answer with all of `rows` in its first block. */
+function rowsResponse(rows: StatRow[]): Response {
+	return jsonResponse(HTTP_OK, statsAnswer(rows));
 }
 
 function renderPage(client = new QueryClient()) {
@@ -96,7 +105,7 @@ describe("StatsPage", () => {
 			// A 4xx is not retried by the query, and a 400 is not a session refresh either
 			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
 			.mockResolvedValue(
-				jsonResponse(HTTP_OK, [
+				rowsResponse([
 					{
 						day: "2026-12-08",
 						event: "noBid",
@@ -114,7 +123,7 @@ describe("StatsPage", () => {
 	});
 
 	it("shows the empty state for an empty range", async () => {
-		mockFetch.mockResolvedValue(jsonResponse(HTTP_OK, []));
+		mockFetch.mockResolvedValue(rowsResponse([]));
 		renderPage();
 		expect(await within(tableBody()).findByText("No data")).toBeVisible();
 		expect(screen.getByRole("button", { name: "CSV" })).toBeDisabled();
@@ -139,7 +148,7 @@ describe("StatsPage", () => {
 				cpmAvg: null,
 			},
 		];
-		mockFetch.mockResolvedValue(jsonResponse(HTTP_OK, rows));
+		mockFetch.mockResolvedValue(rowsResponse(rows));
 		renderPage();
 
 		const body = tableBody();
@@ -151,7 +160,7 @@ describe("StatsPage", () => {
 		// Same-origin endpoint with the default grouping and every metric
 		const [url] = mockFetch.mock.calls[0];
 		expect(String(url)).toMatch(
-			/^\/api\/analytics\/stats\?.*groupBy=day%2Cevent%2Cadapter&metrics=count%2Cwins%2CcpmAvg&limit=100$/,
+			/^\/api\/analytics\/stats\?.*groupBy=day%2Cevent%2Cadapter&metrics=count%2Cwins%2CcpmAvg&page=1&pageSize=1000$/,
 		);
 	});
 });
@@ -214,7 +223,7 @@ function answerByGrouping() {
 			wins: 0,
 			cpmAvg: null,
 		}));
-		return jsonResponse(HTTP_OK, rows);
+		return rowsResponse(rows);
 	});
 }
 
@@ -261,27 +270,25 @@ describe("StatsPage group by", () => {
 		);
 	});
 
-	it("drops filters and page on a new grouping but keeps Rows", async () => {
+	it("drops the sorting on a new grouping but keeps Rows", async () => {
 		answerByGrouping();
 		renderPage();
 		await within(tableBody()).findAllByText("Bid won");
-		fireEvent.change(screen.getByRole("combobox", { name: "Rows" }), {
+		fireEvent.change(screen.getByRole("combobox", { name: PAGER_TEXT.rows }), {
 			target: { value: "50" },
 		});
-		fireEvent.change(screen.getByRole("textbox", { name: "Filter Event" }), {
-			target: { value: "no bid" },
-		});
-		expect(within(tableBody()).queryByText("Bid won")).not.toBeInTheDocument();
+		const events = () => screen.getByRole("columnheader", { name: "Events" });
+		fireEvent.click(within(events()).getByRole("button"));
+		expect(events()).toHaveAttribute("aria-sort", "descending");
 
 		fireEvent.click(chip("Adapter"));
 		await waitFor(
-			() => expect(within(tableBody()).getByText("Bid won")).toBeVisible(),
+			() => expect(events()).toHaveAttribute("aria-sort", "none"),
 			AFTER_DEBOUNCE,
 		);
-		expect(screen.getByRole("textbox", { name: "Filter Event" })).toHaveValue(
-			"",
+		expect(screen.getByRole("combobox", { name: PAGER_TEXT.rows })).toHaveValue(
+			"50",
 		);
-		expect(screen.getByRole("combobox", { name: "Rows" })).toHaveValue("50");
 	});
 
 	it("goes back to the first page on a new grouping", async () => {
@@ -390,7 +397,7 @@ function heldResponse(): {
 }
 
 const ROWS_OK = (): Response =>
-	jsonResponse(HTTP_OK, [
+	rowsResponse([
 		{ day: "2026-12-08", event: "noBid", count: 1, wins: 0, cpmAvg: null },
 	]);
 const frame = () => screen.getByRole("region", { name: TABLE_TEXT.frame });
@@ -559,8 +566,7 @@ describe("StatsPage retry and refresh", () => {
 		const MANY = DEFAULT_PAGE_SIZE + 8;
 		mockFetch
 			.mockResolvedValueOnce(
-				jsonResponse(
-					HTTP_OK,
+				rowsResponse(
 					Array.from({ length: MANY }, (_, i) => ({
 						day: "2026-12-08",
 						event: "noBid",
@@ -598,13 +604,13 @@ describe("StatsPage retry and refresh", () => {
 			.mockReturnValueOnce(again.promise);
 		renderPage(client);
 		await within(tableBody()).findByText("No bid");
-		expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+		expect(screen.queryByText(UPDATING_TEXT)).toBeNull();
 		expect(frame()).not.toHaveAttribute("aria-busy");
 
 		act(() => {
 			void client.refetchQueries({ queryKey: ["stats"] });
 		});
-		const sign = await screen.findByText(TABLE_TEXT.updating);
+		const sign = await screen.findByText(UPDATING_TEXT);
 		expect(sign).toBeVisible();
 		// Above the rows, where they change; the table footer can be below the fold
 		expect(
@@ -615,9 +621,7 @@ describe("StatsPage retry and refresh", () => {
 		expect(within(tableBody()).getByText("No bid")).toBeVisible();
 
 		await again.send(ROWS_OK());
-		await waitFor(() =>
-			expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull(),
-		);
+		await waitFor(() => expect(screen.queryByText(UPDATING_TEXT)).toBeNull());
 		expect(frame()).not.toHaveAttribute("aria-busy");
 	});
 
@@ -629,7 +633,7 @@ describe("StatsPage retry and refresh", () => {
 		let shownTogether = false;
 		const observer = new MutationObserver(() => {
 			const loading = within(tableBody()).queryByText(TABLE_TEXT.loading);
-			if (loading && screen.queryByText(TABLE_TEXT.updating)) {
+			if (loading && screen.queryByText(UPDATING_TEXT)) {
 				shownTogether = true;
 			}
 		});
@@ -640,12 +644,12 @@ describe("StatsPage retry and refresh", () => {
 		});
 		try {
 			fireEvent.click(chip("Adapter"));
-			expect(screen.getByText(TABLE_TEXT.updating)).toBeVisible();
+			expect(screen.getByText(UPDATING_TEXT)).toBeVisible();
 			// The new grouping arrives: no Adapter column, its rows shown, the sign gone
 			await waitFor(() => {
 				expect(lastGroupBy()).not.toContain("adapter");
 				expect(headerNames().some((h) => h.startsWith("Adapter"))).toBe(false);
-				expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+				expect(screen.queryByText(UPDATING_TEXT)).toBeNull();
 			}, AFTER_DEBOUNCE);
 			expect(
 				within(tableBody()).getAllByText("Bid won").length,
@@ -669,7 +673,7 @@ describe("StatsPage retry and refresh", () => {
 
 		fireEvent.click(chip("Adapter"));
 		// Still the retry until the debounce ends: no «Updating…» over the error row
-		expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+		expect(screen.queryByText(UPDATING_TEXT)).toBeNull();
 		await waitFor(
 			() => expect(within(tableBody()).getByText("No bid")).toBeVisible(),
 			AFTER_DEBOUNCE,
@@ -692,7 +696,7 @@ describe("StatsPage retry and refresh", () => {
 		await pressTryAgain();
 		await within(tableBody()).findByText(TABLE_TEXT.retrying);
 
-		await retry.send(jsonResponse(HTTP_OK, []));
+		await retry.send(rowsResponse([]));
 		expect(
 			await within(tableBody()).findByText(TABLE_TEXT.empty),
 		).toBeVisible();
@@ -705,7 +709,7 @@ describe("StatsPage retry and refresh", () => {
 		renderPage();
 		await within(tableBody()).findByRole("alert");
 		fireEvent.click(chip("Adapter"));
-		expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+		expect(screen.queryByText(UPDATING_TEXT)).toBeNull();
 	});
 
 	it("says no «Updating…» for a Group by change over the first loading row", async () => {
@@ -713,7 +717,7 @@ describe("StatsPage retry and refresh", () => {
 		renderPage();
 		await within(tableBody()).findByText(TABLE_TEXT.loading);
 		fireEvent.click(chip("Adapter"));
-		expect(screen.queryByText(TABLE_TEXT.updating)).toBeNull();
+		expect(screen.queryByText(UPDATING_TEXT)).toBeNull();
 	});
 });
 
@@ -738,7 +742,7 @@ function answerStatsAnd(exportAnswer: () => Promise<Response>): void {
 		if (url.startsWith(EXPORT_PATH)) return exportAnswer();
 		const groupBy = new URL(url, "http://x").searchParams.get("groupBy") ?? "";
 		const keys = groupBy.split(",");
-		return jsonResponse(HTTP_OK, [
+		return rowsResponse([
 			{
 				...(keys.includes("day") && { day: "2026-12-08" }),
 				...(keys.includes("event") && { event: "bidWon" }),
@@ -763,9 +767,7 @@ function answerExportExpired(): void {
 		const url = String(input);
 		if (url.startsWith(EXPORT_PATH) || url === "/api/auth/refresh")
 			return jsonResponse(HTTP_UNAUTHORIZED, {});
-		return jsonResponse(HTTP_OK, [
-			{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1 },
-		]);
+		return rowsResponse([{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1 }]);
 	});
 }
 
@@ -819,7 +821,7 @@ describe("StatsPage CSV export", () => {
 		const [params] = await exportSent(1);
 		expect(params.get("groupBy")).toBe("day,event,adapter");
 		expect(params.get("metrics")).toBe("count,wins,cpmAvg");
-		expect(params.get("limit")).toBe("100");
+		expect(params.get("limit")).toBe("1000");
 		const from = params.get("from") ?? "";
 		const to = params.get("to") ?? "";
 		expect(from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -867,7 +869,7 @@ describe("StatsPage CSV export", () => {
 			expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.mayBeMore),
 		);
 		expect(EXPORT_NOTICE.mayBeMore).toBe(
-			"CSV has the first 100 rows; there may be more.",
+			"CSV has the first 1,000 rows; there may be more.",
 		);
 		expect(download.clicked).toHaveLength(1);
 	});
@@ -1261,5 +1263,363 @@ describe("StatsPage CSV export", () => {
 		fireEvent.click(tile(/^Wins/));
 		await act(async () => copied());
 		expect(noticeLine()).toHaveTextContent("");
+	});
+});
+
+/** `count` rows, each with its own number in Events and in Creative ID, asked by block. */
+function manyRows(count: number): StatRow[] {
+	return Array.from({ length: count }, (_, i) => ({
+		day: "2026-12-08",
+		event: "noBid",
+		adapter: `row-${i + 1}`,
+		count: i + 1,
+		wins: 0,
+		cpmAvg: null,
+	}));
+}
+
+/** The table requests the page sent, as their query params. */
+function rowRequests(): URLSearchParams[] {
+	return mockFetch.mock.calls
+		.map(([input]) => new URL(String(input), "http://x"))
+		.filter((url) => url.pathname === "/api/analytics/stats")
+		.map((url) => url.searchParams);
+}
+
+const pagerButton = (name: string) => screen.getByRole("button", { name });
+const rangeLabel = (text: string) => screen.findByText(text, { exact: true });
+/** The adapter cells on screen, `row-1` … in the order shown. */
+const shownRows = () =>
+	within(tableBody())
+		.getAllByText(/^row-\d+$/)
+		.map((cell) => cell.textContent);
+const names = (from: number, to: number) =>
+	Array.from({ length: to - from + 1 }, (_, i) => `row-${from + i}`);
+
+/** Opens the page with `rows` and shows them 500 at a time. */
+async function openBy500(rows: StatRow[]): Promise<void> {
+	mockFetch.mockImplementation(async (input) =>
+		jsonResponse(HTTP_OK, statsAnswerFor(String(input), rows)),
+	);
+	renderPage();
+	await within(tableBody()).findByText("row-1");
+	fireEvent.change(screen.getByRole("combobox", { name: PAGER_TEXT.rows }), {
+		target: { value: "500" },
+	});
+}
+
+function pickRange(name: string): void {
+	fireEvent.click(screen.getByRole("button", { name: /Dates \(UTC\)/ }));
+	fireEvent.click(screen.getByRole("button", { name }));
+}
+
+describe("StatsPage paging over blocks of 1,000 rows", () => {
+	beforeEach(() => {
+		mockFetch.mockReset();
+		vi.stubGlobal("fetch", mockFetch);
+		localStorage.clear();
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("shows rows 1,000 and 1,001 once each: no row repeated or lost over the block's edge", async () => {
+		await openBy500(manyRows(1001));
+		await rangeLabel("1–500 of 1,001");
+		const seen = shownRows();
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		await rangeLabel("501–1,000 of 1,001");
+		seen.push(...shownRows());
+		// Inside the block no request is made
+		expect(rowRequests()).toHaveLength(1);
+
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		await rangeLabel("1,001–1,001 of 1,001");
+		seen.push(...shownRows());
+		expect(seen).toEqual(names(1, 1001));
+		expect(pagerButton(PAGER_TEXT.next)).toBeDisabled();
+		expect(
+			rowRequests().map((p) => [p.get("page"), p.get("pageSize")]),
+		).toEqual([
+			["1", "1000"],
+			["2", "1000"],
+		]);
+	});
+
+	it("the tiles count all rows, not the loaded thousand", async () => {
+		await openBy500(manyRows(1001));
+		// 1 + 2 + … + 1001
+		expect(tile(/^Events/)).toHaveTextContent("501,501");
+	});
+
+	it("keeps the old rows, their label and the focus on Next until the new thousand comes", async () => {
+		const rows = manyRows(1001);
+		await openBy500(rows);
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		await rangeLabel("501–1,000 of 1,001");
+		const second = heldResponse();
+		mockFetch.mockReturnValueOnce(second.promise);
+		const next = pagerButton(PAGER_TEXT.next);
+		next.focus();
+		fireEvent.click(next);
+
+		const sign = await screen.findByText(UPDATING_TEXT);
+		// Beside the pressed button, below the rows
+		expect(
+			sign.compareDocumentPosition(frame()) & Node.DOCUMENT_POSITION_PRECEDING,
+		).toBeTruthy();
+		expect(shownRows()).toEqual(names(501, 1000));
+		expect(screen.getByText("501–1,000 of 1,001")).toBeVisible();
+		expect(next).toHaveFocus();
+		expect(next).toHaveAttribute("aria-disabled", "true");
+		expect(pagerButton("Copy CSV to clipboard")).toBeDisabled();
+		expect(csvButton()).toBeDisabled();
+		// Presses meanwhile move nothing
+		fireEvent.click(next);
+		fireEvent.click(pagerButton(PAGER_TEXT.previous));
+
+		await second.send(jsonResponse(HTTP_OK, statsAnswer(rows, 2)));
+		await rangeLabel("1,001–1,001 of 1,001");
+		expect(screen.queryByText(UPDATING_TEXT)).toBeNull();
+		expect(csvButton()).toBeEnabled();
+	});
+
+	it("Previous from row 1,001 shows rows 501–1,000 again", async () => {
+		await openBy500(manyRows(1001));
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		await rangeLabel("1,001–1,001 of 1,001");
+		fireEvent.click(pagerButton(PAGER_TEXT.previous));
+		await rangeLabel("501–1,000 of 1,001");
+		expect(shownRows()).toEqual(names(501, 1000));
+	});
+
+	it("a new range keeps the old page on screen, then starts at page 1", async () => {
+		const rows = manyRows(1001);
+		await openBy500(rows);
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		await rangeLabel("501–1,000 of 1,001");
+		const newRange = heldResponse();
+		mockFetch.mockReturnValueOnce(newRange.promise);
+		pickRange("Last 7 days");
+
+		const sign = await screen.findByText(UPDATING_TEXT);
+		expect(
+			sign.compareDocumentPosition(frame()) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(shownRows()).toEqual(names(501, 1000));
+		expect(within(tableBody()).queryByText(TABLE_TEXT.loading)).toBeNull();
+
+		await newRange.send(jsonResponse(HTTP_OK, statsAnswer(rows)));
+		await rangeLabel("1–500 of 1,001");
+	});
+
+	it("an error replaces the old rows, and Try again keeps its focused button", async () => {
+		answerByGrouping();
+		renderPage();
+		await within(tableBody()).findAllByText("Bid won");
+		const retry = heldResponse();
+		mockFetch
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockReturnValueOnce(retry.promise);
+		fireEvent.click(chip("Adapter"));
+		await waitFor(
+			() => expect(within(tableBody()).getByRole("alert")).toBeVisible(),
+			AFTER_DEBOUNCE,
+		);
+		expect(within(tableBody()).queryByText("Bid won")).toBeNull();
+		expect(tile(/^Events/)).toHaveTextContent("—");
+
+		const button = await pressTryAgain();
+		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		// The rows from before the error are still in memory; they must not come back meanwhile
+		expect(button).toBeInTheDocument();
+		expect(button).toHaveFocus();
+		expect(tile(/^Events/)).toHaveTextContent("—");
+		expect(headerNames().some((h) => h.startsWith("Adapter"))).toBe(false);
+
+		await retry.send(
+			rowsResponse([
+				{ day: "2026-12-08", event: "noBid", count: 1, wins: 0, cpmAvg: null },
+			]),
+		);
+		expect(await within(tableBody()).findByText("No bid")).toBeVisible();
+		expect(title()).toHaveFocus();
+	});
+
+	it("shows the last page there is when rows disappeared meanwhile", async () => {
+		await openBy500(manyRows(1001));
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		// By the time the second thousand is asked for, only 700 rows are left
+		mockFetch.mockImplementation(async (input) =>
+			jsonResponse(HTTP_OK, statsAnswerFor(String(input), manyRows(700))),
+		);
+		let saidEmpty = false;
+		const observer = new MutationObserver(() => {
+			if (screen.queryByText(TABLE_TEXT.empty)) saidEmpty = true;
+		});
+		observer.observe(document.body, { subtree: true, childList: true });
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		// The count from before is not shown again: block 1 is asked for anew
+		await rangeLabel("501–700 of 700");
+		observer.disconnect();
+		expect(saidEmpty).toBe(false);
+		expect(shownRows()).toEqual(names(501, 700));
+		expect(pagerButton(PAGER_TEXT.next)).toBeDisabled();
+	});
+
+	it.each([
+		["still loading", () => new Promise<Response>(() => {})],
+		["failed", async () => jsonResponse(HTTP_BAD_REQUEST, {})],
+	])(
+		"another range and back starts at page 1, also when the other one is %s",
+		async (_, other) => {
+			await openBy500(manyRows(700));
+			pickRange("Last 7 days");
+			await waitFor(() => expect(csvButton()).toBeEnabled());
+			fireEvent.click(pagerButton(PAGER_TEXT.next));
+			await rangeLabel("501–700 of 700");
+			mockFetch.mockImplementationOnce(other);
+			pickRange("Last 30 days");
+			await waitFor(() => expect(rowRequests()).toHaveLength(3));
+			pickRange("Last 7 days");
+			await rangeLabel("1–500 of 700");
+		},
+	);
+
+	it("rows from before an error do not come back while other rows load", async () => {
+		await openBy500(manyRows(3));
+		mockFetch.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}));
+		pickRange("Last 7 days");
+		await within(tableBody()).findByRole("alert");
+		const held = heldResponse();
+		mockFetch.mockReturnValueOnce(held.promise);
+		pickRange("Last 30 days");
+		expect(
+			await within(tableBody()).findByText(TABLE_TEXT.loading),
+		).toBeVisible();
+		expect(tile(/^Events/)).toHaveTextContent("—");
+		await held.send(rowsResponse(manyRows(2)));
+		await rangeLabel("1–2 of 2");
+	});
+
+	it("a failed page turn keeps the focus on Next, and its retry says «Trying again…» only", async () => {
+		const rows = manyRows(1001);
+		await openBy500(rows);
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		mockFetch.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}));
+		const next = pagerButton(PAGER_TEXT.next);
+		next.focus();
+		fireEvent.click(next);
+		await within(tableBody()).findByRole("alert");
+		expect(next).toHaveFocus();
+		expect(next).toHaveAttribute("aria-disabled", "true");
+		expect(next).not.toBeDisabled();
+
+		const retry = heldResponse();
+		mockFetch.mockReturnValueOnce(retry.promise);
+		await pressTryAgain();
+		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		expect(screen.queryByText(UPDATING_TEXT)).toBeNull();
+		await retry.send(jsonResponse(HTTP_OK, statsAnswer(rows, 2)));
+		await rangeLabel("1,001–1,001 of 1,001");
+	});
+
+	it("sorts up to 1,000 rows; above that clears the sorting and says why", async () => {
+		await openBy500(manyRows(1000));
+		const events = () => screen.getByRole("columnheader", { name: "Events" });
+		const sort = () => within(events()).getByRole("button");
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		fireEvent.click(sort());
+		// All rows are sorted, not the page on screen, and the reader sees the top
+		expect(shownRows()[0]).toBe("row-1000");
+		await rangeLabel("1–500 of 1,000");
+		expect(screen.queryByText(TABLE_TEXT.tooManyToSort)).toBeNull();
+
+		mockFetch.mockImplementation(async (input) =>
+			jsonResponse(HTTP_OK, statsAnswerFor(String(input), manyRows(1001))),
+		);
+		pickRange("Last 7 days");
+		await rangeLabel("1–500 of 1,001");
+		expect(events()).toHaveAttribute("aria-sort", "none");
+		expect(sort()).toHaveAttribute("aria-disabled", "true");
+		expect(sort()).toHaveAccessibleDescription(TABLE_TEXT.tooManyToSort);
+		fireEvent.click(sort());
+		expect(shownRows()[0]).toBe("row-1");
+
+		mockFetch.mockImplementation(async (input) =>
+			jsonResponse(HTTP_OK, statsAnswerFor(String(input), manyRows(3))),
+		);
+		pickRange("Last 30 days");
+		await rangeLabel("1–3 of 3");
+		expect(events()).toHaveAttribute("aria-sort", "none");
+		expect(sort()).not.toHaveAttribute("aria-disabled");
+	});
+
+	it("Copy names the rows when it is not all of them", async () => {
+		const writeText = vi.fn((_text: string) => Promise.resolve());
+		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+		await openBy500(manyRows(1001));
+		fireEvent.click(pagerButton("Copy CSV to clipboard"));
+		await waitFor(() =>
+			expect(noticeLine()).toHaveTextContent("Copied rows 1–1,000 of 1,001."),
+		);
+		// The header line and a thousand rows
+		expect(writeText.mock.calls[0][0].split("\n")).toHaveLength(1001);
+	});
+
+	it("Rows keeps the first row on screen", async () => {
+		await openBy500(manyRows(1001));
+		fireEvent.click(pagerButton(PAGER_TEXT.next));
+		fireEvent.change(screen.getByRole("combobox", { name: PAGER_TEXT.rows }), {
+			target: { value: "25" },
+		});
+		await rangeLabel("501–525 of 1,001");
+	});
+});
+
+describe("StatsPage slices", () => {
+	beforeEach(() => {
+		mockFetch.mockReset();
+		vi.stubGlobal("fetch", mockFetch);
+		localStorage.clear();
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("asks for Hour, Creative ID and CPM in the backend's order", async () => {
+		answerByGrouping();
+		renderPage();
+		await within(tableBody()).findAllByText("Bid won");
+		expect(lastGroupBy()).toBe("day,event,adapter");
+		expect(rowRequests()).toHaveLength(1);
+		for (const name of ["CPM", "Creative ID", "Hour"])
+			fireEvent.click(chip(name));
+		await waitFor(
+			() => expect(lastGroupBy()).toBe("day,hour,event,adapter,creativeId,cpm"),
+			AFTER_DEBOUNCE,
+		);
+	});
+
+	it("one slice alone: only its key is asked for, and the cell shows the answer", async () => {
+		mockFetch.mockImplementation(async (input) => {
+			const url = String(input);
+			const groupBy = new URL(url, "http://x").searchParams.get("groupBy");
+			return rowsResponse(
+				groupBy === "cpm"
+					? [{ cpm: 2.6, count: 7, wins: 7, cpmAvg: 2.6 }]
+					: [{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1 }],
+			);
+		});
+		renderPage();
+		await within(tableBody()).findAllByText("Bid won");
+		fireEvent.click(chip("CPM"));
+		for (const name of ["Day", "Event", "Adapter"]) fireEvent.click(chip(name));
+		await waitFor(() => expect(lastGroupBy()).toBe("cpm"), AFTER_DEBOUNCE);
+		await waitFor(() =>
+			expect(headerNames()).toEqual(["CPM", "Events", "Wins", "eCPM avg"]),
+		);
+		expect(
+			within(tableBody())
+				.getAllByRole("cell")
+				.map((c) => c.textContent),
+		).toEqual(["2.60", "7", "7", "2.60"]);
 	});
 });

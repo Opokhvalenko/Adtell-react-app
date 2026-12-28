@@ -1,4 +1,5 @@
 import type { Locator } from "@playwright/test";
+import { statsAnswer } from "../src/test/statsAnswer";
 import { expect, signIn, test } from "./fixtures";
 
 const HTTP_OK = 200;
@@ -47,7 +48,7 @@ for (const { scheme, field, quiet } of THEMES) {
 			await signIn(page, api);
 			api.set("GET /api/analytics/stats", {
 				status: HTTP_OK,
-				body: [
+				body: statsAnswer([
 					{
 						day: "2026-12-13",
 						event: "bidWon",
@@ -56,7 +57,7 @@ for (const { scheme, field, quiet } of THEMES) {
 						wins: 5,
 						cpmAvg: 1,
 					},
-				],
+				]),
 			});
 			await page.goto("/stats");
 			const main = page.getByRole("main");
@@ -64,8 +65,8 @@ for (const { scheme, field, quiet } of THEMES) {
 			await expect(next).toBeVisible();
 
 			const fields = main.locator("input:visible, select:visible");
-			// Saved view, its name, the page size and at least one column filter
-			expect(await fields.count()).toBeGreaterThanOrEqual(4);
+			// Saved view, its name and the page size
+			expect(await fields.count()).toBeGreaterThanOrEqual(3);
 			await expectBorders(
 				[
 					...(await fields.all()),

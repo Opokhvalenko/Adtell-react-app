@@ -2,52 +2,48 @@ import {
 	type ColumnDef,
 	flexRender,
 	getCoreRowModel,
-	getFilteredRowModel,
 	getPaginationRowModel,
 	getSortedRowModel,
+	type SortingState,
 	useReactTable,
 } from "@tanstack/react-table";
-import {
-	ArrowDown,
-	ArrowUp,
-	ArrowUpDown,
-	ChevronLeft,
-	ChevronRight,
-	LoaderCircle,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, LoaderCircle } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { Button } from "@/components/ui/Button";
+import { formatFullCount } from "@/lib/format";
 import { isSessionExpired } from "@/lib/requestError";
 import { useAuth } from "@/store/auth";
 import { statsErrorMessage } from "../api";
-import type { MetricKey, StatCell, StatRow } from "../types";
-import { pageRangeLabel } from "../utils/summary";
+import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
+import { BLOCK_ROWS, pageInBlock } from "../utils/statsBlock";
+import { TablePager } from "./TablePager";
 
-const PAGE_SIZES = [25, 50, 100, 200, 500] as const;
-export const DEFAULT_PAGE_SIZE = 25;
 /** Group columns get room for their longest usual value; metrics share one width. */
 const COLUMN_WIDTHS: Record<string, string> = {
 	day: "9rem",
+	hour: "12rem",
 	event: "10rem",
 	adapter: "10rem",
+	creativeId: "10rem",
 };
 const METRIC_COLUMN_WIDTH = "8.5rem";
+/** A price is a group value, but reads like the numbers: right-aligned. */
+const PRICE_COLUMN: GroupKey = "cpm";
 
 export const TABLE_TEXT = {
 	loading: "Loading…",
 	empty: "No data",
 	retry: "Try again",
 	retrying: "Trying again…",
-	updating: "Updating…",
-	rows: "Rows",
-	filter: "Filter…",
-	filterLabel: (column: string) => `Filter ${column}`,
+	tooManyToSort: `Sorting works up to ${formatFullCount(BLOCK_ROWS)} rows. Choose fewer days or groups.`,
 	frame: "Statistics table",
 } as const;
 
 type Props = {
+	/** The loaded block of rows; `totalRows` counts all of them. */
 	data: StatRow[];
+	totalRows: number;
 	columns: ColumnDef<StatRow, StatCell>[];
 	selectedMetrics: MetricKey[];
 	isLoading?: boolean;
@@ -56,11 +52,17 @@ type Props = {
 	onRetry?: () => void;
 	/** «Try again» is on its way: the error row stays (with its focused button) and says so. */
 	retrying?: boolean;
-	/** The shown rows are being replaced (Group by waiting or a background refetch); the page shows the sign. */
+	/** The shown rows are being replaced: new filters, another page or a background refetch. */
 	refreshing?: boolean;
-	/** Rows per page; kept by the page, so a new grouping (which remounts the table) keeps it. */
+	/** The rows belong to an earlier request: Next and Previous wait. */
+	waiting?: boolean;
+	/** The awaited rows were asked for with Next or Previous. */
+	turningPage?: boolean;
+	/** Over all rows, from 0; kept by the page, as a new grouping remounts the table. */
+	pageIndex: number;
 	pageSize: number;
-	setPageSize: (size: number) => void;
+	onPage: (index: number) => void;
+	onPageSize: (size: number) => void;
 };
 
 type MaybeId = { id?: unknown };
@@ -79,53 +81,69 @@ function getColId(c: ColumnDef<StatRow, StatCell>, index: number): string {
 }
 export function StatsTable({
 	data,
+	totalRows,
 	columns,
 	selectedMetrics,
-	isLoading,
+	isLoading = false,
 	error,
 	onRetry,
 	retrying = false,
 	refreshing = false,
+	waiting = false,
+	turningPage = false,
+	pageIndex,
 	pageSize,
-	setPageSize,
+	onPage,
+	onPageSize,
 }: Props) {
-	const pageSizeId = useId();
+	const sortHintId = useId();
 	const endExpiredSession = useAuth((s) => s.endExpiredSession);
 	// A retry cannot bring a dead session back: the row offers Sign in instead
 	const expired = !retrying && isSessionExpired(error);
 	/**
 	 * The body shows only its message row. A failed refetch keeps the old rows in `data`, so the
-	 * pager must not count or page through them. Only the label and the buttons follow this:
-	 * swapping `data` itself would give the table a new array and send the reader to page 1.
+	 * pager must not count or page through them.
 	 */
 	const showsMessage = retrying || (!isLoading && Boolean(error));
-	const [pageIndex, setPageIndex] = useState(0);
+	const [sorting, setSorting] = useState<SortingState>([]);
+	// Sorting one block of many would pass for sorting them all; the API has no sorting of its own
+	const sortable = totalRows <= BLOCK_ROWS;
+	// Cleared, not only ignored: it must not come back with the next short answer
+	if (!sortable && sorting.length > 0) setSorting([]);
 
 	const table = useReactTable({
 		data,
 		columns,
-		state: { pagination: { pageIndex, pageSize } },
-		onPaginationChange: (updater) => {
-			const next =
-				typeof updater === "function"
-					? updater({ pageIndex, pageSize })
-					: updater;
-			setPageIndex(next.pageIndex);
-			setPageSize(next.pageSize);
+		state: {
+			pagination: { pageIndex: pageInBlock(pageIndex, pageSize), pageSize },
+			sorting,
 		},
+		onSortingChange: (updater) => {
+			setSorting(updater);
+			onPage(0);
+		},
+		// The page belongs to the parent, so the library has nothing to reset
+		autoResetPageIndex: false,
 		getCoreRowModel: getCoreRowModel(),
-		getFilteredRowModel: getFilteredRowModel(),
 		getSortedRowModel: getSortedRowModel(),
 		getPaginationRowModel: getPaginationRowModel(),
 	});
 
-	const metricIds = useMemo(
-		() => new Set<string>(selectedMetrics),
+	const numberIds = useMemo(
+		() => new Set<string>([...selectedMetrics, PRICE_COLUMN]),
 		[selectedMetrics],
 	);
 
 	return (
 		<div className="overflow-hidden rounded-card border border-border bg-surface">
+			{!sortable && (
+				<p
+					id={sortHintId}
+					className="border-b border-border px-3 py-2 text-xs text-muted"
+				>
+					{TABLE_TEXT.tooManyToSort}
+				</p>
+			)}
 			<section
 				aria-label={TABLE_TEXT.frame}
 				// Never while retrying: a busy region could hold back the alert in the error row
@@ -147,10 +165,9 @@ export function StatsTable({
 						{table.getHeaderGroups().map((hg) => (
 							<tr key={hg.id}>
 								{hg.headers.map((h) => {
-									const canSort = h.column.getCanSort();
 									const sortHandler = h.column.getToggleSortingHandler();
 									const sort = h.column.getIsSorted();
-									const isMetric = metricIds.has(h.column.id);
+									const isNumber = numberIds.has(h.column.id);
 
 									return (
 										<th
@@ -164,22 +181,21 @@ export function StatsTable({
 											}
 											className={[
 												"bg-surface-2/60 align-top",
-												isMetric ? "text-right" : "text-left",
+												isNumber ? "text-right" : "text-left",
 											].join(" ")}
 										>
 											<div
 												className={[
 													"flex items-center px-3 pt-2",
-													isMetric ? "justify-end" : "justify-between",
+													isNumber ? "justify-end" : "justify-between",
 												].join(" ")}
 											>
 												<button
 													type="button"
-													className="flex select-none items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-control text-xs font-medium uppercase tracking-wider text-muted enabled:cursor-pointer enabled:hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-													onClick={
-														canSort && sortHandler ? sortHandler : undefined
-													}
-													disabled={!canSort}
+													aria-disabled={!sortable || undefined}
+													aria-describedby={sortable ? undefined : sortHintId}
+													className="flex select-none items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-control text-xs font-medium uppercase tracking-wider text-muted cursor-pointer hover:text-fg aria-disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+													onClick={sortable ? sortHandler : undefined}
 												>
 													{flexRender(
 														h.column.columnDef.header,
@@ -192,7 +208,7 @@ export function StatsTable({
 															aria-hidden="true"
 															className="size-3.5"
 														/>
-													) : canSort ? (
+													) : sortable ? (
 														<ArrowUpDown
 															aria-hidden="true"
 															className="size-3.5 opacity-50"
@@ -200,24 +216,6 @@ export function StatsTable({
 													) : null}
 												</button>
 											</div>
-
-											{h.column.getCanFilter() && (
-												<div className="px-3 pb-2">
-													<input
-														className="h-8 pointer-coarse:h-11 w-full rounded-control border border-control bg-surface px-2 text-xs font-normal text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-														placeholder={TABLE_TEXT.filter}
-														aria-label={TABLE_TEXT.filterLabel(
-															typeof h.column.columnDef.header === "string"
-																? h.column.columnDef.header
-																: h.column.id,
-														)}
-														value={(h.column.getFilterValue() as string) ?? ""}
-														onChange={(e) =>
-															h.column.setFilterValue(e.target.value)
-														}
-													/>
-												</div>
-											)}
 										</th>
 									);
 								})}
@@ -301,13 +299,13 @@ export function StatsTable({
 									className="transition-colors duration-150 hover:bg-surface-2/60"
 								>
 									{row.getVisibleCells().map((cell) => {
-										const isMetric = metricIds.has(cell.column.id);
+										const isNumber = numberIds.has(cell.column.id);
 										return (
 											<td
 												key={cell.id}
 												className={[
 													"whitespace-nowrap border-t border-border px-3 py-2.5 align-top text-fg",
-													isMetric ? "text-right tabular-nums" : "",
+													isNumber ? "text-right tabular-nums" : "",
 												].join(" ")}
 											>
 												{flexRender(
@@ -324,62 +322,16 @@ export function StatsTable({
 				</table>
 			</section>
 
-			<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2.5 text-sm">
-				<div className="flex items-center gap-2">
-					<label htmlFor={pageSizeId} className="text-muted">
-						{TABLE_TEXT.rows}
-					</label>
-					<select
-						id={pageSizeId}
-						className="h-8 pointer-coarse:h-11 min-w-16 rounded-control border border-control bg-surface py-0 pl-2 pr-8 text-sm tabular-nums text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-						value={pageSize}
-						onChange={(e) => table.setPageSize(Number(e.target.value))}
-					>
-						{PAGE_SIZES.map((n) => (
-							<option key={n} value={n}>
-								{n}
-							</option>
-						))}
-					</select>
-				</div>
-
-				<div className="flex items-center gap-3">
-					<span className="whitespace-nowrap tabular-nums text-muted">
-						{pageRangeLabel(
-							pageIndex,
-							pageSize,
-							showsMessage ? 0 : table.getFilteredRowModel().rows.length,
-						)}
-					</span>
-					<div className="flex items-center gap-1">
-						{[
-							{
-								label: "Previous page",
-								Icon: ChevronLeft,
-								act: () => table.previousPage(),
-								dis: showsMessage || !table.getCanPreviousPage(),
-							},
-							{
-								label: "Next page",
-								Icon: ChevronRight,
-								act: () => table.nextPage(),
-								dis: showsMessage || !table.getCanNextPage(),
-							},
-						].map(({ label, Icon, act, dis }) => (
-							<button
-								key={label}
-								type="button"
-								onClick={act}
-								disabled={dis}
-								aria-label={label}
-								className="flex size-8 pointer-coarse:size-11 items-center justify-center rounded-control border border-border bg-surface text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
-							>
-								<Icon aria-hidden="true" className="size-4" />
-							</button>
-						))}
-					</div>
-				</div>
-			</div>
+			<TablePager
+				pageIndex={pageIndex}
+				pageSize={pageSize}
+				totalRows={showsMessage || isLoading ? 0 : totalRows}
+				waiting={waiting}
+				failed={showsMessage}
+				turningPage={turningPage}
+				onPage={onPage}
+				onPageSize={onPageSize}
+			/>
 		</div>
 	);
 }

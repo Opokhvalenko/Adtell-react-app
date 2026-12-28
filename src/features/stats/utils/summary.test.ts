@@ -44,6 +44,10 @@ describe("pageRangeLabel", () => {
 		expect(pageRangeLabel(1, 25, 60)).toBe("26–50 of 60");
 	});
 
+	it("groups thousands like the counts in the table", () => {
+		expect(pageRangeLabel(39, 25, 2500)).toBe("976–1,000 of 2,500");
+	});
+
 	it("says 0 of 0 for an empty table", () => {
 		expect(pageRangeLabel(0, 25, 0)).toBe("0 of 0");
 	});
