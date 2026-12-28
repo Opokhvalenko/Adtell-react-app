@@ -67,8 +67,12 @@ const BIDMATIC_ALLOWED = [
 ];
 
 const BIDMATIC = "bidmatic";
-/** Only this slot also asks Bidmatic: one slot is enough to show a second real partner. */
-const BIDMATIC_SLOT_ID = "ad-right-bidmatic";
+/**
+ * These slots also ask Bidmatic: the box right of the text on wide screens (on Ad Demo under the
+ * banner, at any width) and the inline slot on narrower ones. A page shows only one of them,
+ * enough to show a second real partner at any width.
+ */
+const BIDMATIC_SLOT_IDS = ["ad-right-bidmatic", "ad-mobile-bidmatic"];
 const POKH_ALIAS = "pokhvalenko_local";
 
 /* ─────────────────────────── globals & helpers ────────────────────────── */
@@ -769,7 +773,7 @@ function makeAdUnits({
 function biddersForUnit(sizes, unitId) {
 	if (!allowSize(sizes)) return [];
 	const bidders = [{ bidder: "adtelligent", params: { aid: ADTELLIGENT_AID } }];
-	if (unitId === BIDMATIC_SLOT_ID) {
+	if (BIDMATIC_SLOT_IDS.includes(unitId)) {
 		bidders.push({ bidder: BIDMATIC, params: { source: BIDMATIC_SOURCE } });
 	}
 
@@ -781,9 +785,8 @@ function biddersForUnit(sizes, unitId) {
 
 function preferredBidderFor(code) {
 	if (code.includes("top-adtelligent")) return "adtelligent";
-	if (code.includes("right-bidmatic")) return BIDMATIC;
+	if (BIDMATIC_SLOT_IDS.includes(code)) return BIDMATIC;
 	if (code.includes("right-beautiful")) return POKH_ALIAS;
-	if (code.includes("mobile-bidmatic")) return POKH_ALIAS;
 	return null;
 }
 

@@ -97,7 +97,7 @@ describe("Privacy page", () => {
 			.find((li) => li.textContent?.startsWith("Bidmatic"));
 		// Literal text, not the constant, so a changed claim fails here
 		expect(item).toHaveTextContent(
-			"only for one 300×250 slot: right of the text on screens 1280 px and wider, and under the banner on Ad Demo at any width",
+			"only for one 300×250 slot of each page with an auction: right of the text on screens 1280 px and wider, inside the feed on the front page and under the page elsewhere on narrower ones, and under the banner on Ad Demo at any width",
 		);
 		expect(item).toHaveTextContent(
 			"the page address, your IP address and your browser's user agent",
@@ -275,7 +275,7 @@ describe("About page", () => {
 			.find((item) => item.textContent?.startsWith("Ads"));
 		// Literal text, not the constant, so a changed claim fails here
 		expect(ads).toHaveTextContent(
-			"the front page, story pages, About, Advertise and Ad Demo run a live Prebid.js auction with two demand partners on their test accounts: Adtelligent on every slot and Bidmatic on one 300×250 slot",
+			"the front page, story pages, About, Advertise and Ad Demo run a live Prebid.js auction with two demand partners on their test accounts: Adtelligent on every slot and Bidmatic on one 300×250 slot of each page",
 		);
 		expect(ads).toHaveTextContent(
 			"Sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads show only our own ads",

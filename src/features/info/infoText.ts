@@ -31,7 +31,7 @@ export const ABOUT_TEXT = {
 		},
 		{
 			label: "Ads",
-			text: `the front page, story pages, About, Advertise and Ad Demo run a live Prebid.js auction with two demand partners on their test accounts: Adtelligent on every slot and Bidmatic on one 300×250 slot. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and win the slot first. Sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads show only our own ads.`,
+			text: `the front page, story pages, About, Advertise and Ad Demo run a live Prebid.js auction with two demand partners on their test accounts: Adtelligent on every slot and Bidmatic on one 300×250 slot of each page. Ads that advertisers book in ${BRAND_NAME} itself are served by our own ad server and win the slot first. Sign-in, sign-up, Privacy, the not-found page, Statistics, Create ad and My ads show only our own ads.`,
 		},
 		{
 			label: "For advertisers",
@@ -130,7 +130,7 @@ export const PRIVACY_TEXT = {
 		},
 		{
 			label: "Bidmatic",
-			text: "a second test ad bidder, is asked only for one 300×250 slot: right of the text on screens 1280 px and wider, and under the banner on Ad Demo at any width. It gets the page address, your IP address and your browser's user agent, and also the page's height, how far the slot is from view, how long the page has been open and whether its tab is visible. User syncing is off, but when Bidmatic's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies, and the browser sends that cookie back with later auction requests.",
+			text: "a second test ad bidder, is asked only for one 300×250 slot of each page with an auction: right of the text on screens 1280 px and wider, inside the feed on the front page and under the page elsewhere on narrower ones, and under the banner on Ad Demo at any width. It gets the page address, your IP address and your browser's user agent, and also the page's height, how far the slot is from view, how long the page has been open and whether its tab is visible. User syncing is off, but when Bidmatic's ad server (not ours) shows an ad, it may set a cookie in your browser for about 3 months, if the browser allows third-party cookies, and the browser sends that cookie back with later auction requests.",
 		},
 		{
 			label: "Google",

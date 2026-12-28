@@ -65,7 +65,7 @@ The UI is in English only; translations (i18n) are out of scope for this demo.
 
 ## Features
 
-- **Header Bidding** — Prebid.js auction with two live demand partners on test accounts, Adtelligent on every slot and Bidmatic on one 300×250 slot; line items from AdTell's own ad server outrank them (see [what is real and what is demo](#ads-what-is-real-and-what-is-demo))
+- **Header Bidding** — Prebid.js auction with two live demand partners on test accounts, Adtelligent on every slot and Bidmatic on one 300×250 slot of each page; line items from AdTell's own ad server outrank them (see [what is real and what is demo](#ads-what-is-real-and-what-is-demo))
 - **Virtual Modules** — Vite virtual modules for dynamic ad system loading (`virtual:ads-config`, `virtual:ads-module`, `virtual:ads-analytics`, `virtual:ads-bridge`)
 - **Ad Slot Management** — responsive auction slots (top banner, sidebars, mobile) on the feed, article pages, About and Advertise, and on Ad Demo (`/ads/demo`) with manual refresh and no timer; sign-in, sign-up, Privacy, 404, Stats, Create ad and My ads show two slots from AdTell's own ad server only and never download Prebid
 - **Ad Demo** — the page runs an auction when it opens and "Run again" runs another; see bids, wins and the average winning CPM, which counts AdTell's own direct-sold wins (marked "Direct") like any other, so it can read 0.00; apart from the auction, "Load a Google test ad" shows one ad from Google's public sample unit (see [Ads: what is real](#ads-what-is-real-and-what-is-demo))
@@ -109,7 +109,7 @@ flowchart LR
     A --> DB
     A -- "feed refresh" --> N
     B -- "Prebid bid requests" --> ADT
-    B -- "Prebid bid requests<br/>(right slot)" --> BDM
+    B -- "Prebid bid requests<br/>(one 300×250 slot)" --> BDM
     B -- "winning creative<br/>via MessagePort" --> F
     B -- "error reports" --> SEN
     B -- "frame, only after the click<br/>on Ad Demo" --> G
@@ -126,7 +126,7 @@ flowchart LR
 
 - The Prebid.js auction runs in your browser, from an own bundle built in a [Prebid fork](docs/ads/PREBID_BUNDLE.md).
 - Bid requests go to Adtelligent's bid server (account `aid 350975`) from every auction slot.
-- One 300×250 slot also asks Bidmatic (right of the text from 1280 px, and under the banner on Ad Demo at any width), with the test `source 886409` from Prebid's docs. Checked on 2026-12-27 from a local build at 1440 px: it answered with a 300×250 test bid at CPM 0.20, and its ad server set a `vmuid` cookie for about 3 months, which the browser sent back with the next bid request (Adtelligent's cookie too).
+- One 300×250 slot of each auction page also asks Bidmatic (right of the text from 1280 px; below that inside the feed on the front page and under the page elsewhere; under the banner on Ad Demo at any width), with the test `source 886409` from Prebid's docs. Checked on 2026-12-27 from a local build at 1440 px: it answered with a 300×250 test bid at CPM 0.20, and its ad server set a `vmuid` cookie for about 3 months, which the browser sent back with the next bid request (Adtelligent's cookie too). Checked again on 2026-12-28 from a local build at 375 px on the front page, a story, About and Advertise: one request each, for the inline slot, and a 300×250 test ad was drawn at CPM 0.08–0.18.
 - **Google test ad on Ad Demo**, apart from the auction. "Load a Google test ad" frames `public/google-ad.html`, which loads Google's tag (GPT) with Google's public sample unit `/6355419/Travel/Europe/France/Paris`, non-personalised; nothing goes to Google before the click.
   - Why a second address: GPT does not run in the creative sandbox (first trial, 2026-12-27: without `allow-same-origin` it threw `SecurityError` and drew nothing), and `allow-same-origin` on the site's own origin would give Google's script the site's cookies and storage. So the page is served from `adtell-ads.vercel.app`, a second address of the same Vercel project. There every other path redirects to the site (`vercel.json`), and the page loads Google only in a frame on that address; its CSP lets only the site frame it.
   - Checked on 2026-12-27 in Chromium, with the local build answering on both addresses: an ad was drawn, "Refresh the Google ad" drew a new one, and Google set `__gads` and `__gpi` (adtell-ads.vercel.app) and `IDE` (doubleclick.net) for about 13 months. Nothing found in Google's terms allows or forbids using the sample unit.
