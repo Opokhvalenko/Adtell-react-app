@@ -1,18 +1,19 @@
 import { useMemo } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { canRetryArticle } from "@/lib/api";
-import { sourceName } from "@/lib/format";
 import { toHttpUrl } from "@/lib/url";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { useRetryFocus } from "@/lib/useRetryFocus";
+import type { FeedItem } from "@/types/feed";
 import {
 	ArticleError,
 	ArticleSkeleton,
 	BackLink,
-	OriginalLink,
 	StoryBody,
+	StoryHeader,
 } from "./ArticleParts";
 import { ARTICLE_TEXT } from "./articleText";
+import { NextStories } from "./NextStories";
 import { renderArticleBody } from "./renderSafeHtml";
 import { useArticle } from "./useArticle";
 import { useFeed } from "./useFeed";
@@ -43,7 +44,14 @@ export default function ArticlePage() {
 	// A new key per story: opening another article starts from a clean state, not the last
 	// article's error, retry or text
 	return (
-		<ArticleView key={id} id={id} knownUrl={knownUrl} cardTitle={cardTitle} />
+		<ArticleView
+			key={id}
+			id={id}
+			knownUrl={knownUrl}
+			cardTitle={cardTitle}
+			item={item}
+			items={items}
+		/>
 	);
 }
 
@@ -70,11 +78,15 @@ function ArticleView({
 	id,
 	knownUrl,
 	cardTitle,
+	item,
+	items,
 }: {
 	id: string;
 	knownUrl: string | undefined;
 	/** Read on every render: the feed can answer after the page has opened. */
 	cardTitle: string | undefined;
+	item: FeedItem | undefined;
+	items: FeedItem[];
 }) {
 	const query = useArticle(id);
 	const { titleRef, showError, retrying, error, retry } = useRetryFocus(query);
@@ -120,31 +132,19 @@ function ArticleView({
 		return <ArticleSkeleton paused={query.fetchStatus === "paused"} />;
 	}
 
-	const source = sourceName(url);
-
 	return (
-		<article className="max-w-2xl">
+		<div className="max-w-2xl">
 			<BackLink />
-			<header className="mb-8 border-b border-border pb-6">
-				{source && (
-					<p className="mb-2 break-words text-xs font-medium uppercase tracking-wider text-accent">
-						{source}
-					</p>
-				)}
-				<h1
-					ref={titleRef}
-					tabIndex={-1}
-					className="break-words text-3xl font-semibold leading-tight tracking-tight text-fg focus:outline-none sm:text-4xl"
-				>
-					{heading}
-				</h1>
-				{url && (
-					<div className="mt-5">
-						<OriginalLink url={url} />
-					</div>
-				)}
-			</header>
-			<StoryBody body={body} hasOriginal={url !== undefined} />
-		</article>
+			<article>
+				<StoryHeader
+					titleRef={titleRef}
+					title={heading}
+					url={url}
+					item={item}
+				/>
+				<StoryBody body={body} hasOriginal={url !== undefined} />
+			</article>
+			<NextStories items={items} id={id} />
+		</div>
 	);
 }

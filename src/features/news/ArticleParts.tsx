@@ -4,6 +4,9 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { articleErrorMessage } from "@/lib/api";
+import { sourceName } from "@/lib/format";
+import type { FeedItem } from "@/types/feed";
+import { ArticleMeta } from "./ArticleMeta";
 import { ARTICLE_TEXT } from "./articleText";
 import type { ArticleBody } from "./renderSafeHtml";
 
@@ -85,6 +88,43 @@ export function ArticleError({
 				{url && <OriginalLink url={url} />}
 			</div>
 		</div>
+	);
+}
+
+/** The top of a loaded story: source, title, the line from the feed and the original. */
+export function StoryHeader({
+	titleRef,
+	title,
+	url,
+	item,
+}: {
+	titleRef: Ref<HTMLHeadingElement>;
+	title: string;
+	url: string | undefined;
+	item: FeedItem | undefined;
+}) {
+	const source = sourceName(url);
+	return (
+		<header className="mb-8 border-b border-border pb-6">
+			{source && (
+				<p className="mb-2 break-words text-xs font-medium uppercase tracking-wider text-accent">
+					{source}
+				</p>
+			)}
+			<h1
+				ref={titleRef}
+				tabIndex={-1}
+				className="break-words text-3xl font-semibold leading-tight tracking-tight text-fg focus:outline-none sm:text-4xl"
+			>
+				{title}
+			</h1>
+			<ArticleMeta item={item} storyUrl={url} />
+			{url && (
+				<div className="mt-5">
+					<OriginalLink url={url} />
+				</div>
+			)}
+		</header>
 	);
 }
 

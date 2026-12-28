@@ -13,6 +13,7 @@ describe("summarizeFeedContent", () => {
 			excerpt: null,
 			points: 40,
 			comments: 1,
+			discussionUrl: "https://news.ycombinator.com/item?id=1",
 		});
 	});
 
@@ -35,7 +36,47 @@ describe("summarizeFeedContent", () => {
 			excerpt: null,
 			points: null,
 			comments: null,
+			discussionUrl: null,
 		});
+	});
+
+	const commentsLine = (url: string) => `<p>Comments URL: ${url}</p>`;
+
+	it.each([
+		["another host", "https://evil.example/item?id=1"],
+		[
+			"a host that only looks like it",
+			"https://news.ycombinator.com.evil.example/item?id=1",
+		],
+		[
+			"a user name before the real host",
+			"https://news.ycombinator.com@evil.example/item?id=1",
+		],
+		["http", "http://news.ycombinator.com/item?id=1"],
+		["a script", "javascript:alert(1)//news.ycombinator.com/item?id=1"],
+		["another page", "https://news.ycombinator.com/user?id=1"],
+		["an id that is not a number", "https://news.ycombinator.com/item?id=1x"],
+		["more after the id", "https://news.ycombinator.com/item?id=1&goto=evil"],
+		["nothing", ""],
+	])("takes no discussion link from %s", (_name, url) => {
+		expect(summarizeFeedContent(commentsLine(url)).discussionUrl).toBeNull();
+	});
+
+	it("believes only the last «Comments URL»: the text above it is a stranger's", () => {
+		const fake = commentsLine("https://news.ycombinator.com/item?id=666");
+		expect(summarizeFeedContent(fake + HN_LINK_POST).discussionUrl).toBe(
+			"https://news.ycombinator.com/item?id=1",
+		);
+		expect(
+			summarizeFeedContent(fake + commentsLine("https://evil.example/"))
+				.discussionUrl,
+		).toBeNull();
+	});
+
+	it("does not take a link from the middle of a sentence", () => {
+		const html =
+			"<p>See Comments URL: https://news.ycombinator.com/item?id=2</p>";
+		expect(summarizeFeedContent(html).discussionUrl).toBeNull();
 	});
 
 	it("caps a long text, ellipsis included", () => {

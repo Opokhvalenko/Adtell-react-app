@@ -142,7 +142,8 @@ const EDGE_PAGES: EdgePage[] = [
 		path: "/news/e2e-1",
 		what: "story «Back to feed»",
 		signedIn: false,
-		target: (main) => main.getByRole("link", { name: "Back to feed" }),
+		// The page's end has the same link once more
+		target: (main) => main.getByRole("link", { name: "Back to feed" }).first(),
 	},
 	{
 		path: "/stats",
@@ -275,13 +276,15 @@ test.describe("touch targets are 44 px on a touch screen (DES14-13)", () => {
 				expect(tooSmall(await targets(panel.locator("fieldset")))).toEqual([]);
 			});
 
-			test("«Back to feed» on a story", async ({ page, api }) => {
+			test("both «Back to feed» on a story", async ({ page, api }) => {
 				serveArticle(api);
 				await page.goto("/news/e2e-1");
 				const back = page.getByRole("link", { name: "Back to feed" });
-				await expect(back).toBeVisible();
-				const box = await back.boundingBox();
-				expect(box?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+				await expect(back).toHaveCount(2);
+				for (const link of await back.all()) {
+					const box = await link.boundingBox();
+					expect(box?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+				}
 			});
 
 			for (const { path, submit } of [

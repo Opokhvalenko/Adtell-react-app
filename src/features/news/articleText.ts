@@ -6,6 +6,8 @@ export const ARTICLE_TEXT = {
 	loading: "Loading…",
 	back: "Back to feed",
 	original: "Open original",
+	discussion: "Discussion on Hacker News",
+	next: "Next stories",
 	retry: "Try again",
 	retrying: "Trying again…",
 	empty: "This story has no text we can show here.",
