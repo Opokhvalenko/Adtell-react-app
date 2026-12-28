@@ -204,7 +204,7 @@ export function StatsTable({
 											{h.column.getCanFilter() && (
 												<div className="px-3 pb-2">
 													<input
-														className="h-8 pointer-coarse:h-11 w-full rounded-control border border-border bg-surface px-2 text-xs font-normal text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+														className="h-8 pointer-coarse:h-11 w-full rounded-control border border-control bg-surface px-2 text-xs font-normal text-fg placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 														placeholder={TABLE_TEXT.filter}
 														aria-label={TABLE_TEXT.filterLabel(
 															typeof h.column.columnDef.header === "string"
@@ -331,7 +331,7 @@ export function StatsTable({
 					</label>
 					<select
 						id={pageSizeId}
-						className="h-8 pointer-coarse:h-11 min-w-16 rounded-control border border-border bg-surface py-0 pl-2 pr-8 text-sm tabular-nums text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+						className="h-8 pointer-coarse:h-11 min-w-16 rounded-control border border-control bg-surface py-0 pl-2 pr-8 text-sm tabular-nums text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 						value={pageSize}
 						onChange={(e) => table.setPageSize(Number(e.target.value))}
 					>

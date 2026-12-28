@@ -60,6 +60,11 @@ const GRAPHIC_PAIRS: [string, string][] = [
 	["accent", "surface"],
 	["chart-2", "surface"],
 	["chart-3", "surface"],
+	// The frame of a field, against the field itself and the page around it (WCAG 1.4.11)
+	["control-border", "surface"],
+	["control-border", "page"],
+	// The table filters stand on the tinted header row
+	["control-border", "surface-2"],
 ];
 
 describe.each([
