@@ -1,5 +1,4 @@
 import { Inbox, RefreshCw } from "lucide-react";
-import { Fragment } from "react";
 import AdSlot from "@/components/ads/AdSlot";
 import {
 	INLINE_SLOT_ID,
@@ -8,6 +7,7 @@ import {
 } from "@/components/ads/placements";
 import { Button } from "@/components/ui/Button";
 import { useAuctionForSlots } from "@/lib/ads/boot";
+import { cn } from "@/lib/cn";
 import { formatAbsoluteDate, isTooFarAhead, parseDate } from "@/lib/format";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useRetryFocus } from "@/lib/useRetryFocus";
@@ -26,11 +26,12 @@ export const storyCount = (n: number) =>
 
 /** On narrow screens the one inline ad sits after this many stories, or after a shorter feed. */
 const IN_FEED_AD_AFTER = 6;
+/** The first story is the lead, the others are rows. */
+const ROWS_ABOVE_AD = IN_FEED_AD_AFTER - 1;
 /** Below ad-fit the 300×250 needs the page gutters (index.css). */
 const AD_ROW = "flex justify-center py-6 max-ad-fit:-mx-4";
-const IN_FEED_AD = (
-	<AdSlot id={INLINE_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
-);
+/** The same line as between two rows. */
+const TOP_LINE = "border-t border-border";
 
 /**
  * The newest story date: shows honestly how fresh the feed is. It is not when the feed was
@@ -47,6 +48,24 @@ function newestDate(items: FeedItem[]): string | null {
 	return newest ? formatAbsoluteDate(newest.value) : null;
 }
 
+function StoryList({
+	items,
+	className,
+}: {
+	items: FeedItem[];
+	className: string;
+}) {
+	return (
+		<ul className={cn("divide-y divide-border", className)}>
+			{items.map((item) => (
+				<li key={item.id}>
+					<StoryRow item={item} />
+				</li>
+			))}
+		</ul>
+	);
+}
+
 export default function Feed() {
 	const query = useFeed();
 	const { items, title, isPending, isError, refetch } = query;
@@ -55,12 +74,7 @@ export default function Feed() {
 	const narrow = !useMediaQuery(SIDEBARS_QUERY);
 	// The in-feed slot mounts only after the stories arrive (after the shell's own auction)
 	const hasAd = narrow && !isPending && !isError;
-	const adInList = hasAd && items.length >= IN_FEED_AD_AFTER;
-	const adAfterList = hasAd && !adInList;
-	// The place is part of the key: a slot that moves is a new, empty box and needs an auction
-	useAuctionForSlots(
-		hasAd ? `${INLINE_SLOT_ID} ${adInList ? "in" : "after"} the list` : "",
-	);
+	useAuctionForSlots(hasAd ? INLINE_SLOT_ID : "");
 
 	// isError too: a refresh that failed shows the error even with older stories in memory
 	if (showError || isError) {
@@ -75,6 +89,7 @@ export default function Feed() {
 	}
 
 	const [lead, ...rest] = items;
+	const below = rest.slice(ROWS_ABOVE_AD);
 	const latest = newestDate(items);
 
 	// One section and header for loading, loaded and empty: the intro link in it stays the same
@@ -110,23 +125,17 @@ export default function Feed() {
 			) : (
 				<>
 					<LeadStory item={lead} />
-					<ul className="mt-6 divide-y divide-border">
-						{rest.map((item, index) => (
-							<Fragment key={item.id}>
-								<li>
-									<StoryRow item={item} />
-								</li>
-								{/* The lead is the first story, rest[0] the second */}
-								{adInList && index + 2 === IN_FEED_AD_AFTER && (
-									<li className={AD_ROW}>{IN_FEED_AD}</li>
-								)}
-							</Fragment>
-						))}
-					</ul>
+					<StoryList items={rest.slice(0, ROWS_ABOVE_AD)} className="mt-6" />
 				</>
 			)}
-			{/* Outside the branches above: an empty feed that gets a few stories keeps its ad */}
-			{adAfterList && <div className={AD_ROW}>{IN_FEED_AD}</div>}
+			{/* Not inside the list or a branch: whatever a refresh changes, this stays the same
+			    element in the same place, and its frame keeps the ad */}
+			{hasAd && (
+				<div className={cn(AD_ROW, below.length > 0 && TOP_LINE)}>
+					<AdSlot id={INLINE_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
+				</div>
+			)}
+			{below.length > 0 && <StoryList items={below} className={TOP_LINE} />}
 		</section>
 	);
 }

@@ -663,6 +663,20 @@ describe("Feed layout", () => {
 						card.compareDocumentPosition(slots()[0]) &
 						Node.DOCUMENT_POSITION_FOLLOWING,
 				).length;
+		/** True if the slot was taken out of the page or moved: its frame then loads again, empty. */
+		function watchSlot(slot: Element): () => boolean {
+			const removed: Node[] = [];
+			const collect = (records: MutationRecord[]) => {
+				for (const { removedNodes } of records) removed.push(...removedNodes);
+			};
+			const observer = new MutationObserver(collect);
+			observer.observe(document.body, { childList: true, subtree: true });
+			return () => {
+				collect(observer.takeRecords());
+				observer.disconnect();
+				return removed.some((node) => node.contains(slot));
+			};
+		}
 		async function openFeed(count: number) {
 			mockFetch.mockImplementation(() => reply(200, feedOf(count)));
 			const { client } = renderFeed();
@@ -707,19 +721,49 @@ describe("Feed layout", () => {
 		it.each([
 			{ from: 5, to: 6 },
 			{ from: 6, to: 5 },
+			{ from: 6, to: 0 },
+			{ from: 50, to: 49 },
 		])(
-			"from $from to $to stories the slot moves, and the new box is asked for",
+			"from $from to $to stories the slot stays, with no new request",
 			async ({ from, to }) => {
 				const refreshTo = await openFeed(from);
 				const slot = slots()[0];
+				const wasMoved = watchSlot(slot);
 
 				await refreshTo(to);
 
+				expect(wasMoved()).toBe(false);
 				expect(slots()).toHaveLength(1);
-				expect(slots()[0]).not.toBe(slot);
-				expect(initAds).toHaveBeenCalledTimes(2);
+				expect(slots()[0]).toBe(slot);
+				expect(storiesAbove()).toBe(Math.min(to, 6));
+				expect(initAds).toHaveBeenCalledTimes(1);
 			},
 		);
+
+		it.each([
+			{ what: "another story in sixth place", swap: [5, 6] },
+			{ what: "a story from below the ad jumps above it", swap: [2, 8] },
+		])("$what: the ad is not touched", async ({ swap: [a, b] }) => {
+			mockFetch.mockImplementation(() => reply(200, feedOf(50)));
+			const { client } = renderFeed();
+			await waitFor(() => expect(slots()).toHaveLength(1));
+			const slot = slots()[0];
+			const wasMoved = watchSlot(slot);
+
+			const next = feedOf(50);
+			const { title } = next.items[b];
+			[next.items[a], next.items[b]] = [next.items[b], next.items[a]];
+			mockFetch.mockImplementation(() => reply(200, next));
+			await act(() => client.refetchQueries());
+			await waitFor(() =>
+				expect(screen.getAllByRole("article")[a]).toHaveTextContent(title),
+			);
+
+			expect(slots()[0]).toBe(slot);
+			expect(wasMoved()).toBe(false);
+			expect(storiesAbove()).toBe(6);
+			expect(initAds).toHaveBeenCalledTimes(1);
+		});
 
 		it("no slot and no request while the feed loads and after it failed", async () => {
 			let answer: (r: Promise<Response>) => void = () => {};

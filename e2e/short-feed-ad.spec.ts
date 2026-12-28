@@ -17,8 +17,8 @@ const HEIGHT = 812;
 /** From this width the ads stand beside the page instead. */
 const SIDEBARS_WIDTH = 1280;
 const SHORT = 3;
-/** With this many the ad stands inside the feed (`IN_FEED_AD_AFTER` in Feed). */
-const LONG = 6;
+/** The ad stands after this many stories (`IN_FEED_AD_AFTER` in Feed), or after a shorter feed. */
+const AD_AFTER = 6;
 
 function serveFeed(api: ApiMock, count: number): void {
 	api.set("GET /api/bid", ownAdAtAskedSize);
@@ -46,7 +46,7 @@ for (const width of WIDTHS) {
 	test.describe(`Home with a short feed at ${width} px`, () => {
 		test.use({ viewport: { width, height: HEIGHT } });
 
-		for (const count of [0, 1, LONG - 1]) {
+		for (const count of [0, 1, AD_AFTER - 1]) {
 			test(`${count} stories: the top ad and one whole ad after them`, async ({
 				page,
 				api,
@@ -74,11 +74,8 @@ for (const width of WIDTHS) {
 			});
 		}
 
-		for (const { count, what } of [
-			{ count: SHORT, what: "keeps its ad" },
-			{ count: LONG, what: "moves into the feed and is filled again" },
-		]) {
-			test(`Refresh from no stories to ${count}: the slot ${what}`, async ({
+		for (const count of [SHORT, AD_AFTER + 1]) {
+			test(`Refresh from no stories to ${count}: the slot keeps its ad`, async ({
 				page,
 				api,
 			}) => {
@@ -98,7 +95,7 @@ for (const width of WIDTHS) {
 				await expect(inFeedAd(page)).toHaveCount(1);
 				expect(
 					await inFeedAd(page).evaluate((el, old) => el === old, before),
-				).toBe(count === SHORT);
+				).toBe(true);
 				await expectAdShown(page);
 			});
 		}

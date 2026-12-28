@@ -18,8 +18,7 @@ export function resetAdsBootForTests(): void {
 /**
  * Asks the ad module for an auction whenever the set of slots on screen changes after boot:
  * back from Stats to the feed, signed in from /login, a sidebar after a resize, the slot under
- * an article. `slotsKey` names that set, and the place of a slot that can move on its page; an
- * empty key means no slots (the sign-in pages).
+ * an article. `slotsKey` names that set; an empty key means no slots (the sign-in pages).
  * A new page asks too, even with the same slots (from 1280 px the feed and a story share them):
  * the module fills only slots without an ad, and a bar from another page counts as empty.
  * The query string is the same page.
