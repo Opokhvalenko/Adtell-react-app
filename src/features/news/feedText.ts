@@ -11,6 +11,7 @@ export const FEED_TEXT = {
 	malformedBody:
 		"The news server sent an answer we could not read. Try again in a moment.",
 	retry: "Try again",
+	retrying: "Trying again…",
 	emptyTitle: "Nothing here yet",
 	emptyBody: "Check back later for new stories",
 	refresh: "Refresh",

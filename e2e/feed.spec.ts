@@ -83,6 +83,39 @@ test.describe("news feed", () => {
 		await expect(main.getByText(FULL_COUNT)).toBeVisible();
 	});
 
+	test("Try again with the keyboard keeps the button in place and focused while it runs, then focuses the title", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize({ width: 375, height: 667 });
+		api.set("GET /api/feed", {
+			status: HTTP_SERVER_ERROR,
+			body: { error: "boom" },
+		});
+		await page.goto("/");
+		const main = page.getByRole("main");
+		const retry = main.getByRole("button", { name: "Try again", exact: true });
+		await expect(retry).toBeVisible();
+		const before = await retry.boundingBox();
+
+		api.set("GET /api/feed", { status: 200, body: FEED });
+		const release = api.hold("GET /api/feed");
+		await retry.focus();
+		await page.keyboard.press("Enter");
+		await expect(main.getByRole("alert")).toHaveText("Trying again…");
+		await expect(retry).toBeFocused();
+		await expect(retry).toHaveAttribute("aria-disabled", "true");
+		// The shorter line keeps the height of the error text
+		expect(await retry.boundingBox()).toEqual(before);
+
+		release();
+		await expect(main.getByText(FULL_COUNT)).toBeVisible();
+		await expect(
+			main.getByRole("heading", { name: "Latest news", exact: true }),
+		).toBeFocused();
+		expect(api.count("GET /api/feed")).toBe(3);
+	});
+
 	test("an empty feed shows the empty state with Refresh", async ({
 		page,
 		api,

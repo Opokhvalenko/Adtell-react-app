@@ -11,6 +11,7 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INLINE_SLOT_ID, SIDEBARS_QUERY } from "@/components/ads/placements";
@@ -40,7 +41,7 @@ const FEED = {
 	],
 };
 
-function renderFeed() {
+function renderFeed(extra?: ReactNode) {
 	// `useFeed` sets its own retry (one more try for a failing server); only the wait is dropped
 	const client = new QueryClient({
 		defaultOptions: { queries: { retryDelay: 0 } },
@@ -49,6 +50,7 @@ function renderFeed() {
 		<QueryClientProvider client={client}>
 			<MemoryRouter>
 				<Feed />
+				{extra}
 			</MemoryRouter>
 		</QueryClientProvider>,
 	);
@@ -165,26 +167,6 @@ describe("Feed states", () => {
 		expect(await screen.findByText("First story")).toBeInTheDocument();
 	});
 
-	it("Try again while offline: back to the skeleton with the offline line, loads once back", async () => {
-		mockFetch
-			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
-			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
-			.mockReturnValueOnce(reply(200, FEED));
-		renderFeed();
-		const retry = await screen.findByRole("button", { name: "Try again" });
-		// The first try and the hook's own retry
-		expect(mockFetch).toHaveBeenCalledTimes(2);
-
-		onlineManager.setOnline(false);
-		fireEvent.click(retry);
-		expect(await screen.findByText(OFFLINE_TEXT)).toBeInTheDocument();
-		expect(mockFetch).toHaveBeenCalledTimes(2);
-
-		act(() => onlineManager.setOnline(true));
-		expect(await screen.findByText("First story")).toBeInTheDocument();
-		expect(mockFetch).toHaveBeenCalledTimes(3);
-	});
-
 	it("offline with stories on screen: a refresh waits quietly, no offline line", async () => {
 		mockFetch.mockImplementation(() => reply(200, FEED));
 		const view = renderFeed();
@@ -207,6 +189,150 @@ describe("Feed states", () => {
 		renderFeed();
 		expect(await screen.findByText("First story")).toBeInTheDocument();
 		expect(screen.queryByText(WAKE_UP_TEXT)).not.toBeInTheDocument();
+	});
+});
+
+describe("Feed «Try again»", () => {
+	/** Long enough for a request or a focus change that must not happen to show up. */
+	const SETTLE_MS = 50;
+	const settle = () =>
+		act(async () => {
+			await new Promise((r) => setTimeout(r, SETTLE_MS));
+		});
+	const failTwice = () =>
+		// The first try and the hook's own retry
+		mockFetch
+			.mockReturnValueOnce(reply(503, { error: "unavailable" }))
+			.mockReturnValueOnce(reply(503, { error: "unavailable" }));
+	/** The next request waits until the returned function answers it. */
+	function holdNext(): (answer: Promise<Response>) => void {
+		let answer: (r: Promise<Response>) => void = () => {};
+		mockFetch.mockReturnValueOnce(
+			new Promise<Response>((resolve) => {
+				answer = resolve;
+			}),
+		);
+		return answer;
+	}
+	const retryButton = () =>
+		screen.findByRole("button", { name: FEED_TEXT.retry });
+
+	it("keeps the error box and the focused button, ignores a second press, then focuses the page title", async () => {
+		failTwice();
+		const answer = holdNext();
+		renderFeed();
+		const button = await retryButton();
+		button.focus();
+		fireEvent.click(button);
+
+		expect(await screen.findByText(FEED_TEXT.retrying)).toBeInTheDocument();
+		expect(screen.getByRole("alert")).toHaveTextContent(FEED_TEXT.retrying);
+		expect(screen.queryByText(FEED_TEXT.errorBody)).not.toBeInTheDocument();
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		expect(button).toHaveFocus();
+
+		fireEvent.click(button);
+		await settle();
+		expect(await retryButton()).toBe(button);
+		expect(button).toHaveFocus();
+		expect(mockFetch).toHaveBeenCalledTimes(3);
+
+		answer(reply(200, FEED));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		await waitFor(() =>
+			expect(
+				screen.getByRole("heading", { level: 1, name: FEED_TEXT.title }),
+			).toHaveFocus(),
+		);
+		expect(mockFetch).toHaveBeenCalledTimes(3);
+	});
+
+	it("focus the reader moved elsewhere during the retry stays there", async () => {
+		failTwice();
+		const answer = holdNext();
+		renderFeed(<button type="button">Elsewhere</button>);
+		const button = await retryButton();
+		button.focus();
+		fireEvent.click(button);
+		await screen.findByText(FEED_TEXT.retrying);
+		const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+		elsewhere.focus();
+
+		answer(reply(200, FEED));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		await settle();
+		expect(elsewhere).toHaveFocus();
+	});
+
+	it("a failed retry shows the new error, the same button active and focused; the next press loads", async () => {
+		failTwice()
+			.mockReturnValueOnce(reply(200, { items: "x" }))
+			.mockReturnValueOnce(reply(200, FEED));
+		renderFeed();
+		const button = await retryButton();
+		button.focus();
+		fireEvent.click(button);
+
+		expect(
+			await screen.findByText(FEED_TEXT.malformedBody),
+		).toBeInTheDocument();
+		await settle();
+		expect(await retryButton()).toBe(button);
+		expect(button).not.toHaveAttribute("aria-disabled");
+		expect(button).toHaveFocus();
+
+		fireEvent.click(button);
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+	});
+
+	it("offline: the box says offline, sends nothing, and asks once when the network is back", async () => {
+		failTwice().mockReturnValueOnce(reply(200, FEED));
+		renderFeed();
+		const button = await retryButton();
+		button.focus();
+
+		act(() => onlineManager.setOnline(false));
+		fireEvent.click(button);
+		expect(await screen.findByText(OFFLINE_TEXT)).toBeInTheDocument();
+		expect(screen.queryByText(FEED_TEXT.retrying)).not.toBeInTheDocument();
+		expect(await retryButton()).toBe(button);
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		expect(button).toHaveFocus();
+		fireEvent.click(button);
+		await settle();
+		expect(mockFetch).toHaveBeenCalledTimes(2);
+
+		act(() => onlineManager.setOnline(true));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		await waitFor(() =>
+			expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+		);
+		expect(mockFetch).toHaveBeenCalledTimes(3);
+	});
+
+	it("after a failed refresh of a loaded feed the retry is shown the same way", async () => {
+		mockFetch.mockReturnValueOnce(reply(200, FEED));
+		const view = renderFeed();
+		await screen.findByText("First story");
+		failTwice();
+		await act(() => view.client.refetchQueries());
+		const button = await retryButton();
+		const answer = holdNext();
+		button.focus();
+		fireEvent.click(button);
+
+		expect(await screen.findByText(FEED_TEXT.retrying)).toBeInTheDocument();
+		expect(button).toHaveFocus();
+		// With stories in memory a second request would cancel the first and start again
+		fireEvent.click(button);
+		await settle();
+		expect(mockFetch).toHaveBeenCalledTimes(4);
+
+		answer(reply(200, FEED));
+		expect(await screen.findByText("First story")).toBeInTheDocument();
+		await waitFor(() =>
+			expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+		);
 	});
 });
 

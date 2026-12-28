@@ -1,8 +1,11 @@
+import type { Ref } from "react";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { FeedIntro } from "./FeedIntro";
 import { FEED_TEXT } from "./feedText";
 
 type Props = {
+	/** Focus goes to the h1 when «Try again» loaded the feed. */
+	readonly titleRef: Ref<HTMLHeadingElement>;
 	readonly pending: boolean;
 	/** A first load waiting offline: the notice says offline, not a cold start. */
 	readonly paused: boolean;
@@ -18,7 +21,7 @@ type Props = {
  * skeleton's stood. From sm the gap under the header is small, so at 1024×768 a 2-line lead title
  * still ends inside the first screen with the 970×90 banner above it.
  */
-export function FeedHeader({ pending, paused, label, count }: Props) {
+export function FeedHeader({ titleRef, pending, paused, label, count }: Props) {
 	return (
 		// While loading, the notice's two reserved phone lines take 20 px of the gap
 		<header className={pending ? "mb-3 sm:mb-4" : "mb-8 sm:mb-4"}>
@@ -36,7 +39,11 @@ export function FeedHeader({ pending, paused, label, count }: Props) {
 					{label}
 				</p>
 			)}
-			<h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+			<h1
+				ref={titleRef}
+				tabIndex={-1}
+				className="text-3xl font-semibold tracking-tight text-fg focus:outline-none sm:text-4xl"
+			>
 				{FEED_TEXT.title}
 			</h1>
 			<FeedIntro />

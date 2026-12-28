@@ -25,15 +25,22 @@ describe("Button", () => {
 		);
 	});
 
-	it("looks disabled when aria-disabled, so a focusable blocked button does not look active", () => {
-		render(<Button aria-disabled>Chart</Button>);
-		const button = screen.getByRole("button", { name: "Chart" });
-		expect(button).not.toBeDisabled();
-		expect(button).toHaveClass(
-			"aria-disabled:opacity-50",
-			"aria-disabled:hover:bg-surface",
-		);
-	});
+	it.each([
+		{ variant: "secondary", hover: "aria-disabled:hover:bg-surface" },
+		{ variant: "primary", hover: "aria-disabled:hover:bg-accent-solid" },
+	] as const)(
+		"$variant looks disabled when aria-disabled, so a focusable blocked button does not look active",
+		({ variant, hover }) => {
+			render(
+				<Button variant={variant} aria-disabled>
+					Chart
+				</Button>,
+			);
+			const button = screen.getByRole("button", { name: "Chart" });
+			expect(button).not.toBeDisabled();
+			expect(button).toHaveClass("aria-disabled:opacity-50", hover);
+		},
+	);
 
 	it("has a quiet danger look: red text on the plain button, no solid red fill", () => {
 		render(<Button variant="dangerQuiet">Delete ad</Button>);

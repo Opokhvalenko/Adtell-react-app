@@ -27,9 +27,9 @@ const sizes: Record<Size, string> = {
 };
 
 const variants: Record<Variant, string> = {
-	primary:
-		"bg-accent-solid text-on-accent font-semibold hover:bg-accent-solid-hover focus-visible:ring-accent",
 	// `aria-disabled` (focusable, with a reason) looks disabled and does not react to hover
+	primary:
+		"bg-accent-solid text-on-accent font-semibold hover:bg-accent-solid-hover focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-accent-solid",
 	secondary:
 		"border border-border bg-surface text-fg hover:bg-surface-2 focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-surface",
 	ghost: "text-fg hover:bg-surface-2 focus-visible:ring-accent",

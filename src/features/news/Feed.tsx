@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { useAuctionForSlots } from "@/lib/ads/boot";
 import { formatAbsoluteDate, isTooFarAhead, parseDate } from "@/lib/format";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { useRetryFocus } from "@/lib/useRetryFocus";
 import type { FeedItem } from "@/types/feed";
 import { FeedError } from "./FeedError";
 import { FeedHeader } from "./FeedHeader";
@@ -47,8 +48,10 @@ function newestDate(items: FeedItem[]): string | null {
 }
 
 export default function Feed() {
-	const { items, title, isPending, isError, error, fetchStatus, refetch } =
-		useFeed();
+	const query = useFeed();
+	const { items, title, isPending, isError, refetch } = query;
+	const { titleRef, showError, retrying, error, retry } = useRetryFocus(query);
+	const paused = query.fetchStatus === "paused";
 	const narrow = !useMediaQuery(SIDEBARS_QUERY);
 	// The in-feed slot mounts only after the stories arrive (after the shell's own auction)
 	const hasAd = narrow && !isPending && !isError;
@@ -59,8 +62,16 @@ export default function Feed() {
 		hasAd ? `${INLINE_SLOT_ID} ${adInList ? "in" : "after"} the list` : "",
 	);
 
-	if (isError) {
-		return <FeedError error={error} onRetry={() => refetch()} />;
+	// isError too: a refresh that failed shows the error even with older stories in memory
+	if (showError || isError) {
+		return (
+			<FeedError
+				error={error}
+				retrying={retrying}
+				paused={paused}
+				onRetry={retry}
+			/>
+		);
 	}
 
 	const [lead, ...rest] = items;
@@ -71,10 +82,11 @@ export default function Feed() {
 	return (
 		<section className="max-w-3xl">
 			<FeedHeader
+				titleRef={titleRef}
 				// isPending, not isLoading: a first load waiting offline is paused, not fetching,
 				// and must still show the skeleton rather than an empty feed
 				pending={isPending}
-				paused={fetchStatus === "paused"}
+				paused={paused}
 				label={title}
 				count={`${storyCount(items.length)}${latest ? ` · ${FEED_TEXT.latest} ${latest}` : ""}`}
 			/>

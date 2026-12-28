@@ -19,7 +19,7 @@ type RetryFocus = {
 };
 
 /**
- * «Try again» of a page whose query has no data yet. A refetch then puts the query back to
+ * «Try again» of a page. With no data yet, a refetch puts the query back to
  * pending, so without this the error box and its focused button would turn into the skeleton.
  * When the retry ends, focus lost with the button moves to the page's h1.
  */
@@ -54,7 +54,8 @@ export function useRetryFocus(query: RetriedQuery): RetryFocus {
 	}
 
 	const noData = query.data === undefined;
-	const retrying = retryingAfter !== null && noData;
+	// With data on hand (a refresh that failed) the error stays on the query until the answer
+	const retrying = retryingAfter !== null && (noData || query.error !== null);
 	return {
 		titleRef,
 		showError: retrying || (!query.isPending && noData),
