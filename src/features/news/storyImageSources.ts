@@ -13,7 +13,8 @@ const OPTIMIZER_ON = "vercel";
 
 // The lead box is its card's inside: the page gutters, the card's padding and its border, on
 // both sides. From sm the gutters and padding grow; the column stops at max-w-3xl, which it
-// reaches only once the window has room for it plus the gutters.
+// reaches only once the window has room for it plus the gutters. From lg the picture takes one
+// of the card's two equal columns (LEAD_COLUMNS).
 const SIDES = 2;
 const GUTTER_PX = 16; // px-4
 const SM_GUTTER_PX = 24; // sm:px-6
@@ -23,14 +24,19 @@ const BORDER_PX = 1;
 const COLUMN_MAX_PX = 768; // max-w-3xl
 const REM_PX = 16;
 const SM_MIN_PX = 640; // Tailwind sm
+const LG_MIN_PX = 1024; // Tailwind lg
+const COLUMNS = 2; // lg:grid-cols-2
+const COLUMN_GAP_PX = 24; // lg:gap-6
 
 const PHONE_SIDES_PX = SIDES * (GUTTER_PX + CARD_PAD_PX + BORDER_PX);
 const SM_SIDES_PX = SIDES * (SM_GUTTER_PX + SM_CARD_PAD_PX + BORDER_PX);
 const LEAD_MAX_PX = COLUMN_MAX_PX - SIDES * (SM_CARD_PAD_PX + BORDER_PX);
+const LEAD_LG_PX = (LEAD_MAX_PX - COLUMN_GAP_PX) / COLUMNS;
 const COLUMN_FULL_REM = (COLUMN_MAX_PX + SIDES * SM_GUTTER_PX) / REM_PX;
 
 /** Which width the browser should pick, from the box above. */
 export const LEAD_IMAGE_SIZES = [
+	`(min-width: ${LG_MIN_PX / REM_PX}rem) ${LEAD_LG_PX}px`,
 	`(min-width: ${COLUMN_FULL_REM}rem) ${LEAD_MAX_PX}px`,
 	`(min-width: ${SM_MIN_PX / REM_PX}rem) calc(100vw - ${SM_SIDES_PX}px)`,
 	`calc(100vw - ${PHONE_SIDES_PX}px)`,

@@ -1,0 +1,204 @@
+import type { Page } from "@playwright/test";
+import type { RawFeedResponse } from "../src/types/feed";
+import { expect, test } from "./fixtures";
+import { numberedStories, PNG_1X1, STORY_IMAGE_ORIGIN } from "./mockData";
+
+const PICTURE_URL = `${STORY_IMAGE_ORIGIN}/lead.png`;
+const TITLE = "Lead story with a picture and a headline of a usual length";
+/** Longer than any title in the live feed (at most 80 characters there). */
+const LONG_TITLE = "A headline with many words in it ".repeat(5).trim();
+const LONG_WORD = "Donaudampfschifffahrt".repeat(8);
+const LONG_TEXT = `<p>${"A sentence of the story's own text. ".repeat(20)}</p>`;
+
+const HEIGHT = 900;
+const ROUNDING_PX = 1;
+const MAX_EXCERPT_LINES = 3;
+
+/**
+ * The picture box at each width. The same numbers are in `LEAD_IMAGE_SIZES` (its unit test pins
+ * them): the browser picks the file by them, so a box of another width would load a wrong one.
+ */
+const LAYOUTS = [
+	{ width: 375, sideBySide: false, box: 301, ratio: 16 / 9 },
+	{ width: 1023, sideBySide: false, box: 718, ratio: 2 },
+	{ width: 1024, sideBySide: true, box: 347, ratio: 1.91 },
+	{ width: 1440, sideBySide: true, box: 347, ratio: 1.91 },
+] as const;
+
+function feedWithLead(title: string, content: string | null): RawFeedResponse {
+	return {
+		cursor: null,
+		items: [
+			{
+				id: "lead",
+				title,
+				link: "https://news.example/lead",
+				pubDate: "2026-12-16T10:00:00Z",
+				image: PICTURE_URL,
+				content,
+			},
+			...numberedStories("s", 3),
+		],
+	};
+}
+
+const leadCard = (page: Page) =>
+	page.getByRole("main").locator("article").first();
+
+async function boxOf(page: Page, selector: string) {
+	const box = await page
+		.getByRole("main")
+		.locator(selector)
+		.first()
+		.boundingBox();
+	if (!box) throw new Error(`no box: ${selector}`);
+	return {
+		...box,
+		right: box.x + box.width,
+		bottom: box.y + box.height,
+		middle: box.y + box.height / 2,
+	};
+}
+
+test.describe("lead story card", () => {
+	test.beforeEach(({ api }) => {
+		api.set(`GET ${PICTURE_URL}`, {
+			status: 200,
+			contentType: "image/png",
+			body: PNG_1X1,
+		});
+	});
+
+	for (const { width, sideBySide, box, ratio } of LAYOUTS) {
+		test(`at ${width} px the whole picture is ${sideBySide ? "beside" : "above"} the text`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize({ width, height: HEIGHT });
+			api.set("GET /api/feed", {
+				status: 200,
+				body: feedWithLead(TITLE, null),
+			});
+			await page.goto("/");
+			await expect(leadCard(page).getByRole("heading")).toHaveText(TITLE);
+
+			const picture = await boxOf(page, "article img");
+			const title = await boxOf(page, "article h2");
+			expect(Math.abs(picture.width - box)).toBeLessThanOrEqual(ROUNDING_PX);
+			expect(picture.width / picture.height).toBeCloseTo(ratio, 1);
+			await expect(leadCard(page).locator("img")).toHaveCSS(
+				"object-fit",
+				"contain",
+			);
+			if (sideBySide) {
+				expect(title.x).toBeGreaterThan(picture.right);
+				// This text is shorter than the picture, so it stands in the middle of its height
+				const text = await boxOf(page, "article > :last-child");
+				expect(text.height).toBeLessThan(picture.height);
+				expect(Math.abs(text.middle - picture.middle)).toBeLessThanOrEqual(
+					ROUNDING_PX,
+				);
+			} else {
+				expect(title.y).toBeGreaterThan(picture.bottom);
+			}
+		});
+
+		for (const [name, content] of [
+			["without a text", null],
+			["with a text", LONG_TEXT],
+		] as const) {
+			test(`at ${width} px a story ${name} puts its picture where the skeleton had it`, async ({
+				page,
+				api,
+			}) => {
+				await page.setViewportSize({ width, height: HEIGHT });
+				api.set("GET /api/feed", {
+					status: 200,
+					body: feedWithLead(TITLE, content),
+				});
+				const release = api.hold("GET /api/feed");
+				await page.goto("/");
+				await expect(page.getByTestId("feed-skeleton-lead")).toBeVisible();
+				const shape = async (selector: string) => {
+					const card = await boxOf(page, selector);
+					const picture = await boxOf(page, `${selector} > :first-child`);
+					return {
+						left: picture.x - card.x,
+						top: picture.y - card.y,
+						width: picture.width,
+						height: picture.height,
+						cardWidth: card.width,
+						// The skeleton cannot know about a text: only then is the real card taller
+						cardHeight: content === null ? card.height : 0,
+					};
+				};
+				const skeleton = await shape('[data-testid="feed-skeleton-lead"]');
+
+				release();
+				await expect(leadCard(page).getByRole("heading")).toHaveText(TITLE);
+				const card = await shape("article");
+				for (const key of Object.keys(card) as (keyof typeof card)[]) {
+					expect(Math.abs(card[key] - skeleton[key]), key).toBeLessThanOrEqual(
+						ROUNDING_PX,
+					);
+				}
+			});
+		}
+	}
+
+	for (const width of [1024, 1440]) {
+		for (const [name, title] of [
+			["a long title", LONG_TITLE],
+			["one long word", LONG_WORD],
+		] as const) {
+			test(`at ${width} px ${name} and a long text stay inside the card`, async ({
+				page,
+				api,
+			}) => {
+				await page.setViewportSize({ width, height: HEIGHT });
+				api.set("GET /api/feed", {
+					status: 200,
+					body: feedWithLead(title, LONG_TEXT),
+				});
+				await page.goto("/");
+				const excerpt = leadCard(page).getByText("A sentence of the story");
+				await expect(excerpt).toBeVisible();
+
+				const card = await boxOf(page, "article");
+				const picture = await boxOf(page, "article img");
+				const parts: { y: number; height: number }[] = [];
+				for (const part of [
+					leadCard(page).getByRole("heading"),
+					excerpt,
+					leadCard(page).getByRole("link"),
+				]) {
+					const box = await part.boundingBox();
+					if (!box) throw new Error("no box");
+					expect(box.x).toBeGreaterThan(picture.right);
+					expect(box.x + box.width).toBeLessThan(card.right);
+					parts.push(box);
+				}
+				// Each part under the one before it, the last one above the card's edge
+				parts.forEach((box, i) => {
+					const next = parts[i + 1]?.y ?? card.bottom;
+					expect(box.y + box.height).toBeLessThanOrEqual(next);
+				});
+				const lines = await excerpt.evaluate(
+					(el) =>
+						el.getBoundingClientRect().height /
+						Number.parseFloat(getComputedStyle(el).lineHeight),
+				);
+				expect(Math.round(lines)).toBe(MAX_EXCERPT_LINES);
+				// The text is wide inside its box too: a word may not stick out of it
+				const sticksOut = await leadCard(page)
+					.getByRole("heading")
+					.evaluate((el) => el.scrollWidth > el.clientWidth);
+				expect(sticksOut).toBe(false);
+				const overflow = await page.evaluate(
+					() => document.documentElement.scrollWidth - window.innerWidth,
+				);
+				expect(overflow).toBeLessThanOrEqual(0);
+			});
+		}
+	}
+});

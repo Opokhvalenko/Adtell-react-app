@@ -1,4 +1,5 @@
 import { cn } from "@/lib/cn";
+import { LEAD_COLUMNS } from "./LeadStory";
 import { STORY_IMAGE_BOX } from "./StoryImage";
 
 const SKELETON_ROWS = 5;
@@ -30,24 +31,29 @@ export function FeedSkeleton() {
 				    so nothing moves when the stories arrive */}
 			<div
 				data-testid="feed-skeleton-lead"
-				className="rounded-card border border-border p-5 sm:p-6"
+				className={cn(
+					"rounded-card border border-border p-5 sm:p-6",
+					LEAD_COLUMNS,
+				)}
 			>
 				<div
 					className={cn(STORY_IMAGE_BOX.lead, "rounded-control bg-surface-2")}
 				/>
-				<div className="mb-3 mt-4 text-xs">
-					<SkeletonLine className="w-24" />
-				</div>
-				<div data-testid="feed-skeleton-meta" className="text-xs">
-					<SkeletonLine className="w-48" />
-				</div>
-				<div className="mt-2 text-2xl leading-tight sm:text-3xl">
-					<SkeletonLine />
-					<SkeletonLine className="w-5/6" />
-					<SkeletonLine className="w-2/3 sm:hidden" />
-				</div>
-				<div data-testid="feed-skeleton-stats" className="mt-4 text-xs">
-					<SkeletonLine className="w-32" />
+				<div className="mt-4 lg:mt-0 lg:self-center">
+					<div className="mb-3 text-xs">
+						<SkeletonLine className="w-24" />
+					</div>
+					<div data-testid="feed-skeleton-meta" className="text-xs">
+						<SkeletonLine className="w-48" />
+					</div>
+					<div className="mt-2 text-2xl leading-tight sm:text-3xl lg:text-2xl">
+						<SkeletonLine />
+						<SkeletonLine className="w-5/6" />
+						<SkeletonLine className="w-2/3 sm:hidden" />
+					</div>
+					<div data-testid="feed-skeleton-stats" className="mt-4 text-xs">
+						<SkeletonLine className="w-32" />
+					</div>
 				</div>
 			</div>
 			<div className="mt-6 divide-y divide-border">
