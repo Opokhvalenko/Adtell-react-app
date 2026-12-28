@@ -13,7 +13,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { INLINE_SLOT_ID } from "@/components/ads/placements";
+import { INLINE_SLOT_ID, SIDEBARS_QUERY } from "@/components/ads/placements";
 import { OFFLINE_TEXT } from "@/components/wakeUpText";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
@@ -506,17 +506,6 @@ describe("Feed layout", () => {
 		expect(count).toHaveClass("truncate");
 	});
 
-	it("shows no in-feed ad in a short feed", async () => {
-		useAuth.setState({ isLoading: false, isLoggedIn: true });
-		mockFetch.mockImplementation(() =>
-			reply(200, { ...FEED, items: [story(1, "2025-10-01T10:00:00Z")] }),
-		);
-		renderFeed();
-
-		expect(await screen.findByText("Story 1")).toBeInTheDocument();
-		expect(document.getElementById(INLINE_SLOT_ID)).toBeNull();
-	});
-
 	describe("after the ad module booted", () => {
 		const initAds = vi.fn();
 
@@ -532,25 +521,110 @@ describe("Feed layout", () => {
 			Reflect.deleteProperty(window, "__ads");
 		});
 
-		it.each([
-			[6, 1, 1],
-			[5, 0, 0],
-		])(
-			"with %i stories: %i in-feed slot(s), %i auction request(s) once the stories arrive",
-			async (count, slots, auctions) => {
-				const items = Array.from({ length: count }, (_, i) =>
-					story(i, "2025-10-01T10:00:00Z"),
+		const feedOf = (count: number) => ({
+			...FEED,
+			items: Array.from({ length: count }, (_, i) =>
+				story(i, "2025-10-01T10:00:00Z"),
+			),
+		});
+		const slots = () => document.querySelectorAll(`#${INLINE_SLOT_ID}`);
+		/** How many stories stand above the ad. */
+		const storiesAbove = () =>
+			screen
+				.queryAllByRole("article")
+				.filter(
+					(card) =>
+						card.compareDocumentPosition(slots()[0]) &
+						Node.DOCUMENT_POSITION_FOLLOWING,
+				).length;
+		async function openFeed(count: number) {
+			mockFetch.mockImplementation(() => reply(200, feedOf(count)));
+			const { client } = renderFeed();
+			await screen.findByTestId("feed-count");
+			await waitFor(() => expect(slots()).toHaveLength(1));
+			return async (next: number) => {
+				mockFetch.mockImplementation(() => reply(200, feedOf(next)));
+				await act(() => client.refetchQueries());
+				await waitFor(() =>
+					expect(screen.queryAllByRole("article")).toHaveLength(next),
 				);
-				mockFetch.mockImplementation(() => reply(200, { ...FEED, items }));
-				renderFeed();
+			};
+		}
 
-				expect(await screen.findByText("Story 0")).toBeInTheDocument();
-				expect(document.querySelectorAll(`#${INLINE_SLOT_ID}`)).toHaveLength(
-					slots,
-				);
-				expect(initAds).toHaveBeenCalledTimes(auctions);
+		it.each([
+			{ count: 0, above: 0 },
+			{ count: 1, above: 1 },
+			{ count: 5, above: 5 },
+			{ count: 6, above: 6 },
+			{ count: 50, above: 6 },
+		])(
+			"$count stories: one slot after $above of them, one auction request",
+			async ({ count, above }) => {
+				await openFeed(count);
+				expect(storiesAbove()).toBe(above);
+				expect(initAds).toHaveBeenCalledTimes(1);
 			},
 		);
+
+		it("an empty feed that gets a few stories keeps the same slot and its ad", async () => {
+			const refreshTo = await openFeed(0);
+			const slot = slots()[0];
+
+			await refreshTo(3);
+
+			expect(slots()).toHaveLength(1);
+			expect(slots()[0]).toBe(slot);
+			expect(storiesAbove()).toBe(3);
+			expect(initAds).toHaveBeenCalledTimes(1);
+		});
+
+		it.each([
+			{ from: 5, to: 6 },
+			{ from: 6, to: 5 },
+		])(
+			"from $from to $to stories the slot moves, and the new box is asked for",
+			async ({ from, to }) => {
+				const refreshTo = await openFeed(from);
+				const slot = slots()[0];
+
+				await refreshTo(to);
+
+				expect(slots()).toHaveLength(1);
+				expect(slots()[0]).not.toBe(slot);
+				expect(initAds).toHaveBeenCalledTimes(2);
+			},
+		);
+
+		it("no slot and no request while the feed loads and after it failed", async () => {
+			let answer: (r: Promise<Response>) => void = () => {};
+			mockFetch.mockReturnValueOnce(
+				new Promise<Response>((resolve) => {
+					answer = resolve;
+				}),
+			);
+			renderFeed();
+			expect(slots()).toHaveLength(0);
+
+			answer(reply(200, { items: null }));
+
+			await screen.findByRole("heading", { name: FEED_TEXT.errorTitle });
+			expect(slots()).toHaveLength(0);
+			expect(initAds).not.toHaveBeenCalled();
+		});
+
+		it("no slot in a short feed beside the side ads (from 1280 px)", async () => {
+			vi.stubGlobal("matchMedia", (query: string) => ({
+				matches: query === SIDEBARS_QUERY,
+				addEventListener: () => {},
+				removeEventListener: () => {},
+			}));
+			mockFetch.mockImplementation(() => reply(200, feedOf(3)));
+			renderFeed();
+
+			expect(await screen.findByText("Story 0")).toBeInTheDocument();
+			expect(slots()).toHaveLength(0);
+			expect(initAds).not.toHaveBeenCalled();
+		});
 	});
 });
 

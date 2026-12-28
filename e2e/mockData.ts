@@ -65,7 +65,7 @@ export const INLINE_SLOT_ID = "ad-mobile-bidmatic";
 export const RIGHT_SLOT_ID = "ad-right-bidmatic";
 /** Longer than the own ad server's 2 s limit plus the auction's end, well inside a test. */
 export const AD_WAIT_MS = 10_000;
-/** Enough stories for the in-feed slot (`IN_FEED_AD_AFTER` in Feed is 6). */
+/** Enough stories for the ad to stand inside the feed (`IN_FEED_AD_AFTER` in Feed is 6). */
 export const AD_FEED_STORY_COUNT = 12;
 
 /** Feed stories titled «Story number N», with ids `<prefix>-N`. */

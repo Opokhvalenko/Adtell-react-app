@@ -23,8 +23,13 @@ import { useFeed } from "./useFeed";
 export const storyCount = (n: number) =>
 	`${n} ${n === 1 ? "story" : "stories"}`;
 
-/** On narrow screens the one inline ad sits after this many stories. */
+/** On narrow screens the one inline ad sits after this many stories, or after a shorter feed. */
 const IN_FEED_AD_AFTER = 6;
+/** Below ad-fit the 300×250 needs the page gutters (index.css). */
+const AD_ROW = "flex justify-center py-6 max-ad-fit:-mx-4";
+const IN_FEED_AD = (
+	<AdSlot id={INLINE_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
+);
 
 /**
  * The newest story date: shows honestly how fresh the feed is. It is not when the feed was
@@ -44,12 +49,15 @@ function newestDate(items: FeedItem[]): string | null {
 export default function Feed() {
 	const { items, title, isPending, isError, error, fetchStatus, refetch } =
 		useFeed();
-	const showInFeedAd = !useMediaQuery(SIDEBARS_QUERY);
-	// The in-feed slot mounts only after the stories arrive (after the shell's own auction), and
-	// only with IN_FEED_AD_AFTER stories counting the lead: it follows rest[IN_FEED_AD_AFTER - 2]
-	const hasInFeedSlot =
-		showInFeedAd && !isPending && !isError && items.length >= IN_FEED_AD_AFTER;
-	useAuctionForSlots(hasInFeedSlot ? INLINE_SLOT_ID : "");
+	const narrow = !useMediaQuery(SIDEBARS_QUERY);
+	// The in-feed slot mounts only after the stories arrive (after the shell's own auction)
+	const hasAd = narrow && !isPending && !isError;
+	const adInList = hasAd && items.length >= IN_FEED_AD_AFTER;
+	const adAfterList = hasAd && !adInList;
+	// The place is part of the key: a slot that moves is a new, empty box and needs an auction
+	useAuctionForSlots(
+		hasAd ? `${INLINE_SLOT_ID} ${adInList ? "in" : "after"} the list` : "",
+	);
 
 	if (isError) {
 		return <FeedError error={error} onRetry={() => refetch()} />;
@@ -96,21 +104,17 @@ export default function Feed() {
 								<li>
 									<StoryRow item={item} />
 								</li>
-								{showInFeedAd && index + 2 === IN_FEED_AD_AFTER && (
-									// Below ad-fit the 300×250 needs the page gutters (index.css)
-									<li className="flex justify-center py-6 max-ad-fit:-mx-4">
-										<AdSlot
-											id={INLINE_SLOT_ID}
-											sizes={RECTANGLE_SIZES}
-											type="inline"
-										/>
-									</li>
+								{/* The lead is the first story, rest[0] the second */}
+								{adInList && index + 2 === IN_FEED_AD_AFTER && (
+									<li className={AD_ROW}>{IN_FEED_AD}</li>
 								)}
 							</Fragment>
 						))}
 					</ul>
 				</>
 			)}
+			{/* Outside the branches above: an empty feed that gets a few stories keeps its ad */}
+			{adAfterList && <div className={AD_ROW}>{IN_FEED_AD}</div>}
 		</section>
 	);
 }
