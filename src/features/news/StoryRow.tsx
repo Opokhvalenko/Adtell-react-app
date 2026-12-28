@@ -29,7 +29,7 @@ export function StoryRow({
 						{item.excerpt}
 					</p>
 				)}
-				<div className="mt-2 flex items-center justify-between gap-4">
+				<div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
 					<StoryStats item={item} />
 					<StoryLink item={item} />
 				</div>
