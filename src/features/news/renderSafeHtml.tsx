@@ -1,6 +1,7 @@
 import type { JSX } from "react";
 import { createElement, Fragment } from "react";
 import { toHttpUrl } from "@/lib/url";
+import { CodeBlock } from "./CodeBlock";
 
 type Rendered = JSX.Element | string;
 
@@ -357,7 +358,11 @@ export function renderArticleBody(
 			hasContent = true;
 		}
 
-		return createElement(tag, props, ...childrenOf(el, key));
+		return createElement(
+			tag === "pre" ? CodeBlock : tag,
+			props,
+			...childrenOf(el, key),
+		);
 	};
 
 	const nodes = childrenOf(doc.body, "root");
