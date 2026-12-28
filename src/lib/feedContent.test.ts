@@ -79,6 +79,57 @@ describe("summarizeFeedContent", () => {
 		expect(summarizeFeedContent(html).discussionUrl).toBeNull();
 	});
 
+	it("takes no points or comments from the author's own words", () => {
+		const html = "<p>Talking points: 3</p><p>Top # Comments: 7</p>";
+		expect(summarizeFeedContent(html)).toMatchObject({
+			points: null,
+			comments: null,
+		});
+		for (const both of [html + HN_LINK_POST, HN_LINK_POST + html]) {
+			expect(summarizeFeedContent(both)).toMatchObject({
+				points: 40,
+				comments: 1,
+			});
+		}
+	});
+
+	it("believes only the last «Points» and «# Comments» lines", () => {
+		const fake = "<p>Points: 3</p><p># Comments: 7</p>";
+		expect(summarizeFeedContent(fake + HN_LINK_POST)).toMatchObject({
+			points: 40,
+			comments: 1,
+		});
+	});
+
+	it.each([
+		["words after the number", "3 of 5", "7 so far"],
+		["a number inside a word", "3x", "7th"],
+		["a negative number", "-3", "-7"],
+		["nothing", "", ""],
+	])("needs the whole line: no count from %s", (_name, points, comments) => {
+		const html = `<p>Points: ${points}</p><p># Comments: ${comments}</p>`;
+		expect(summarizeFeedContent(html)).toMatchObject({
+			points: null,
+			comments: null,
+		});
+	});
+
+	it("reads zero points and comments as zero, not as missing", () => {
+		const html = "<p>Points: 0</p><p># Comments: 0</p>";
+		expect(summarizeFeedContent(html)).toMatchObject({
+			points: 0,
+			comments: 0,
+		});
+	});
+
+	it("shows no counts for a story without the service lines", () => {
+		expect(summarizeFeedContent("<p>Just a text</p>")).toMatchObject({
+			excerpt: "Just a text",
+			points: null,
+			comments: null,
+		});
+	});
+
 	it("caps a long text, ellipsis included", () => {
 		const long = `<p>${"word ".repeat(100)}</p>`;
 		const excerpt = summarizeFeedContent(long).excerpt ?? "";
