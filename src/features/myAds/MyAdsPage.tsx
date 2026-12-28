@@ -6,6 +6,7 @@ import { Button, buttonClasses } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SignInAgain } from "@/features/auth/SignInAgain";
 import { isSessionExpired } from "@/lib/requestError";
+import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { PATHS } from "@/routes/paths";
 import { isRateLimited, myAdsErrorMessage } from "./api";
 import { AdRow } from "./components/AdRow";
@@ -114,6 +115,7 @@ const HEAD_CELL = "px-4 py-2 font-medium";
  * there in every state, so «Ad deleted.» is read out even when the list becomes empty.
  */
 export default function MyAdsPage() {
+	useDocumentTitle(pageTitle(MY_ADS_TEXT.title));
 	const { query, toggling, deleting, setActive, deleteAd } = useMyAds();
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	const [notice, setNotice] = useState<Notice | null>(null);

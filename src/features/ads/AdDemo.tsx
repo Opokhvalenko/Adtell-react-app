@@ -2,6 +2,7 @@ import { Info, Play, RefreshCw, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { reportError } from "@/reporting/errors";
 import AuctionStats from "./AuctionStats";
 import DemoSlots from "./DemoSlots";
@@ -49,6 +50,7 @@ function useAdsModule(): ModuleState {
 }
 
 export default function AdDemo() {
+	useDocumentTitle(pageTitle(AD_DEMO_TEXT.title));
 	const moduleState = useAdsModule();
 	const ready = moduleState === "ready";
 	const [runError, setRunError] = useState<string | null>(null);

@@ -12,14 +12,16 @@ import {
 	SUMMARY_WINDOW_DAYS,
 } from "@/config/analytics";
 import { LAST_HOP_KEY } from "@/lib/leavePage";
+import { SCROLL_POSITIONS_KEY } from "@/lib/scrollPositions";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
+import { pageTitle } from "@/lib/useDocumentTitle";
 import { THEME_STORAGE_KEY } from "@/store/theme";
 
 /** One line of a list: a stored key (shown as code) or a plain label, then what it is. */
 export type InfoItem = { key?: string; label?: string; text: string };
 
 export const ABOUT_TEXT = {
-	documentTitle: `About · ${BRAND_NAME}`,
+	documentTitle: pageTitle("About"),
 	title: `About ${BRAND_NAME}`,
 	intro: `${BRAND_NAME} is a portfolio project: a news reader with a working ad stack behind it.`,
 	points: [
@@ -51,7 +53,7 @@ export const ABOUT_TEXT = {
  * turning it on needs its own line here.
  */
 export const PRIVACY_TEXT = {
-	documentTitle: `Privacy · ${BRAND_NAME}`,
+	documentTitle: pageTitle("Privacy"),
 	title: "Privacy",
 	intro: `${BRAND_NAME} is a demo, so it keeps as little as it can. This page lists everything it stores and everyone it shares data with.`,
 	browserTitle: "In your browser",
@@ -80,6 +82,10 @@ export const PRIVACY_TEXT = {
 		{
 			key: LAST_HOP_KEY,
 			text: "the last server page this tab opened and when, so the app notices if that page sends it straight back. Gone when you close the tab.",
+		},
+		{
+			key: SCROLL_POSITIONS_KEY,
+			text: "how far down you had scrolled each page opened in this tab, so Back returns you to the same place. Gone when you close the tab.",
 		},
 	] satisfies InfoItem[],
 	serverTitle: "On our server",

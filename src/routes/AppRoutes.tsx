@@ -6,6 +6,7 @@ import {
 	Outlet,
 	type RouteObject,
 	RouterProvider,
+	ScrollRestoration,
 	useLocation,
 	useRouteError,
 } from "react-router-dom";
@@ -18,6 +19,7 @@ import WakeUpNotice from "@/components/WakeUpNotice";
 import { cn } from "@/lib/cn";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { hasPendingRedirect, nextTargetFrom } from "@/lib/redirect";
+import { markHistoryEntry, SCROLL_POSITIONS_KEY } from "@/lib/scrollPositions";
 import { reportError } from "@/reporting/errors";
 import { useAuth } from "@/store/auth";
 import NotFound from "./NotFound";
@@ -104,7 +106,13 @@ function AuthBootstrap() {
 	useEffect(() => {
 		void hydrate();
 	}, [hydrate]);
-	return <Outlet />;
+	return (
+		<>
+			{/* A new page opens at its top; Back returns to the place it was left at */}
+			<ScrollRestoration storageKey={SCROLL_POSITIONS_KEY} />
+			<Outlet />
+		</>
+	);
 }
 
 /**
@@ -247,6 +255,7 @@ export const routes = [
 	},
 ] satisfies RouteObject[];
 
+markHistoryEntry();
 const router = createBrowserRouter(routes);
 
 export default function AppRoutes() {

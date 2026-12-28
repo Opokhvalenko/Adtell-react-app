@@ -10,6 +10,7 @@ import Form from "@/components/form/Form";
 import FormField from "@/components/form/FormField";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { Button } from "@/components/ui/Button";
+import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { PASSWORD_MIN } from "./schemas";
 
 export type FieldConfig<T extends FieldValues> = {
@@ -79,6 +80,7 @@ export default function AuthForm<T extends FieldValues>({
 	notice,
 	initialFocus,
 }: AuthFormProps<T>) {
+	useDocumentTitle(pageTitle(title));
 	return (
 		// The auth layout already draws the card; the form only fills it
 		<div className="w-full">

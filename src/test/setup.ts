@@ -71,6 +71,9 @@ const g = globalThis as Window & typeof globalThis;
 
 g.IntersectionObserver = MockIntersectionObserver;
 
+// jsdom only prints «Not implemented» here; the router scrolls on every page change
+g.scrollTo = () => {};
+
 if (typeof g.ResizeObserver === "undefined") {
 	g.ResizeObserver = MockResizeObserver;
 }

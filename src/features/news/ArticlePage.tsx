@@ -3,6 +3,7 @@ import { useLocation, useParams } from "react-router-dom";
 import { canRetryArticle } from "@/lib/api";
 import { sourceName } from "@/lib/format";
 import { toHttpUrl } from "@/lib/url";
+import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { useRetryFocus } from "@/lib/useRetryFocus";
 import {
 	ArticleError,
@@ -49,6 +50,22 @@ export default function ArticlePage() {
 const isText = (value: string | undefined): value is string =>
 	value !== undefined && value !== "";
 
+/** The story's h1, also the tab title; while a story with no known title loads, the tab waits. */
+function useHeading(
+	title: string | undefined,
+	state: "loading" | "error" | "loaded",
+): string {
+	const heading =
+		title ||
+		(state === "error"
+			? ARTICLE_TEXT.unavailableTitle
+			: ARTICLE_TEXT.defaultTitle);
+	useDocumentTitle(
+		title || state !== "loading" ? pageTitle(heading) : undefined,
+	);
+	return heading;
+}
+
 function ArticleView({
 	id,
 	knownUrl,
@@ -69,7 +86,10 @@ function ArticleView({
 	const html = typeof article?.html === "string" ? article.html : "";
 	// The card's link first; a guest who opened a shared link has only the server's
 	const url = knownUrl ?? toHttpUrl(article?.url) ?? undefined;
-	const heading = cardTitle || serverTitle || ARTICLE_TEXT.defaultTitle;
+	const heading = useHeading(
+		cardTitle || serverTitle,
+		showError ? "error" : article === undefined ? "loading" : "loaded",
+	);
 
 	// Above the early returns, so the hook order never changes. «Untitled story» is never a title:
 	// only the titles that came with the story are matched against its headings
@@ -87,7 +107,7 @@ function ArticleView({
 		return (
 			<ArticleError
 				titleRef={titleRef}
-				title={cardTitle || ARTICLE_TEXT.unavailableTitle}
+				title={heading}
 				error={error}
 				url={url}
 				retrying={retrying}

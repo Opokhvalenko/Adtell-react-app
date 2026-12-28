@@ -1,10 +1,9 @@
 import { Link, useLocation } from "react-router-dom";
-import { BRAND_NAME } from "@/components/Logo";
-import { useDocumentTitle } from "@/lib/useDocumentTitle";
+import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 
 export const NOT_FOUND_TEXT = {
 	title: "Page not found",
-	documentTitle: `Page not found · ${BRAND_NAME}`,
+	documentTitle: pageTitle("Page not found"),
 	lead: "There is no page at this address:",
 	home: "Go to the news",
 } as const;

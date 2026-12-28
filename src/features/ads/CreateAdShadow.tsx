@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { API_ORIGIN } from "@/lib/apiBase";
+import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { CREATE_AD_TEXT } from "./createAdText";
 
 /** Same origin in production too (Vercel rewrite), so the page gets the session cookie. */
@@ -41,6 +42,7 @@ function isResizeMsg(d: unknown): d is ResizeMsg {
 }
 
 export default function CreateAdShadow() {
+	useDocumentTitle(pageTitle(CREATE_AD_TEXT.title));
 	const frameRef = useRef<HTMLIFrameElement>(null);
 	const [frameSrc] = useState(initialFrameSrc);
 	const [ready, setReady] = useState(false);

@@ -14,6 +14,7 @@ import {
 import { BACKEND_REPO_URL, FRONTEND_REPO_URL } from "@/config/links";
 import { OLD_AD_UID_KEY } from "@/lib/ads/oldAdUid";
 import { LAST_HOP_KEY } from "@/lib/leavePage";
+import { SCROLL_POSITIONS_KEY } from "@/lib/scrollPositions";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
 import { THEME_STORAGE_KEY } from "@/store/theme";
 import {
@@ -56,6 +57,7 @@ describe("Privacy page", () => {
 			ANALYTICS_UID_KEY,
 			ANALYTICS_SID_KEY,
 			LAST_HOP_KEY,
+			SCROLL_POSITIONS_KEY,
 		]) {
 			expect(screen.getByText(key, { selector: "code" })).toBeInTheDocument();
 		}
