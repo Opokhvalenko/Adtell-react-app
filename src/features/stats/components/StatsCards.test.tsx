@@ -42,6 +42,7 @@ function Rows({
 	return (
 		<StatsTable
 			data={data}
+			rowsKey=""
 			totalRows={totalRows}
 			columns={columns}
 			selectedMetrics={metrics}

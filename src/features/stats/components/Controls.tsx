@@ -51,6 +51,8 @@ type ExportActionsProps = {
 	exporting?: boolean;
 	onExportCSV: () => void;
 	onCopyCSV: () => void;
+	/** What the last export or copy came to; it stands under the buttons. */
+	notice?: ReactNode;
 };
 
 /**
@@ -159,6 +161,7 @@ export function ExportActions({
 	exporting,
 	onExportCSV,
 	onCopyCSV,
+	notice,
 }: ExportActionsProps) {
 	const reasonId = useId();
 	// Kept focusable with the reason attached, so keyboard and screen-reader users get it too
@@ -166,7 +169,8 @@ export function ExportActions({
 	// Busy keeps focus on the button (a disabled one would drop it); the press is ignored here
 	const csvBlocked = exportBlocked || Boolean(exporting);
 	return (
-		<div className="flex flex-col sm:items-end">
+		// A fixed width beside the title, so a message does not squeeze the title's text
+		<div className="flex w-full flex-col sm:w-72 sm:items-end">
 			<div className="flex items-center gap-2">
 				<Button
 					size="sm"
@@ -203,10 +207,11 @@ export function ExportActions({
 					<Copy aria-hidden="true" className="size-4" />
 				</Button>
 			</div>
-			{/* Visible on touch too; the line keeps its height, so the header never jumps */}
-			<p id={reasonId} className="mt-1 min-h-4 text-xs text-muted">
-				{exportBlocked ? EXPORT_TEXT.needsMetric : ""}
-			</p>
+			{/* Visible on touch too. Room for two lines, the longest message: the page never jumps */}
+			<div className="mt-1 min-h-8 text-xs text-muted sm:text-right">
+				<p id={reasonId}>{exportBlocked ? EXPORT_TEXT.needsMetric : ""}</p>
+				{notice}
+			</div>
 		</div>
 	);
 }

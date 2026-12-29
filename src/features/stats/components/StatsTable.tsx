@@ -11,6 +11,7 @@ import {
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { useScrollToTop } from "../hooks/useScrollToTop";
 import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
 import { BLOCK_ROWS, pageInBlock } from "../utils/statsBlock";
 import { StatsCards } from "./StatsCards";
@@ -37,6 +38,8 @@ type Props = {
 	/** The loaded block of rows; `totalRows` counts all of them. */
 	data: StatRow[];
 	totalRows: number;
+	/** Which request the rows answer; another one starts from the first row. */
+	rowsKey: string;
 	columns: ColumnDef<StatRow, StatCell>[];
 	selectedMetrics: MetricKey[];
 	isLoading?: boolean;
@@ -77,6 +80,7 @@ function getColId(c: ColumnDef<StatRow, StatCell>, index: number): string {
 export function StatsTable({
 	data,
 	totalRows,
+	rowsKey,
 	columns,
 	selectedMetrics,
 	isLoading = false,
@@ -123,6 +127,10 @@ export function StatsTable({
 		getPaginationRowModel: getPaginationRowModel(),
 	});
 
+	const scrollRef = useScrollToTop(
+		JSON.stringify([rowsKey, pageIndex, pageSize, sorting]),
+	);
+
 	const metricIds = useMemo(
 		() => new Set<string>(selectedMetrics),
 		[selectedMetrics],
@@ -153,7 +161,8 @@ export function StatsTable({
 		) : null;
 
 	return (
-		<div className="overflow-hidden rounded-card border border-border bg-surface">
+		// The scrolled frame's focus is shown around the card: inside, the sticky header would cover it
+		<div className="overflow-hidden rounded-card border border-border bg-surface has-[section:focus-visible]:outline-2 has-[section:focus-visible]:outline-offset-2 has-[section:focus-visible]:outline-accent">
 			{!sortable && (
 				<p
 					id={sortHintId}
@@ -179,12 +188,14 @@ export function StatsTable({
 				</section>
 			) : (
 				<section
+					ref={scrollRef}
 					aria-label={TABLE_TEXT.frame}
 					// Never while retrying: a busy region could hold back the alert in the error row
 					aria-busy={refreshing || undefined}
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable table must be reachable by keyboard (WCAG 2.1.1)
 					tabIndex={0}
-					className="@container scroll-fade-x overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+					// `isolate`: the header's z-index counts only inside the table
+					className="@container isolate scroll-fade-x max-h-[80svh] overflow-auto outline-none"
 				>
 					<table className="min-w-full table-auto border-separate border-spacing-0 text-sm">
 						<colgroup>
@@ -214,13 +225,13 @@ export function StatsTable({
 															: "none"
 												}
 												className={[
-													"bg-surface-2/60 align-top",
+													"sticky top-0 z-10 border-b border-border bg-surface-2 align-top",
 													isNumber ? "text-right" : "text-left",
 												].join(" ")}
 											>
 												<div
 													className={[
-														"flex items-center px-3 pt-2",
+														"flex items-center px-3 py-1",
 														isNumber ? "justify-end" : "justify-between",
 													].join(" ")}
 												>
@@ -228,7 +239,7 @@ export function StatsTable({
 														type="button"
 														aria-disabled={!sortable || undefined}
 														aria-describedby={sortable ? undefined : sortHintId}
-														className="flex select-none items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-control text-xs font-medium uppercase tracking-wider text-muted cursor-pointer hover:text-fg aria-disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+														className="flex min-h-6 min-w-6 select-none items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-control text-xs font-medium uppercase tracking-wider text-muted cursor-pointer hover:text-fg aria-disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 														onClick={sortable ? sortHandler : undefined}
 													>
 														{flexRender(
@@ -263,10 +274,7 @@ export function StatsTable({
 						<tbody>
 							{message ? (
 								<tr>
-									<td
-										className="border-t border-border p-4"
-										colSpan={columns.length}
-									>
+									<td className="p-4" colSpan={columns.length}>
 										{message}
 									</td>
 								</tr>
@@ -282,7 +290,7 @@ export function StatsTable({
 												<td
 													key={cell.id}
 													className={[
-														"whitespace-nowrap border-t border-border px-3 py-2.5 align-top text-fg",
+														"whitespace-nowrap border-t border-border px-3 py-2.5 align-top text-fg in-[tr:first-child]:border-t-0",
 														isNumber ? "text-right tabular-nums" : "",
 													].join(" ")}
 												>

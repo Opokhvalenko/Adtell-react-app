@@ -105,6 +105,7 @@ export default function StatsPage() {
 		refetch,
 		waiting,
 		requestKey,
+		rowsKey,
 		isLoading,
 		pageIndex,
 		pageSize,
@@ -254,6 +255,18 @@ export default function StatsPage() {
 						exporting={exporting}
 						onExportCSV={exportCSV}
 						onCopyCSV={copyCSV}
+						notice={
+							// Sign in stands beside the polite line, not in it: only the message is read out
+							<p data-testid="export-notice">
+								<output>{notice.text}</output>
+								{notice.signIn && (
+									<>
+										{" "}
+										<SignInAgain variant="inline" />
+									</>
+								)}
+							</p>
+						}
 					/>
 				}
 			/>
@@ -287,23 +300,6 @@ export default function StatsPage() {
 					filters={<ValueFilters filters={filters} onChange={changeFilters} />}
 				/>
 
-				{/* Reserved space above the rows for the copy and export notices; two
-				    lines on a phone, where the longest export notice wraps; there the text starts at the
-				    top, so one line and two lines begin at the same place (e2e checks both) */}
-				<div className="flex min-h-10 flex-wrap content-start items-start gap-x-4 text-sm text-muted sm:min-h-5 sm:content-normal sm:items-center">
-					{/* One flex item, so Sign in follows the text inside the reserved lines; beside the
-					    polite line, not in it, so only the message is read out */}
-					<span data-testid="export-notice">
-						<output>{notice.text}</output>
-						{notice.signIn && (
-							<>
-								{" "}
-								<SignInAgain variant="inline" />
-							</>
-						)}
-					</span>
-				</div>
-
 				<StatsChart
 					from={from}
 					to={to}
@@ -316,6 +312,7 @@ export default function StatsPage() {
 					key={rowsGroupBy}
 					data={rows}
 					totalRows={totalRows}
+					rowsKey={rowsKey}
 					columns={columns}
 					selectedMetrics={selectedMetrics}
 					isLoading={isLoading}

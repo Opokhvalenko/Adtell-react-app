@@ -30,6 +30,7 @@ function Table({
 	onRetry,
 	retrying,
 	isLoading,
+	rowsKey = "",
 }: {
 	data: StatRow[];
 	metrics?: MetricKey[];
@@ -38,6 +39,7 @@ function Table({
 	onRetry?: () => void;
 	retrying?: boolean;
 	isLoading?: boolean;
+	rowsKey?: string;
 }) {
 	const { columns } = useColumns(groupKeys, metrics);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
@@ -52,6 +54,7 @@ function Table({
 			onRetry={onRetry}
 			retrying={retrying}
 			isLoading={isLoading}
+			rowsKey={rowsKey}
 			pageSize={pageSize}
 			pageIndex={pageIndex}
 			onPage={setPageIndex}
@@ -521,11 +524,36 @@ describe("StatsTable names and dates", () => {
 		expect(header("Events").firstElementChild).toHaveClass("justify-end");
 	});
 
+	it("starts from the first row after a new sort, page or answer, not after other renders", () => {
+		const { rerender } = render(<Table data={NAMED_ROWS} rowsKey="a" />);
+		const scroller = screen.getByRole("region", { name: "Statistics table" });
+		const scrolled = 40;
+		scroller.scrollTop = scrolled;
+		scroller.scrollLeft = scrolled;
+		rerender(<Table data={[...NAMED_ROWS]} rowsKey="a" />);
+		expect(scroller.scrollTop).toBe(scrolled);
+
+		rerender(<Table data={NAMED_ROWS} rowsKey="b" />);
+		expect(scroller.scrollTop).toBe(0);
+		// The columns the reader scrolled to stay
+		expect(scroller.scrollLeft).toBe(scrolled);
+
+		scroller.scrollTop = scrolled;
+		fireEvent.click(within(header("Event")).getByRole("button"));
+		expect(scroller.scrollTop).toBe(0);
+
+		scroller.scrollTop = scrolled;
+		fireEvent.change(screen.getByRole("combobox"), {
+			target: { value: "50" },
+		});
+		expect(scroller.scrollTop).toBe(0);
+	});
+
 	it("scrolls sideways in a named frame a keyboard can reach, with an edge shadow", () => {
 		render(<Table data={NAMED_ROWS} />);
 		const scroller = screen.getByRole("region", { name: "Statistics table" });
 		expect(scroller).toHaveAttribute("tabindex", "0");
-		expect(scroller).toHaveClass("scroll-fade-x", "overflow-x-auto");
+		expect(scroller).toHaveClass("scroll-fade-x", "overflow-auto");
 		expect(scroller).toContainElement(screen.getByRole("table"));
 	});
 });

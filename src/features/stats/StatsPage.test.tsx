@@ -787,6 +787,8 @@ describe("StatsPage CSV export", () => {
 
 		fireEvent.click(csvButton());
 		expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.preparing);
+		// Beside its button in the page header, not down at the table
+		expect(csvButton().closest("header")).toContainElement(exportNotice());
 		const [params] = await exportSent(1);
 		expect(params.get("groupBy")).toBe("day,event,adapter");
 		expect(params.get("metrics")).toBe("count,wins,cpmAvg");

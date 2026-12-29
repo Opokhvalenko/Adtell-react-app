@@ -29,6 +29,10 @@ export function useStatsRows(q: StatsQuery) {
 	const { data, waiting, isLoading, error, isFetching, refetch } =
 		useStatsQuery(q, block);
 
+	const requestKey = `${filtersKey}|${block}`;
+	const [rowsKey, setRowsKey] = useState(requestKey);
+	if (!waiting && rowsKey !== requestKey) setRowsKey(requestKey);
+
 	if (data && !waiting) {
 		// Rows may have been deleted since the last page was counted: show the last one there is
 		const index = Math.min(wanted, lastPageIndex(data.totalRows, pageSize));
@@ -47,7 +51,9 @@ export function useStatsRows(q: StatsQuery) {
 		isFetching,
 		refetch,
 		/** The request on screen or on its way; a retry and its messages belong to it. */
-		requestKey: `${filtersKey}|${block}`,
+		requestKey,
+		/** The request the rows on screen answer: the old one while new rows are on their way. */
+		rowsKey,
 		pageSize,
 		/** The page the loaded rows show, over all rows. */
 		pageIndex: data ? clampToBlock(page.index, pageSize, data.block) : wanted,
