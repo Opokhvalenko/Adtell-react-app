@@ -772,7 +772,7 @@ test.describe("Stats", () => {
 		const background = await frame(page).evaluate(
 			(el) => getComputedStyle(el).backgroundImage,
 		);
-		expect(background).toContain("radial-gradient");
+		expect(background).toContain("linear-gradient");
 
 		const before = await tableTop(page);
 		const group = page.getByRole("group", { name: "Group by" });

@@ -115,16 +115,20 @@ html.dark {
  * A shadow on the side that has more to scroll (wide tables on phones). The two surface-coloured
  * covers move with the content (`local`) and hide a shadow once its edge is reached; the shadows
  * stay at the frame's edges (`scroll`). Pure CSS: no scroll listeners.
+ * The shadows are a little shorter than the covers: at a fractional position on a dense screen a
+ * cover can end one pixel early and would leave a line of shadow.
+ * A frame that does not lie on a card sets `--fade-cover` to the colour under it.
  */
 @utility scroll-fade-x {
   --fade-size: --spacing(4);
   --fade-shadow: color-mix(in oklab, var(--app-fg) 15%, transparent);
+  --fade-height: calc(100% - --spacing(0.5));
   background:
-    linear-gradient(to right, var(--app-surface) 30%, transparent) left center / calc(var(--fade-size) * 2) 100% no-repeat local,
-    linear-gradient(to left, var(--app-surface) 30%, transparent) right center / calc(var(--fade-size) * 2) 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, var(--fade-shadow), transparent) left center / var(--fade-size) 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%, var(--fade-shadow), transparent) right center / var(--fade-size) 100% no-repeat scroll,
-    var(--app-surface);
+    linear-gradient(to right, var(--fade-cover, var(--app-surface)) 30%, transparent) left center / calc(var(--fade-size) * 2) 100% no-repeat local,
+    linear-gradient(to left, var(--fade-cover, var(--app-surface)) 30%, transparent) right center / calc(var(--fade-size) * 2) 100% no-repeat local,
+    linear-gradient(to right, var(--fade-shadow), transparent) left center / var(--fade-size) var(--fade-height) no-repeat scroll,
+    linear-gradient(to left, var(--fade-shadow), transparent) right center / var(--fade-size) var(--fade-height) no-repeat scroll,
+    var(--fade-cover, var(--app-surface));
 }
 
 /* A message row in a table wider than the screen: its content stays in the visible part and wraps
@@ -197,6 +201,41 @@ html.dark {
 .prose :where(code):not(:where(pre *, [class~="not-prose"] *))::before,
 .prose :where(code):not(:where(pre *, [class~="not-prose"] *))::after {
   content: none;
+}
+/* The plugin spaces only `thead th` and the `td` of a body or foot, but many stories have header
+ * cells in <tbody>, and a <thead> may hold a <td>. The spacing is that of the plugin's `td`. */
+.prose :where(thead td, tbody th, tfoot th) {
+  padding: --spacing(2);
+  vertical-align: baseline;
+}
+.prose :where(thead td, tbody th, tfoot th):first-child {
+  padding-inline-start: 0;
+}
+.prose :where(thead td, tbody th, tfoot th):last-child {
+  padding-inline-end: 0;
+}
+.prose :where(tbody, tfoot) :where(th) {
+  color: var(--tw-prose-headings);
+  font-weight: 600;
+}
+.prose :where(caption) {
+  padding-bottom: --spacing(2);
+  color: var(--tw-prose-captions);
+  text-align: start;
+}
+/* A cell has its own padding: the reading margins of its content would only make rows taller. */
+.prose :where(th, td) > :first-child {
+  margin-block-start: 0;
+}
+.prose :where(th, td) > :last-child {
+  margin-block-end: 0;
+}
+.prose :where(th, td) :where(img) {
+  margin-block: 0;
+}
+/* `max-width: 100%` lets a table squeeze a picture to nothing beside a long word. */
+.prose :where(th, td):has(img) {
+  min-width: --spacing(32);
 }
 /* Users who ask for less motion get none: no hover slides, no spinners racing */
 @media (prefers-reduced-motion: reduce) {
