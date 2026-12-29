@@ -54,11 +54,15 @@ export default function AdDemo() {
 	const moduleState = useAdsModule();
 	const ready = moduleState === "ready";
 	const [runError, setRunError] = useState<string | null>(null);
-	/** One auction at a time: a double click must not start two. */
+	/**
+	 * One auction at a time: a double click must not start two. The buttons get `aria-disabled`
+	 * meanwhile, not `disabled`: a disabled button drops the keyboard focus.
+	 */
 	const [busy, setBusy] = useState(false);
 	const error = moduleState === "failed" ? AD_DEMO_TEXT.loadFailed : runError;
 
 	const run = async (action: "requestAndDisplay" | "refreshAds") => {
+		if (busy) return;
 		setBusy(true);
 		setRunError(null);
 		try {
@@ -91,14 +95,19 @@ export default function AdDemo() {
 						) : (
 							<Button
 								variant="primary"
-								disabled={!ready || busy}
+								disabled={!ready}
+								aria-disabled={busy || undefined}
 								onClick={() => run("requestAndDisplay")}
 							>
 								<Play aria-hidden="true" className="size-4" />
 								{ready ? AD_DEMO_TEXT.runAgain : AD_DEMO_TEXT.initializing}
 							</Button>
 						)}
-						<Button disabled={!ready || busy} onClick={() => run("refreshAds")}>
+						<Button
+							disabled={!ready}
+							aria-disabled={busy || undefined}
+							onClick={() => run("refreshAds")}
+						>
 							<RefreshCw aria-hidden="true" className="size-4" />
 							{AD_DEMO_TEXT.refresh}
 						</Button>

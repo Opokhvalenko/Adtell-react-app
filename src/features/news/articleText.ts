@@ -12,4 +12,6 @@ export const ARTICLE_TEXT = {
 	retrying: "Trying again…",
 	empty: "This story has no text we can show here.",
 	emptyHint: "Open the original to read it.",
+	/** The name of a code block that scrolls sideways */
+	codeBlock: "Code sample",
 } as const;

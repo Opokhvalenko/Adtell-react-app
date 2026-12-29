@@ -22,13 +22,16 @@ function SkeletonLine({ className }: { className?: string }) {
 	);
 }
 
-/** Placeholder rows in the shape of the real list, so nothing jumps when the feed arrives. */
+/**
+ * Placeholder rows in the shape of the real list, so nothing jumps when the feed arrives. Drawn
+ * before the feed is known, so the lead has a picture: without one the real card is lower.
+ */
 export function FeedSkeleton() {
 	return (
 		<div aria-hidden="true" aria-busy="true" className="animate-pulse">
 			{/* The lead card line for line (LeadStory): the picture box, margins and line
 				    heights of the real one, a title of the usual 3 lines on a phone and 2 from sm,
-				    so nothing moves when the stories arrive */}
+				    so nothing moves when a lead with a picture arrives */}
 			<div
 				data-testid="feed-skeleton-lead"
 				className={cn(

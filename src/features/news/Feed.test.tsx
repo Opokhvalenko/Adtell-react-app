@@ -869,6 +869,44 @@ describe("Feed story pictures", () => {
 		}
 	});
 
+	it.each([
+		["no picture", undefined],
+		["an http one", "http://img.test/plain.jpg"],
+	])(
+		"the lead with %s shows only its text: no box, no columns",
+		async (_, image) => {
+			const [first, ...others] = PICTURES.items;
+			mockFetch.mockReturnValueOnce(
+				reply(200, { ...PICTURES, items: [{ ...first, image }, ...others] }),
+			);
+			renderFeed();
+			await screen.findByText("Lead story");
+
+			const article = articleOf("Lead story");
+			expect(article.querySelector("img")).toBeNull();
+			expect(
+				article.querySelector('[data-testid="story-image-placeholder"]'),
+			).toBeNull();
+			expect(article.children).toHaveLength(1);
+			expect(article).not.toHaveClass("lg:grid");
+		},
+	);
+
+	it("a lead picture that fails to load keeps its box, with the placeholder", async () => {
+		mockFetch.mockReturnValueOnce(reply(200, PICTURES));
+		renderFeed();
+		await screen.findByText("Lead story");
+
+		const article = articleOf("Lead story");
+		const picture = article.querySelector("img");
+		if (!picture) throw new Error("no img");
+		fireEvent.error(picture);
+		expect(
+			article.querySelector('[data-testid="story-image-placeholder"]'),
+		).not.toBeNull();
+		expect(article).toHaveClass("lg:grid");
+	});
+
 	it("a picture adds no link, no name and no tab stop", async () => {
 		mockFetch.mockReturnValueOnce(reply(200, PICTURES));
 		renderFeed();

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
+import { statsAnswer, statsAnswerFor } from "../src/test/statsAnswer";
 import type { ApiMock } from "./fixtures";
 import {
 	expect,
@@ -14,7 +15,13 @@ const STATS = "GET /api/analytics/stats";
 const HTTP_OK = 200;
 const SMALL_PHONE = { width: 320, height: 640 };
 const PHONE = { width: 375, height: 740 };
+/** The narrowest screen with a table; below it rows are cards. */
+const SM_EDGE = { width: 640, height: 800 };
 const DESKTOP = { width: 1280, height: 800 };
+/** The table scrolls inside this share of the screen height. */
+const TABLE_MAX_SHARE = 0.8;
+/** The smallest target for a mouse (WCAG 2.5.8). */
+const MOUSE_TARGET_PX = 24;
 
 /** Rows grouped the way the request asks, with the longest label and the largest numbers. */
 function serveStats(api: ApiMock): void {
@@ -31,11 +38,11 @@ function serveStats(api: ApiMock): void {
 		});
 		return {
 			status: HTTP_OK,
-			body: [
+			body: statsAnswer([
 				row("bidWon", "adtell", 2_147_483_647),
 				row("adRenderFailed", "prebid", 1),
 				row("pageLoad", "", 300),
-			],
+			]),
 		};
 	});
 }
@@ -44,9 +51,7 @@ async function openStats(page: Page, api: ApiMock): Promise<void> {
 	await signIn(page, api);
 	serveStats(api);
 	await page.goto("/stats");
-	await expect(
-		page.getByRole("cell", { name: "Ad failed to show" }),
-	).toBeVisible();
+	await expect(shown(page, "Ad failed to show")).toBeVisible();
 }
 
 /** Scrolls `target` to the top of the screen, as a reader does before tapping its controls. */
@@ -56,6 +61,9 @@ async function scrollToTop(target: Locator): Promise<void> {
 
 const frame = (page: Page) =>
 	page.getByRole("region", { name: "Statistics table" });
+/** A value in the rows: a table cell, or a line of a card on a phone. */
+const shown = (page: Page, text: string) =>
+	frame(page).getByText(text, { exact: true });
 
 /** How far the page and the table frame are wider than what they show. */
 async function overflow(page: Page) {
@@ -69,23 +77,133 @@ async function overflow(page: Page) {
 }
 
 test.describe("Stats", () => {
-	for (const size of [SMALL_PHONE, PHONE]) {
-		test(`at ${size.width} px the table scrolls in its own frame, by keyboard too`, async ({
+	test("at 640 px the table scrolls in its own frame, by keyboard too", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(SM_EDGE);
+		await openStats(page, api);
+		await expect(page.getByRole("table")).toBeVisible();
+
+		const { pageOverflow, frameOverflow } = await overflow(page);
+		expect(pageOverflow).toBeLessThanOrEqual(0);
+		expect(frameOverflow).toBeGreaterThan(0);
+
+		const card = frame(page).locator("..");
+		await expect(card).toHaveCSS("outline-style", "none");
+		await frame(page).focus();
+		await page.keyboard.press("ArrowRight");
+		await expect(card).toHaveCSS("outline-style", "solid");
+		await expect
+			.poll(() => frame(page).evaluate((el) => el.scrollLeft))
+			.toBeGreaterThan(0);
+	});
+
+	for (const size of [SMALL_PHONE, PHONE, { width: 639, height: 800 }]) {
+		test(`at ${size.width} px rows are cards: six groups and the longest values fit, the list sorts them`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await signIn(page, api);
+			const row = (creativeId: string, count: number) => ({
+				day: "2026-12-13",
+				hour: "2026-12-13T12:00Z",
+				event: "adRenderFailed",
+				adapter: "adtell",
+				creativeId,
+				cpm: 1000,
+				count,
+				wins: count,
+				cpmAvg: 999.99,
+			});
+			// The backend's longest creative ID, with nowhere to break, and the largest exact number
+			api.set(STATS, {
+				status: HTTP_OK,
+				body: statsAnswer([
+					row("small", 1),
+					row("W".repeat(128), Number.MAX_SAFE_INTEGER),
+				]),
+			});
+			await page.goto("/stats");
+			const group = page.getByRole("group", { name: "Group by" });
+			for (const name of ["Hour", "Creative ID", "CPM"]) {
+				await group.getByRole("button", { name, exact: true }).click();
+			}
+			const cards = frame(page).getByRole("listitem");
+			// The last group pressed: the first two may come in an earlier answer
+			await expect(cards.first()).toContainText("1000.00");
+			await expect(cards).toHaveCount(2);
+			await expect(page.getByRole("table")).toHaveCount(0);
+			const { pageOverflow, frameOverflow } = await overflow(page);
+			expect(pageOverflow).toBeLessThanOrEqual(0);
+			expect(frameOverflow).toBeLessThanOrEqual(0);
+			// Not only the frame: nothing inside a card is cut or runs over its neighbour
+			expect(
+				await cards.evaluateAll((items) =>
+					items.flatMap((item) => {
+						const right = item.getBoundingClientRect().right;
+						return Array.from(item.querySelectorAll("dt, dd, span"))
+							.filter((el) => {
+								const range = document.createRange();
+								range.selectNodeContents(el);
+								const own = el.closest("dt, dd") ?? el;
+								const text = range.getBoundingClientRect().right;
+								return (
+									text > right || text > own.getBoundingClientRect().right + 1
+								);
+							})
+							.map((el) => el.textContent);
+					}),
+				),
+			).toEqual([]);
+
+			await expect(cards.first()).toContainText("small");
+			await frame(page)
+				.getByRole("combobox", { name: "Sort by" })
+				.selectOption({ label: "Events" });
+			await expect(cards.first()).toContainText("9,007,199,254,740,991");
+		});
+	}
+
+	for (const size of [PHONE, DESKTOP]) {
+		test(`at ${size.width} px the page goes from saved views to dates, filters, Group by, chart, rows`, async ({
 			page,
 			api,
 		}) => {
 			await page.setViewportSize(size);
 			await openStats(page, api);
-
-			const { pageOverflow, frameOverflow } = await overflow(page);
-			expect(pageOverflow).toBeLessThanOrEqual(0);
-			expect(frameOverflow).toBeGreaterThan(0);
-
-			await frame(page).focus();
-			await page.keyboard.press("ArrowRight");
-			await expect
-				.poll(() => frame(page).evaluate((el) => el.scrollLeft))
-				.toBeGreaterThan(0);
+			const blocks = [
+				page.getByRole("button", { name: "CSV", exact: true }),
+				page.getByRole("button", { name: /^Events/, pressed: true }),
+				page.getByRole("combobox", { name: "Saved views" }),
+				page.getByRole("button", { name: /Dates \(UTC\)/ }),
+				page.getByRole("combobox", { name: "Adapter" }),
+				page.getByRole("group", { name: "Group by" }),
+				page.getByRole("region", { name: "Day by day" }),
+				frame(page),
+				page.getByRole("combobox", { name: "Rows" }),
+			];
+			const handles = await Promise.all(blocks.map((b) => b.elementHandle()));
+			// Measured in one go: the top ad slot may still move the page between two reads
+			const places = await page.evaluate((elements) => {
+				const all = Array.from(document.querySelectorAll("*"));
+				return elements.map((el) => {
+					if (!el) throw new Error("a block is missing");
+					const { top, left } = el.getBoundingClientRect();
+					// Keyboard order: how many elements stand before it in the document
+					return { top, left, index: all.indexOf(el) };
+				});
+			}, handles);
+			const byDocument = [...places].sort((a, b) => a.index - b.index);
+			expect(byDocument).toEqual(places);
+			// On a wide screen two blocks may share a line, the first one on the left
+			for (const [i, place] of places.entries()) {
+				const before = places[i - 1];
+				if (before && Math.abs(place.top - before.top) < 1)
+					expect(place.left).toBeGreaterThan(before.left);
+				else if (before) expect(place.top).toBeGreaterThan(before.top);
+			}
 		});
 	}
 
@@ -118,23 +236,92 @@ test.describe("Stats", () => {
 		).toHaveCount(0);
 	});
 
-	test("the chart names days like the table, one point per day", async ({
+	test("filters by value change the table and the tiles together, and go into the file", async ({
 		page,
 		api,
 	}) => {
-		// Day + Event + Adapter: three rows of the same day
-		await openStats(page, api);
-		await page.getByRole("button", { name: "Chart" }).click();
-		const dialog = page.getByRole("dialog");
-		// Axis ticks; the ISO day must not show anywhere in the chart
-		await expect(dialog.getByText("13 Dec", { exact: true })).toHaveCount(1);
-		await expect(dialog.getByText("2026-12-13")).toHaveCount(0);
-		await expect(dialog).toHaveAccessibleDescription(
-			"Each point adds up all events and adapters of that day.",
+		await signIn(page, api);
+		// The server's own work, here only for the adapter: the file and the rows ask the same way
+		api.set(STATS, (request) => {
+			const adapter = new URL(request.url()).searchParams.get("adapter");
+			const all = [
+				{ event: "bidWon", adapter: "adtell", count: 7, wins: 7, cpmAvg: 2.6 },
+				{ event: "noBid", adapter: "prebid", count: 30, wins: 0, cpmAvg: null },
+			];
+			return {
+				status: HTTP_OK,
+				body: statsAnswer(
+					all.filter((r) => adapter === null || r.adapter === adapter),
+				),
+			};
+		});
+		serveExport(api);
+		await page.goto("/stats");
+		const events = page.getByRole("button", {
+			name: /^Events/,
+			pressed: true,
+		});
+		await expect(events).toContainText("37");
+
+		await page
+			.getByRole("combobox", { name: "Adapter" })
+			.selectOption("AdTell ad");
+		const from = page.getByRole("textbox", { name: "CPM from" });
+		await from.fill("2,6");
+		await page.getByRole("textbox", { name: "CPM to" }).fill("2.6");
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("cell", { name: "No bid" })).toHaveCount(0);
+		await expect(page.getByRole("cell", { name: "Bid won" })).toBeVisible();
+		await expect(events).not.toContainText("37");
+		const asked = () => api.calls.filter((c) => c.startsWith(`${STATS}?`));
+		await expect
+			.poll(() => asked().at(-1) ?? "")
+			.toContain("adapter=adtell&cpmMin=2.6&cpmMax=2.6");
+
+		const request = page.waitForRequest((r) =>
+			r.url().includes("/api/analytics/stats/export?"),
 		);
+		await csvButton(page).click();
+		expect((await request).url()).toContain(
+			"adapter=adtell&cpmMin=2.6&cpmMax=2.6",
+		);
+		await expect(page.getByText("CSV downloaded.")).toBeVisible();
+
+		// A wrong price says so; that it asks for nothing is a unit test (the request would wait 400 ms)
+		await from.fill("-1");
+		await from.press("Enter");
+		await expect(
+			page.getByText(/^Not applied: «CPM from» must be/),
+		).toBeVisible();
+		await expect(from).toHaveAttribute("aria-invalid", "true");
 	});
 
-	test("at 375 px «Updating…» shows within a screen of the tapped button while new rows are on their way", async ({
+	for (const size of [SMALL_PHONE, PHONE, { width: 768, height: 1024 }]) {
+		test(`at ${size.width} px the longest filter message moves nothing and fits`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openStats(page, api);
+			const before = await frame(page).evaluate(
+				(el) => el.getBoundingClientRect().top + window.scrollY,
+			);
+			const from = page.getByRole("textbox", { name: "CPM from" });
+			await from.fill("abc");
+			await page.getByRole("textbox", { name: "CPM to" }).fill("abc");
+			await from.press("Enter");
+			await expect(
+				page.getByText(/^Not applied: «CPM from» and «CPM to» must be/),
+			).toBeVisible();
+			const after = await frame(page).evaluate(
+				(el) => el.getBoundingClientRect().top + window.scrollY,
+			);
+			expect(after).toBe(before);
+			expect((await overflow(page)).pageOverflow).toBeLessThanOrEqual(0);
+		});
+	}
+
+	test("at 375 px «Updating…» is on screen and the old rows stay while new rows are on their way", async ({
 		page,
 		api,
 	}) => {
@@ -143,22 +330,87 @@ test.describe("Stats", () => {
 		const release = api.hold(STATS);
 		const group = page.getByRole("group", { name: "Group by" });
 		const adapter = group.getByRole("button", { name: "Adapter" });
+		const before = await tableTop(page);
 		await adapter.click();
 		const sign = page.getByText("Updating…");
 		await expect(sign).toBeVisible();
-		// A tap on Group by on a phone throws the page to the top, so «on screen» cannot hold until
-		// that is fixed; until then the sign must at least sit within one screen below the button
-		const signBox = await sign.boundingBox();
-		const buttonBox = await adapter.boundingBox();
-		if (!signBox || !buttonBox)
-			throw new Error("the sign or the button has no box");
-		const below = signBox.y - buttonBox.y;
-		expect(below).toBeGreaterThan(0);
-		expect(below).toBeLessThan(PHONE.height);
+		await expect(sign).toBeInViewport();
+		expect(await tableTop(page)).toBe(before);
+		// The old rows stay, so the page keeps its height and the reader their place
+		await expect(shown(page, "Ad failed to show")).toBeVisible();
 		await expect(frame(page)).toHaveAttribute("aria-busy", "true");
 		release();
 		await expect(sign).toHaveCount(0);
 	});
+
+	test("at 375 px Next at row 1,000 loads the next thousand: old rows stay, the sign is beside the pager", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(PHONE);
+		await signIn(page, api);
+		const rows = Array.from({ length: 1001 }, (_, i) => ({
+			day: "2026-12-13",
+			event: "noBid",
+			adapter: `row-${i + 1}`,
+			count: 1,
+			wins: 0,
+			cpmAvg: null,
+		}));
+		api.set(STATS, (request) => ({
+			status: HTTP_OK,
+			body: statsAnswerFor(request.url(), rows),
+		}));
+		await page.goto("/stats");
+		await expect(page.getByText("1–25 of 1,001")).toBeVisible();
+		await page.getByRole("combobox", { name: "Rows" }).selectOption("500");
+		const next = page.getByRole("button", { name: "Next page" });
+		await next.click();
+		await expect(page.getByText("501–1,000 of 1,001")).toBeVisible();
+		await expect(shown(page, "row-1000")).toBeVisible();
+
+		const release = api.hold(STATS);
+		await next.click();
+		await expect(page.getByText("Updating…")).toBeInViewport();
+		await expect(next).toBeFocused();
+		await expect(page.getByText("501–1,000 of 1,001")).toBeVisible();
+		await expect(shown(page, "row-1000")).toBeVisible();
+		release();
+		await expect(page.getByText("1,001–1,001 of 1,001")).toBeVisible();
+		await expect(shown(page, "row-1001")).toBeVisible();
+		await expect(shown(page, "row-1000")).toHaveCount(0);
+		await expect(page.getByText("Updating…")).toHaveCount(0);
+	});
+
+	for (const button of ["Last 7 days", "Apply", "Cancel"]) {
+		test(`at 375 px «${button}» in the calendar gives focus to the date button, below the page header`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(PHONE);
+			await openStats(page, api);
+			const dates = page.getByRole("button", { name: /^Dates \(UTC\)/ });
+			await dates.press("Enter");
+			const calendar = page.getByRole("dialog", { name: "Choose date range" });
+			const pressed = calendar.getByRole("button", {
+				name: button,
+				exact: true,
+			});
+			// Scrolled down to the calendar's buttons, the date button is behind the sticky header
+			await dates.evaluate((el) =>
+				window.scrollBy(0, el.getBoundingClientRect().top),
+			);
+			await pressed.press("Enter");
+
+			await expect(calendar).toHaveCount(0);
+			await expect(dates).toBeFocused();
+			const header = await page.getByRole("banner").boundingBox();
+			const box = await dates.boundingBox();
+			expect(box?.y).toBeGreaterThanOrEqual(
+				(header?.y ?? 0) + (header?.height ?? Number.POSITIVE_INFINITY),
+			);
+		});
+	}
 
 	test("Try again keeps its row and focus while it runs, then shows the rows", async ({
 		page,
@@ -205,11 +457,191 @@ test.describe("Stats", () => {
 		expect(api.count(STATS)).toBe(1);
 	});
 
+	for (const size of [SM_EDGE, DESKTOP]) {
+		test(`at ${size.width} px the header stays above the scrolled rows, and new rows start from the first`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await signIn(page, api);
+			const rows = Array.from({ length: 60 }, (_, i) => ({
+				day: "2026-12-13",
+				event: "bidWon",
+				adapter: `adapter-${i + 1}`,
+				count: 100 - i,
+				wins: 1,
+				cpmAvg: 1,
+			}));
+			api.set(STATS, { status: HTTP_OK, body: statsAnswer(rows) });
+			await page.goto("/stats");
+			await expect(shown(page, "adapter-1")).toBeVisible();
+
+			const table = await frame(page).boundingBox();
+			expect(table?.height).toBeLessThanOrEqual(size.height * TABLE_MAX_SHARE);
+			const scrollTop = () => frame(page).evaluate((el) => el.scrollTop);
+			const toLastRow = async () => {
+				await frame(page).evaluate((el) => {
+					el.scrollTop = el.scrollHeight;
+				});
+				expect(await scrollTop()).toBeGreaterThan(0);
+			};
+			await scrollToTop(frame(page).locator(".."));
+			await toLastRow();
+			await expect(shown(page, "adapter-25")).toBeInViewport();
+
+			const headers = frame(page).getByRole("columnheader");
+			await expect(headers).toHaveCount(6);
+			const looks = await headers.evaluateAll((cells) =>
+				cells.map((cell) => {
+					const box = cell.getBoundingClientRect();
+					const area = cell.closest("section")?.getBoundingClientRect();
+					const canvas = document.createElement("canvas").getContext("2d");
+					if (!area || !canvas) throw new Error("no frame");
+					canvas.fillStyle = getComputedStyle(cell).backgroundColor;
+					canvas.fillRect(0, 0, 1, 1);
+					return {
+						fromTop: Math.round(box.top - area.top),
+						// Rows pass under it, so nothing may shine through
+						alpha: canvas.getImageData(0, 0, 1, 1).data[3],
+					};
+				}),
+			);
+			for (const look of looks)
+				expect(look).toEqual({ fromTop: 0, alpha: 255 });
+			// On top of the rows, not under them: the button takes a real click
+			const sortEvents = headers
+				.filter({ hasText: /^Events/ })
+				.getByRole("button");
+			await sortEvents.click();
+			await expect.poll(scrollTop).toBe(0);
+
+			await toLastRow();
+			await page.getByRole("button", { name: "Next page" }).click();
+			await expect(shown(page, "adapter-26")).toBeVisible();
+			expect(await scrollTop()).toBe(0);
+		});
+	}
+
+	test("at 1280 px the header's sort buttons are at least 24 px for a mouse", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(DESKTOP);
+		await openStats(page, api);
+		const buttons = frame(page).getByRole("columnheader").getByRole("button");
+		await expect(buttons).toHaveCount(6);
+		for (const button of await buttons.all()) {
+			const box = await button.boundingBox();
+			expect(box?.width).toBeGreaterThanOrEqual(MOUSE_TARGET_PX);
+			expect(box?.height).toBeGreaterThanOrEqual(MOUSE_TARGET_PX);
+		}
+	});
+
+	for (const size of [SMALL_PHONE, PHONE, SM_EDGE]) {
+		test(`at ${size.width} px a tile cuts nothing and keeps its size when its column goes`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openStats(page, api);
+			const tiles = page.getByRole("group", { name: "Metrics in the table" });
+			const cut = () =>
+				tiles.locator("span").evaluateAll((spans) =>
+					spans
+						.filter((el) => el.scrollWidth > el.clientWidth + 1)
+						.filter((el) => getComputedStyle(el).display !== "inline")
+						.map((el) => el.textContent),
+				);
+			const look = () =>
+				tiles.getByRole("button").evaluateAll((buttons) =>
+					buttons.map((el) => ({
+						height: el.getBoundingClientRect().height,
+						border: getComputedStyle(el).borderColor,
+					})),
+				);
+			await expect(tiles.getByText("2.1B").first()).toBeVisible();
+			expect(await cut()).toEqual([]);
+			const before = await look();
+			for (const button of await tiles.getByRole("button").all()) {
+				await expect(button).toContainText("Shown in table");
+				await button.click();
+				await expect(button).toContainText("Not in table");
+			}
+			// The pointer must not stand on a tile: its hover is another look
+			await page.mouse.move(0, 0);
+			expect(await cut()).toEqual([]);
+			expect(await look()).toEqual(before);
+		});
+	}
+
+	test("at 320 px the longest numbers a tile shows in full fit", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(SMALL_PHONE);
+		await signIn(page, api);
+		const row = { event: "bidWon", adapter: "adtell", day: "2026-12-13" };
+		api.set(STATS, {
+			status: HTTP_OK,
+			body: statsAnswer([
+				{ ...row, count: 999_999, wins: 999_999, cpmAvg: 1000 },
+			]),
+		});
+		await page.goto("/stats");
+		const tiles = page.getByRole("group", { name: "Metrics in the table" });
+		await expect(tiles.getByText("1000.00")).toBeVisible();
+		for (const text of ["999,999", "1000.00"]) {
+			for (const value of await tiles.getByText(text).all()) {
+				const cutBy = await value.evaluate(
+					(el) => el.scrollWidth - el.clientWidth,
+				);
+				expect(cutBy).toBe(0);
+			}
+		}
+	});
+
+	test("at 1280 px old rows keep their scroll until rows of the new filter come", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(DESKTOP);
+		await signIn(page, api);
+		const rows = Array.from({ length: 25 }, (_, i) => ({
+			day: "2026-12-13",
+			event: "bidWon",
+			adapter: `adapter-${i + 1}`,
+			count: 1,
+			wins: 1,
+			cpmAvg: 1,
+		}));
+		api.set(STATS, { status: HTTP_OK, body: statsAnswer(rows) });
+		await page.goto("/stats");
+		await expect(shown(page, "adapter-1")).toBeVisible();
+		const scrollTop = () => frame(page).evaluate((el) => el.scrollTop);
+		await frame(page).evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+		});
+		const place = await scrollTop();
+		expect(place).toBeGreaterThan(0);
+
+		const release = api.hold(STATS);
+		const request = page.waitForRequest((r) => r.url().includes("event="));
+		await page
+			.getByRole("combobox", { name: "Event" })
+			.selectOption({ label: "Bid won" });
+		await request;
+		await expect(frame(page)).toHaveAttribute("aria-busy", "true");
+		expect(await scrollTop()).toBe(place);
+		release();
+		await expect(frame(page)).not.toHaveAttribute("aria-busy");
+		expect(await scrollTop()).toBe(0);
+	});
+
 	test("the edge shadow style is built and the table stays put when one choice is left", async ({
 		page,
 		api,
 	}) => {
-		await page.setViewportSize(PHONE);
+		await page.setViewportSize(SM_EDGE);
 		await openStats(page, api);
 		// Not proof that the shadow shows (screenshots are), but a missing utility gives "none"
 		const background = await frame(page).evaluate(
@@ -217,15 +649,12 @@ test.describe("Stats", () => {
 		);
 		expect(background).toContain("radial-gradient");
 
-		const before = await frame(page).boundingBox();
+		const before = await tableTop(page);
 		const group = page.getByRole("group", { name: "Group by" });
 		await group.getByRole("button", { name: "Day" }).click();
 		await group.getByRole("button", { name: "Adapter" }).click();
 		await expect(group.getByText("Keep at least one.")).toBeVisible();
-		// The Chart reason shows on a phone too, in a line that was already there
-		await expect(page.getByText("The chart needs Group by Day.")).toBeVisible();
-		const after = await frame(page).boundingBox();
-		expect(after?.y).toBe(before?.y);
+		expect(await tableTop(page)).toBe(before);
 	});
 });
 
@@ -233,6 +662,8 @@ const EXPORT = "GET /api/analytics/stats/export";
 const HTTP_UNAVAILABLE = 503;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_BAD_REQUEST = 400;
+/** The message belongs to its buttons: no other line fits between them. */
+const NOTICE_GAP_PX = 12;
 /** What the backend sends: BOM, CRLF, a Cyrillic and emoji cell. */
 const CSV_FILE = Buffer.concat([
 	Buffer.from([0xef, 0xbb, 0xbf]),
@@ -279,7 +710,7 @@ test.describe("Stats CSV export", () => {
 		const params = new URL((await request).url()).searchParams;
 		expect(params.get("groupBy")).toBe("day,event,adapter");
 		expect(params.get("metrics")).toBe("count,wins,cpmAvg");
-		expect(params.get("limit")).toBe("100");
+		expect(params.get("limit")).toBe("1000");
 		const file = await download;
 		expect(file.suggestedFilename()).toBe(
 			`stats_${params.get("from")}_${params.get("to")}.csv`,
@@ -299,7 +730,7 @@ test.describe("Stats CSV export", () => {
 		await csvButton(page).click();
 		await download;
 		await expect(
-			page.getByText("CSV has the first 100 rows; there may be more."),
+			page.getByText("CSV has the first 1,000 rows; there may be more."),
 		).toBeVisible();
 	});
 
@@ -347,8 +778,8 @@ test.describe("Stats CSV export", () => {
 		expect(api.count(EXPORT)).toBe(1);
 	});
 
-	for (const size of [SMALL_PHONE, PHONE]) {
-		test(`at ${size.width} px the longest notice and its Sign in move neither the table nor its own first line`, async ({
+	for (const size of [SMALL_PHONE, PHONE, SM_EDGE, DESKTOP]) {
+		test(`at ${size.width} px the longest notice stands under its buttons and moves nothing`, async ({
 			page,
 			api,
 		}) => {
@@ -361,7 +792,7 @@ test.describe("Stats CSV export", () => {
 test.describe("Stats CSV export on touch", () => {
 	test.use({ hasTouch: true, isMobile: true });
 	for (const size of [SMALL_PHONE, PHONE]) {
-		test(`at ${size.width} px the longest notice and its Sign in move neither the table nor its own first line`, async ({
+		test(`at ${size.width} px the longest notice stands under its buttons and moves nothing`, async ({
 			page,
 			api,
 		}) => {
@@ -370,7 +801,7 @@ test.describe("Stats CSV export on touch", () => {
 	}
 });
 
-/** The 401 notice wraps to two lines on a phone and ends with Sign in, inside the reserved space. */
+/** The 401 notice wraps to two lines and ends with Sign in, inside the space reserved for it. */
 async function longestNoticeKeepsPlace(
 	page: Page,
 	api: ApiMock,
@@ -383,7 +814,15 @@ async function longestNoticeKeepsPlace(
 		body: { error: "Unauthorized" },
 	});
 	const release = api.hold(EXPORT);
-	const before = await frame(page).boundingBox();
+	const title = page.getByRole("heading", { level: 1 });
+	const tiles = page.getByRole("group", { name: "Metrics in the table" });
+	const places = async () => [
+		await title.boundingBox(),
+		await csvButton(page).boundingBox(),
+		await tiles.boundingBox(),
+		await tableTop(page),
+	];
+	const before = await places();
 	await csvButton(page).click();
 	// One line while it is prepared, two once it fails: the text starts at the same place
 	await expect(notice(page)).toHaveText("Preparing the CSV…");
@@ -396,13 +835,21 @@ async function longestNoticeKeepsPlace(
 	await expect(exportSignIn(page)).toBeVisible();
 	const failed = await notice(page).boundingBox();
 	expect(failed?.y).toBe(preparing?.y);
-	const after = await frame(page).boundingBox();
-	expect(after?.y).toBe(before?.y);
+	expect(await places()).toEqual(before);
+
+	const line = await page.getByTestId("export-notice").boundingBox();
+	const button = await csvButton(page).boundingBox();
+	const nextBlock = await tiles.boundingBox();
+	if (!line || !button || !nextBlock) throw new Error("not on screen");
+	const gap = line.y - (button.y + button.height);
+	expect(gap).toBeGreaterThanOrEqual(0);
+	expect(gap).toBeLessThanOrEqual(NOTICE_GAP_PX);
+	expect(line.y + line.height).toBeLessThanOrEqual(nextBlock.y);
+	expect((await overflow(page)).pageOverflow).toBeLessThanOrEqual(0);
 }
 
 const LIST_VIEWS = `GET ${SAVED_VIEWS}`;
 const ADD_VIEW = `POST ${SAVED_VIEWS}`;
-const SM_EDGE = { width: 640, height: 800 };
 const TABLET = { width: 768, height: 1024 };
 const LAPTOP = { width: 1024, height: 768 };
 const ALL_METRICS = ["count", "wins", "cpmAvg"];
@@ -699,14 +1146,14 @@ test.describe("Stats saved views", () => {
 
 const STATS_ROWS = {
 	status: HTTP_OK,
-	body: [{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1.25 }],
+	body: statsAnswer([{ event: "bidWon", count: 1, wins: 1, cpmAvg: 1.25 }]),
 };
 const UNAUTHORIZED = {
 	status: HTTP_UNAUTHORIZED,
 	body: { error: "Unauthorized" },
 };
 const SESSION_TEXT = "Your session has expired. Please sign in again.";
-const RANGE_TEXT = "Choose a valid date range of up to 90 days.";
+const RANGE_TEXT = "Check the dates (up to 90 days) and the filters.";
 /** Exact: «Please sign in again» also contains «sign in». */
 const signInIn = (scope: Locator) =>
 	scope.getByRole("button", { name: "Sign in", exact: true });
@@ -767,7 +1214,7 @@ test.describe("Stats after the session ended", () => {
 		await expect(page.getByText(SESSION_TEXT)).toHaveCount(0);
 	});
 
-	for (const size of [SMALL_PHONE, PHONE]) {
+	for (const size of [SMALL_PHONE, PHONE, SM_EDGE]) {
 		for (const { status, button, message } of [
 			{ status: UNAUTHORIZED, button: "Sign in", message: SESSION_TEXT },
 			// A 400 is not retried, so «Try again» shows at once
@@ -794,6 +1241,20 @@ test.describe("Stats after the session ended", () => {
 				await expectInFrame(page, action);
 				await expectInFrame(page, text);
 
+				// Cards have nothing to scroll sideways
+				if (size !== SM_EDGE) {
+					expect((await overflow(page)).frameOverflow).toBeLessThanOrEqual(0);
+					return;
+				}
+				// Enough columns to make the table wider than its frame
+				const group = page.getByRole("group", { name: "Group by" });
+				for (const name of ["Hour", "Creative ID", "CPM"]) {
+					await group.getByRole("button", { name, exact: true }).click();
+				}
+				await expect(
+					page.getByRole("columnheader", { name: /^Hour/ }),
+				).toBeVisible();
+				await expect(action).toBeVisible();
 				// It stays in view while the reader scrolls the table sideways
 				await frame(page).evaluate((el, px) => {
 					el.scrollLeft = px;

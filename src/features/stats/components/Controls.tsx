@@ -1,14 +1,15 @@
-import { ChartLine, Check, Copy, Download, LoaderCircle } from "lucide-react";
+import { Check, Copy, Download, LoaderCircle } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/Button";
 import { EVENT_RETENTION_DAYS } from "@/config/analytics";
 import { formatAbsoluteDate } from "@/lib/format";
 import { GROUP_LABELS } from "../constants/eventNames";
 import { GROUP_KEYS, type GroupKey } from "../types";
-import { addDays, utcToday } from "../utils/dates";
+import { firstFullDataDay } from "../utils/dates";
 import { groupByParam, parseGroupBy, toggleGroupKey } from "../utils/groupBy";
 import { DateRangePicker } from "./DateRangePicker";
 import { FIELD_LABEL } from "./fieldStyles";
+import { UpdatingSign } from "./UpdatingSign";
 
 export type ControlsProps = {
 	from: string;
@@ -17,13 +18,14 @@ export type ControlsProps = {
 	setFrom: (v: string) => void;
 	setTo: (v: string) => void;
 	setGroupBy: (v: string) => void;
-
-	/** The saved-views block; the page owns it, Controls only places it. */
+	/** New rows for these filters are on their way: said right under Group by. */
+	updating?: boolean;
+	/** The saved-views block and the filter fields; the page owns them, Controls only places them. */
 	savedViews: ReactNode;
+	filters: ReactNode;
 };
 
 export const EXPORT_TEXT = {
-	chartNeedsDay: "The chart needs Group by Day.",
 	needsMetric: "Show at least one metric to export.",
 } as const;
 
@@ -32,33 +34,25 @@ export const GROUP_TEXT = {
 	keepOne: "Keep at least one.",
 } as const;
 
-/** The line under the filters about how long the backend keeps the events Stats reads. */
+/** How long the backend keeps the events Stats reads: the line under the filters, the empty states. */
 export const RETENTION_TEXT = {
 	kept: `Events are kept for ${EVENT_RETENTION_DAYS} days.`,
 	partial: (firstFullDay: string) =>
 		`Data before ${firstFullDay} may be missing or incomplete: events are kept for ${EVENT_RETENTION_DAYS} days.`,
+	deleted: `The events of these dates are already deleted: they are kept for ${EVENT_RETENTION_DAYS} days.`,
 };
-
-/**
- * The first UTC day with all its events: the backend deletes each event `EVENT_RETENTION_DAYS`
- * after its own time, so the day before this one is already partly gone.
- */
-function firstFullDataDay(now = new Date()): string {
-	return addDays(utcToday(now), -(EVENT_RETENTION_DAYS - 1));
-}
 
 type ExportActionsProps = {
 	/** Nothing to export yet (loading, error or no rows). */
 	disabled?: boolean;
-	/** The rows have no day (not grouped by Day): a chart over time has nothing to draw. */
-	noDays?: boolean;
 	/** No metric tile is on: the file would get a column the table does not show. */
 	noMetrics?: boolean;
 	/** The CSV file is being prepared: the button stays focusable and ignores presses. */
 	exporting?: boolean;
-	onOpenChart: () => void;
 	onExportCSV: () => void;
 	onCopyCSV: () => void;
+	/** What the last export or copy came to; it stands under the buttons. */
+	notice?: ReactNode;
 };
 
 /**
@@ -68,7 +62,8 @@ type ExportActionsProps = {
 function GroupByChoice({
 	groupBy,
 	setGroupBy,
-}: Pick<ControlsProps, "groupBy" | "setGroupBy">) {
+	updating,
+}: Pick<ControlsProps, "groupBy" | "setGroupBy" | "updating">) {
 	const hintId = useId();
 	const keys = parseGroupBy(groupBy);
 	const onlyOne = keys.length === 1;
@@ -103,16 +98,18 @@ function GroupByChoice({
 					);
 				})}
 			</div>
-			{/* The line keeps its height, so the hint never moves the table */}
-			<p id={hintId} className="mt-1 min-h-4 text-xs text-muted">
-				{onlyOne ? GROUP_TEXT.keepOne : ""}
-			</p>
+			{/* The line keeps its height, so neither text moves the table */}
+			<div className="mt-1 flex min-h-5 items-center gap-x-3 text-xs text-muted">
+				<span id={hintId}>{onlyOne ? GROUP_TEXT.keepOne : ""}</span>
+				{updating && <UpdatingSign />}
+			</div>
 		</fieldset>
 	);
 }
 
 export function Controls(props: ControlsProps) {
-	const { from, to, groupBy, setFrom, setTo, setGroupBy, savedViews } = props;
+	const { from, to, groupBy, setFrom, setTo, setGroupBy } = props;
+	const { updating, savedViews, filters } = props;
 	const retentionId = useId();
 	// Read on each render: a page left open past UTC midnight catches up on the next change
 	const firstFullDay = firstFullDataDay();
@@ -120,10 +117,11 @@ export function Controls(props: ControlsProps) {
 	const partial = from < firstFullDay;
 
 	return (
-		<div className="space-y-2">
-			{/* Top-aligned: labels line up, and the Group by hint line hangs below without moving the fields */}
-			<div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-start">
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+		<div className="space-y-3">
+			{/* From `lg` the dates stand beside the saved views; labels line up at the top */}
+			<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-6">
+				{savedViews}
+				<div className="min-w-0">
 					<DateRangePicker
 						from={from}
 						to={to}
@@ -133,23 +131,25 @@ export function Controls(props: ControlsProps) {
 						}}
 						describedBy={retentionId}
 					/>
-
-					<GroupByChoice groupBy={groupBy} setGroupBy={setGroupBy} />
+					<p
+						id={retentionId}
+						role="status"
+						className={`mt-1 text-xs ${partial ? "text-fg" : "text-muted"}`}
+					>
+						{partial
+							? RETENTION_TEXT.partial(
+									formatAbsoluteDate(firstFullDay) ?? firstFullDay,
+								)
+							: RETENTION_TEXT.kept}
+					</p>
 				</div>
-
-				<div className="flex items-end gap-2 lg:ml-auto">{savedViews}</div>
 			</div>
-			<p
-				id={retentionId}
-				role="status"
-				className={`text-xs ${partial ? "text-fg" : "text-muted"}`}
-			>
-				{partial
-					? RETENTION_TEXT.partial(
-							formatAbsoluteDate(firstFullDay) ?? firstFullDay,
-						)
-					: RETENTION_TEXT.kept}
-			</p>
+			{filters}
+			<GroupByChoice
+				groupBy={groupBy}
+				setGroupBy={setGroupBy}
+				updating={updating}
+			/>
 		</div>
 	);
 }
@@ -157,35 +157,21 @@ export function Controls(props: ControlsProps) {
 /** Page-level actions; they sit in the page header next to the title. */
 export function ExportActions({
 	disabled,
-	noDays,
 	noMetrics,
 	exporting,
-	onOpenChart,
 	onExportCSV,
 	onCopyCSV,
+	notice,
 }: ExportActionsProps) {
 	const reasonId = useId();
-	const metricReasonId = useId();
 	// Kept focusable with the reason attached, so keyboard and screen-reader users get it too
-	const chartBlocked = !disabled && Boolean(noDays);
 	const exportBlocked = !disabled && Boolean(noMetrics);
 	// Busy keeps focus on the button (a disabled one would drop it); the press is ignored here
 	const csvBlocked = exportBlocked || Boolean(exporting);
 	return (
-		<div className="flex flex-col sm:items-end">
+		// A fixed width beside the title, so a message does not squeeze the title's text
+		<div className="flex w-full flex-col sm:w-72 sm:items-end">
 			<div className="flex items-center gap-2">
-				<Button
-					size="sm"
-					disabled={disabled}
-					aria-disabled={chartBlocked || undefined}
-					aria-describedby={chartBlocked ? reasonId : undefined}
-					onClick={() => {
-						if (!chartBlocked) onOpenChart();
-					}}
-				>
-					<ChartLine aria-hidden="true" className="size-4" />
-					Chart
-				</Button>
 				<Button
 					size="sm"
 					// Rows going away mid-export (new range, failed refetch) must not drop its focus. If they
@@ -194,7 +180,7 @@ export function ExportActions({
 					disabled={disabled && !exporting}
 					aria-disabled={csvBlocked || undefined}
 					aria-busy={exporting || undefined}
-					aria-describedby={exportBlocked ? metricReasonId : undefined}
+					aria-describedby={exportBlocked ? reasonId : undefined}
 					onClick={() => {
 						if (!csvBlocked) onExportCSV();
 					}}
@@ -211,7 +197,7 @@ export function ExportActions({
 					size="icon"
 					disabled={disabled}
 					aria-disabled={exportBlocked || undefined}
-					aria-describedby={exportBlocked ? metricReasonId : undefined}
+					aria-describedby={exportBlocked ? reasonId : undefined}
 					onClick={() => {
 						if (!exportBlocked) onCopyCSV();
 					}}
@@ -221,16 +207,11 @@ export function ExportActions({
 					<Copy aria-hidden="true" className="size-4" />
 				</Button>
 			</div>
-			{/* Visible on touch too; the line keeps its height, so the header never jumps */}
-			<p className="mt-1 min-h-4 text-xs text-muted">
-				<span id={reasonId}>
-					{chartBlocked ? EXPORT_TEXT.chartNeedsDay : ""}
-				</span>
-				{chartBlocked && exportBlocked ? " " : ""}
-				<span id={metricReasonId}>
-					{exportBlocked ? EXPORT_TEXT.needsMetric : ""}
-				</span>
-			</p>
+			{/* Visible on touch too. Room for two lines, the longest message: the page never jumps */}
+			<div className="mt-1 min-h-8 text-xs text-muted sm:text-right">
+				<p id={reasonId}>{exportBlocked ? EXPORT_TEXT.needsMetric : ""}</p>
+				{notice}
+			</div>
 		</div>
 	);
 }

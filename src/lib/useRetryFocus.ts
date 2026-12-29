@@ -22,10 +22,22 @@ type RetryFocus = {
  * «Try again» of a page. With no data yet, a refetch puts the query back to
  * pending, so without this the error box and its focused button would turn into the skeleton.
  * When the retry ends, focus lost with the button moves to the page's h1.
+ * `requestKey` tells requests apart where filters can change while a retry runs.
  */
-export function useRetryFocus(query: RetriedQuery): RetryFocus {
-	/** The error the running retry answers; null when none runs. */
-	const [retryingAfter, setRetryingAfter] = useState<Error | null>(null);
+export function useRetryFocus(
+	query: RetriedQuery,
+	requestKey = "",
+): RetryFocus {
+	/** The running retry: the error it answers and the request it belongs to; null when none runs. */
+	const [running, setRunning] = useState<{
+		error: Error | null;
+		requestKey: string;
+	} | null>(null);
+	// A retry of an earlier request says nothing about the one on screen
+	const retryingAfter =
+		running?.requestKey === requestKey ? running.error : null;
+	const shownKey = useRef(requestKey);
+	shownKey.current = requestKey;
 	/** Set when a retry ends; the effect below moves focus once its result is rendered. */
 	const [focusTitle, setFocusTitle] = useState(false);
 	const titleRef = useRef<HTMLHeadingElement>(null);
@@ -44,12 +56,13 @@ export function useRetryFocus(query: RetriedQuery): RetryFocus {
 	async function retry(): Promise<void> {
 		// A second press sends nothing: the button is busy once this renders, and before that
 		// TanStack Query joins a refetch of a query with no data to the one already running
-		setRetryingAfter(query.error);
+		setRunning({ error: query.error, requestKey });
 		try {
 			await query.refetch();
 		} finally {
-			setRetryingAfter(null);
-			setFocusTitle(true);
+			// A retry of another request, started meanwhile, goes on
+			setRunning((now) => (now?.requestKey === requestKey ? null : now));
+			if (shownKey.current === requestKey) setFocusTitle(true);
 		}
 	}
 

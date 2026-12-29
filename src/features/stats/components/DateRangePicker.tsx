@@ -236,7 +236,10 @@ export function DateRangePicker({
 		setPicking("start");
 	}
 
-	/** Back to the applied range: used by Cancel, Escape and a click outside. */
+	/**
+	 * Back to the applied range: used by Cancel, Escape and a click outside. It leaves focus alone,
+	 * because a click outside gives it to what was clicked.
+	 */
 	function discard() {
 		setStart(parseYMD(from));
 		setEnd(parseYMD(to));
@@ -249,6 +252,13 @@ export function DateRangePicker({
 		onChange(toYMD(s), toYMD(e));
 		setPicking("start");
 		setOpen(false);
+		// The pressed button goes away with the calendar, and focus would fall to the body
+		triggerRef.current?.focus();
+	}
+
+	function cancel() {
+		discard();
+		triggerRef.current?.focus();
 	}
 
 	const isInRange = (d: Date) => d >= start && d <= end;
@@ -267,7 +277,8 @@ export function DateRangePicker({
 				aria-describedby={describedBy}
 				ref={triggerRef}
 				onClick={() => (open ? discard() : setOpen(true))}
-				className={`${FIELD} flex items-center gap-2 text-left tabular-nums`}
+				// The margin keeps it below the sticky page header when focus scrolls back to it
+				className={`${FIELD} flex scroll-mt-24 items-center gap-2 text-left tabular-nums`}
 			>
 				<CalendarDays
 					aria-hidden="true"
@@ -354,7 +365,7 @@ export function DateRangePicker({
 					</div>
 
 					<div className="mt-3 flex justify-end gap-2">
-						<Button size="sm" onClick={discard}>
+						<Button size="sm" onClick={cancel}>
 							{DATE_RANGE_TEXT.cancel}
 						</Button>
 						<Button

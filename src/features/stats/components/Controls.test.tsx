@@ -22,6 +22,7 @@ function setup(
 		setTo: vi.fn(),
 		setGroupBy: vi.fn(),
 		savedViews: null,
+		filters: null,
 		...range,
 	};
 	render(<Controls {...props} />);
@@ -211,68 +212,17 @@ describe("ExportActions", () => {
 	it("is disabled when there is nothing to export", () => {
 		const onExportCSV = vi.fn();
 		render(
-			<ExportActions
-				disabled
-				onOpenChart={vi.fn()}
-				onExportCSV={onExportCSV}
-				onCopyCSV={vi.fn()}
-			/>,
+			<ExportActions disabled onExportCSV={onExportCSV} onCopyCSV={vi.fn()} />,
 		);
 		for (const button of screen.getAllByRole("button")) {
 			expect(button).toBeDisabled();
 		}
-		// «Nothing to export» is not «needs Day»: no reason line then
-		expect(screen.queryByText(EXPORT_TEXT.chartNeedsDay)).toBeNull();
-	});
-
-	function renderActions(noDays: boolean) {
-		const onOpenChart = vi.fn();
-		render(
-			<ExportActions
-				noDays={noDays}
-				onOpenChart={onOpenChart}
-				onExportCSV={vi.fn()}
-				onCopyCSV={vi.fn()}
-			/>,
-		);
-		return {
-			onOpenChart,
-			chart: screen.getByRole("button", { name: "Chart" }),
-		};
-	}
-
-	it("shows why Chart is blocked in a visible line, linked to the button", () => {
-		const { onOpenChart, chart } = renderActions(true);
-		const reason = screen.getByText(EXPORT_TEXT.chartNeedsDay);
-		// jsdom has no CSS, so «visible» means: not the screen-reader-only class
-		expect(reason).not.toHaveClass("sr-only");
-		expect(reason).toBeVisible();
-		expect(chart).toHaveAttribute("aria-describedby", reason.id);
-		expect(chart).toHaveAccessibleDescription(EXPORT_TEXT.chartNeedsDay);
-		// One source of the text: no tooltip copy of it
-		expect(chart).not.toHaveAttribute("title");
-		expect(chart).toHaveAttribute("aria-disabled", "true");
-		fireEvent.click(chart);
-		expect(onOpenChart).not.toHaveBeenCalled();
-	});
-
-	it("keeps the reason line empty when the rows have days", () => {
-		const { onOpenChart, chart } = renderActions(false);
-		expect(screen.queryByText(EXPORT_TEXT.chartNeedsDay)).toBeNull();
-		expect(chart).not.toHaveAccessibleDescription();
-		fireEvent.click(chart);
-		expect(onOpenChart).toHaveBeenCalledOnce();
 	});
 
 	it("while exporting keeps CSV focusable, busy and the same width, and ignores presses", () => {
 		const onExportCSV = vi.fn();
 		render(
-			<ExportActions
-				exporting
-				onOpenChart={vi.fn()}
-				onExportCSV={onExportCSV}
-				onCopyCSV={vi.fn()}
-			/>,
+			<ExportActions exporting onExportCSV={onExportCSV} onCopyCSV={vi.fn()} />,
 		);
 		const csv = screen.getByRole("button", { name: "CSV" });
 		expect(csv).toBeEnabled();
@@ -294,7 +244,6 @@ describe("ExportActions", () => {
 			<ExportActions
 				disabled
 				exporting
-				onOpenChart={vi.fn()}
 				onExportCSV={onExportCSV}
 				onCopyCSV={vi.fn()}
 			/>,
@@ -305,7 +254,6 @@ describe("ExportActions", () => {
 		fireEvent.click(csv);
 		expect(onExportCSV).not.toHaveBeenCalled();
 		// The others have nothing running: plainly disabled
-		expect(screen.getByRole("button", { name: "Chart" })).toBeDisabled();
 		expect(
 			screen.getByRole("button", { name: "Copy CSV to clipboard" }),
 		).toBeDisabled();
@@ -317,8 +265,6 @@ describe("ExportActions", () => {
 		render(
 			<ExportActions
 				noMetrics
-				noDays
-				onOpenChart={vi.fn()}
 				onExportCSV={onExportCSV}
 				onCopyCSV={onCopyCSV}
 			/>,
@@ -334,10 +280,6 @@ describe("ExportActions", () => {
 		}
 		expect(onExportCSV).not.toHaveBeenCalled();
 		expect(onCopyCSV).not.toHaveBeenCalled();
-		// Both reasons in the one line, each linked only to its own buttons
-		expect(
-			screen.getByRole("button", { name: "Chart" }),
-		).toHaveAccessibleDescription(EXPORT_TEXT.chartNeedsDay);
 	});
 
 	it("says nothing about metrics when there is nothing to export anyway", () => {
@@ -345,7 +287,6 @@ describe("ExportActions", () => {
 			<ExportActions
 				disabled
 				noMetrics
-				onOpenChart={vi.fn()}
 				onExportCSV={vi.fn()}
 				onCopyCSV={vi.fn()}
 			/>,
@@ -356,13 +297,7 @@ describe("ExportActions", () => {
 	it("exports and copies on a press when nothing blocks them", () => {
 		const onExportCSV = vi.fn();
 		const onCopyCSV = vi.fn();
-		render(
-			<ExportActions
-				onOpenChart={vi.fn()}
-				onExportCSV={onExportCSV}
-				onCopyCSV={onCopyCSV}
-			/>,
-		);
+		render(<ExportActions onExportCSV={onExportCSV} onCopyCSV={onCopyCSV} />);
 		fireEvent.click(screen.getByRole("button", { name: "CSV" }));
 		fireEvent.click(
 			screen.getByRole("button", { name: "Copy CSV to clipboard" }),
@@ -417,6 +352,6 @@ describe("Group by", () => {
 		expect(chip("Day")).not.toHaveAttribute("aria-describedby");
 		expect(screen.queryByText(GROUP_TEXT.keepOne)).not.toBeInTheDocument();
 		const group = screen.getByRole("group", { name: GROUP_TEXT.legend });
-		expect(group.querySelector("p")).toHaveClass("min-h-4");
+		expect(group.querySelector(".min-h-5")).not.toBeNull();
 	});
 });

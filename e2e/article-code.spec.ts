@@ -6,6 +6,8 @@ const ARTICLE_ID = "e2e-code";
 const ARTICLE = `GET /api/article/${ARTICLE_ID}`;
 const PHONE_WIDTH = 320;
 const PHONE_HEIGHT = 640;
+const USUAL_PHONE_WIDTH = 375;
+const LAPTOP = { width: 1440, height: 900 };
 /** What Chrome reports for a pseudo-element that draws nothing. */
 const NO_CONTENT = "none";
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
@@ -150,6 +152,60 @@ test("a long inline code token does not make a 320 px page scroll sideways", asy
 		return root.scrollWidth - root.clientWidth;
 	});
 	expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test.describe("code blocks on a phone", () => {
+	const WIDE =
+		"const answer = await client.callTool('search', { query: 'news' });";
+	const NARROW = "npm ci";
+
+	test.beforeEach(async ({ page, api }) => {
+		await page.setViewportSize({
+			width: USUAL_PHONE_WIDTH,
+			height: PHONE_HEIGHT,
+		});
+		api.set(ARTICLE, {
+			status: HTTP_OK,
+			body: {
+				url: "https://news.example/code",
+				html: `<p>Start</p><pre><code>${NARROW}</code></pre><pre><code>${WIDE}</code></pre><p><a href="https://news.example/docs">Docs</a></p>`,
+			},
+		});
+		await page.goto(`/news/${ARTICLE_ID}`);
+	});
+
+	test("Tab reaches only the block that scrolls sideways, and the arrows scroll it", async ({
+		page,
+	}) => {
+		const block = page.getByRole("group", { name: "Code sample" });
+		await expect(block).toHaveCount(1);
+		await expect(block).toHaveText(WIDE);
+
+		const docs = page.getByRole("link", { name: "Docs" });
+		await docs.focus();
+		await page.keyboard.press("Shift+Tab");
+		await expect(block).toBeFocused();
+		// The focus is visible: the ring is drawn as a shadow
+		await expect(block).not.toHaveCSS("box-shadow", "none");
+		await page.keyboard.press("ArrowRight");
+		await expect
+			.poll(() => block.evaluate((el) => el.scrollLeft))
+			.toBeGreaterThan(0);
+
+		await page.keyboard.press("Shift+Tab");
+		// The narrow block before it is no stop
+		await expect(page.locator("pre:focus")).toHaveCount(0);
+	});
+
+	test("a wider screen, where the code fits, has no extra Tab stop", async ({
+		page,
+	}) => {
+		const block = page.getByRole("group", { name: "Code sample" });
+		await expect(block).toHaveCount(1);
+		await page.setViewportSize(LAPTOP);
+		await expect(block).toHaveCount(0);
+		await expect(page.locator("pre[tabindex]")).toHaveCount(0);
+	});
 });
 
 function code(scope: Locator, text: string): Locator {

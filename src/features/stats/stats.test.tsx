@@ -6,10 +6,13 @@ import {
 	ANALYTICS_STATS_EXPORT,
 } from "@/config/analytics";
 import { reportError } from "@/reporting/errors";
+import { statsAnswer } from "@/test/statsAnswer";
 import { BOM, csvBytes, csvResponse, readBytes } from "@/test/stubDownload";
 import {
+	daysQuery,
 	EXPORT_TIMEOUT_MS,
 	fetchStats,
+	fetchStatsDays,
 	fetchStatsExport,
 	STATS_ERROR_TEXT,
 	StatsRequestError,
@@ -18,6 +21,7 @@ import {
 } from "./api";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { shouldRetry } from "./hooks/useStatsQuery";
+import type { StatsFilters } from "./types";
 import { rowsToCsv } from "./utils/csv";
 import { addDays, utcToday } from "./utils/dates";
 
@@ -46,6 +50,7 @@ describe("fetchStats", () => {
 		to: "2026-10-28",
 		groupBy: "day,event",
 		metrics: ["count", "wins"] as const,
+		filters: {},
 	};
 
 	beforeEach(() => {
@@ -57,15 +62,52 @@ describe("fetchStats", () => {
 
 	it("asks the same-origin stats endpoint with the session cookies", async () => {
 		mockFetch.mockReturnValueOnce(
-			json(200, [{ day: "2026-10-28", count: 2, wins: 0 }]),
+			json(200, statsAnswer([{ day: "2026-10-28", count: 2, wins: 0 }], 3)),
 		);
-		const rows = await fetchStats({ ...query, metrics: [...query.metrics] });
+		const answer = await fetchStats(
+			{ ...query, metrics: [...query.metrics] },
+			3,
+		);
 		const [url, init] = mockFetch.mock.calls[0];
 		expect(url).toBe(
-			"/api/analytics/stats?from=2026-10-26&to=2026-10-28&groupBy=day%2Cevent&metrics=count%2Cwins&limit=100",
+			"/api/analytics/stats?from=2026-10-26&to=2026-10-28&groupBy=day%2Cevent&metrics=count%2Cwins&page=3&pageSize=1000",
 		);
 		expect(init.credentials).toBe("include");
-		expect(rows).toEqual([{ day: "2026-10-28", count: 2, wins: 0 }]);
+		expect(answer).toEqual({
+			rows: [],
+			totalRows: 1,
+			totals: { count: 2, wins: 0, cpmAvg: null },
+			groupBy: "day,event",
+			block: 3,
+		});
+	});
+
+	it("sends only the filters that are set, 0 too", async () => {
+		const asked = async (filters: StatsFilters) => {
+			mockFetch.mockReturnValueOnce(json(200, statsAnswer([])));
+			await fetchStats({ ...query, metrics: [], filters }, 1);
+			const [url] = mockFetch.mock.calls.at(-1) ?? [];
+			return [...new URL(String(url), "http://x").searchParams].slice(3, -2);
+		};
+		expect(
+			await asked({ event: undefined, cpmMin: 0, cpmMax: undefined }),
+		).toEqual([["cpmMin", "0"]]);
+		const creativeId = `&page=9#${"ї".repeat(120)}`;
+		expect(
+			await asked({
+				event: "bidWon",
+				adapter: "adtell",
+				creativeId,
+				cpmMin: 2.6,
+				cpmMax: 2.6,
+			}),
+		).toEqual([
+			["event", "bidWon"],
+			["adapter", "adtell"],
+			["creativeId", creativeId],
+			["cpmMin", "2.6"],
+			["cpmMax", "2.6"],
+		]);
 	});
 
 	it("a server error is an error, not local data passed off as statistics", async () => {
@@ -73,31 +115,48 @@ describe("fetchStats", () => {
 			json(500, { error: "Internal Server Error" }),
 		);
 		await expect(
-			fetchStats({ ...query, metrics: [...query.metrics] }),
+			fetchStats({ ...query, metrics: [...query.metrics] }, 1),
 		).rejects.toEqual(new StatsRequestError(500));
 	});
 
 	it("an empty result stays empty", async () => {
-		mockFetch.mockReturnValueOnce(json(200, []));
-		expect(await fetchStats({ ...query, metrics: [] })).toEqual([]);
+		mockFetch.mockReturnValueOnce(json(200, statsAnswer([])));
+		expect(await fetchStats({ ...query, metrics: [] }, 1)).toMatchObject({
+			rows: [],
+			totalRows: 0,
+		});
 	});
+
+	const ROW = { day: "2026-10-28", count: 2, wins: 0 };
+	const OK = statsAnswer([ROW]);
 
 	it.each([
 		["an object", {}],
 		["null", null],
-		["a number row", [1]],
-		["a null row", [null]],
-		["a count as text", [{ count: "2" }]],
-		["a cpmAvg as text", [{ cpmAvg: "1.2" }]],
-		["a day as a number", [{ day: 20261220 }]],
-		["an event as an object", [{ event: {}, count: 1, wins: 0 }]],
-		["a row of other keys", [{ foo: 1 }]],
-		["an empty row", [{}]],
-		["a row without a requested metric", [{ day: "2026-10-28", count: 2 }]],
+		["the old array of rows", [ROW]],
+		["rows that are not a list", { ...OK, rows: {} }],
+		["a number row", { ...OK, rows: [1] }],
+		["a null row", { ...OK, rows: [null] }],
+		["a count as text", { ...OK, rows: [{ ...ROW, count: "2" }] }],
+		["a cpmAvg as text", { ...OK, rows: [{ ...ROW, cpmAvg: "1.2" }] }],
+		["a day as a number", { ...OK, rows: [{ ...ROW, day: 20261220 }] }],
+		["an event as an object", { ...OK, rows: [{ ...ROW, event: {} }] }],
+		["an hour as a number", { ...OK, rows: [{ ...ROW, hour: 12 }] }],
+		["a creative as a number", { ...OK, rows: [{ ...ROW, creativeId: 1 }] }],
+		["a cpm as text", { ...OK, rows: [{ ...ROW, cpm: "2.6" }] }],
+		["a row of other keys", { ...OK, rows: [{ foo: 1 }] }],
+		["an empty row", { ...OK, rows: [{}] }],
+		["a row without a requested metric", { ...OK, rows: [{ count: 2 }] }],
+		["no row count", { ...OK, totalRows: undefined }],
+		["a negative row count", { ...OK, totalRows: -1 }],
+		["a broken row count", { ...OK, totalRows: 1.5 }],
+		["no totals", { ...OK, totals: undefined }],
+		["totals without a requested metric", { ...OK, totals: { count: 2 } }],
+		["totals as text", { ...OK, totals: { count: "2", wins: 0 } }],
 	])("%s is an error, never an empty period", async (_case, body) => {
 		mockFetch.mockReturnValueOnce(json(200, body));
 		await expect(
-			fetchStats({ ...query, metrics: [...query.metrics] }),
+			fetchStats({ ...query, metrics: [...query.metrics] }, 1),
 		).rejects.toEqual(new StatsRequestError(0));
 		expect(reportError).toHaveBeenCalledTimes(1);
 		expect(statsErrorMessage(new StatsRequestError(0))).toBe(
@@ -110,7 +169,7 @@ describe("fetchStats", () => {
 			Promise.resolve(new Response("{", { status: 200 })),
 		);
 		await expect(
-			fetchStats({ ...query, metrics: [...query.metrics] }),
+			fetchStats({ ...query, metrics: [...query.metrics] }, 1),
 		).rejects.toEqual(new StatsRequestError(0));
 	});
 
@@ -126,12 +185,61 @@ describe("fetchStats", () => {
 			},
 			// The backend may leave out a group key the event lacks: the cell is then empty
 			{ event: "bidWon", count: 1, wins: 1 },
+			{ creativeId: "", cpm: 0, count: 1, wins: 0 },
+			{ hour: "2026-12-21T12:00Z", cpm: 2.6, count: 1, wins: 0 },
 		];
-		mockFetch.mockReturnValueOnce(json(200, rows));
+		mockFetch.mockReturnValueOnce(json(200, statsAnswer(rows)));
 		await expect(
-			fetchStats({ ...query, metrics: [...query.metrics] }),
-		).resolves.toEqual(rows);
+			fetchStats({ ...query, metrics: [...query.metrics] }, 1),
+		).resolves.toMatchObject({ rows });
 		expect(reportError).not.toHaveBeenCalled();
+	});
+});
+
+describe("fetchStatsDays", () => {
+	const query = daysQuery({
+		from: "2026-10-26",
+		to: "2026-10-28",
+		filters: { adapter: "adtell", cpmMin: 0 },
+	});
+	const day = { day: "2026-10-27", count: 3, wins: 0, cpmAvg: null };
+
+	beforeEach(() => {
+		mockFetch.mockReset();
+		vi.mocked(reportError).mockReset();
+		vi.stubGlobal("fetch", mockFetch);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("asks by day with every metric and the filters, without a page, and keeps the range", async () => {
+		mockFetch.mockReturnValueOnce(json(200, [day]));
+		await expect(fetchStatsDays(query)).resolves.toEqual({
+			from: "2026-10-26",
+			to: "2026-10-28",
+			rows: [day],
+		});
+		expect(String(mockFetch.mock.calls[0][0])).toBe(
+			"/api/analytics/stats?from=2026-10-26&to=2026-10-28&groupBy=day&metrics=count%2Cwins%2CcpmAvg&adapter=adtell&cpmMin=0",
+		);
+	});
+
+	it.each([
+		["a page instead of a list", statsAnswer([day])],
+		["a row with a text count", [day, { ...day, count: "3" }]],
+		["a row without a metric", [{ day: "2026-10-27", count: 3 }]],
+	])("%s is an error, reported once", async (_, body) => {
+		mockFetch.mockReturnValueOnce(json(200, body));
+		await expect(fetchStatsDays(query)).rejects.toEqual(
+			new StatsRequestError(0),
+		);
+		expect(reportError).toHaveBeenCalledOnce();
+	});
+
+	it("a server error keeps its status", async () => {
+		mockFetch.mockReturnValueOnce(json(429, {}));
+		await expect(fetchStatsDays(query)).rejects.toEqual(
+			new StatsRequestError(429),
+		);
 	});
 });
 
@@ -141,9 +249,10 @@ describe("fetchStatsExport", () => {
 		to: "2026-12-14",
 		groupBy: "day,adapter",
 		metrics: ["count", "cpmAvg"] as ("count" | "cpmAvg")[],
+		filters: { adapter: "adtell", cpmMax: 2.6 },
 	};
 	const PARAMS =
-		"from=2026-12-10&to=2026-12-14&groupBy=day%2Cadapter&metrics=count%2CcpmAvg&limit=100";
+		"from=2026-12-10&to=2026-12-14&groupBy=day%2Cadapter&metrics=count%2CcpmAvg&adapter=adtell&cpmMax=2.6";
 	const BYTES = csvBytes([
 		"day,adapter,count,cpmAvg",
 		"2026-12-14,адаптер🙂,3,1.25",
@@ -159,23 +268,25 @@ describe("fetchStatsExport", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("asks the export route with the same params, in the same order, as /stats", async () => {
+	it("asks the export route with the same filters as /stats; only paging and the limit differ", async () => {
 		mockFetch
-			.mockResolvedValueOnce(json(200, []))
+			.mockResolvedValueOnce(json(200, statsAnswer([])))
 			.mockResolvedValueOnce(csvResponse(BYTES));
-		await fetchStats(query);
+		await fetchStats(query, 1);
 		await fetchStatsExport(query);
 		const [statsUrl, exportUrl] = mockFetch.mock.calls.map(([url]) => url);
-		expect(statsUrl).toBe(`/api/analytics/stats?${PARAMS}`);
-		expect(exportUrl).toBe(`/api/analytics/stats/export?${PARAMS}`);
+		expect(statsUrl).toBe(
+			`/api/analytics/stats?${PARAMS}&page=1&pageSize=1000`,
+		);
+		expect(exportUrl).toBe(`/api/analytics/stats/export?${PARAMS}&limit=1000`);
 		expect(mockFetch.mock.calls[1][1].credentials).toBe("include");
 	});
 
 	it("leaves metrics out when none is given (the page never exports that)", async () => {
 		mockFetch.mockResolvedValueOnce(csvResponse(BYTES));
-		await fetchStatsExport({ ...query, metrics: [] });
+		await fetchStatsExport({ ...query, metrics: [], filters: {} });
 		expect(mockFetch.mock.calls[0][0]).toBe(
-			"/api/analytics/stats/export?from=2026-12-10&to=2026-12-14&groupBy=day%2Cadapter&limit=100",
+			"/api/analytics/stats/export?from=2026-12-10&to=2026-12-14&groupBy=day%2Cadapter&limit=1000",
 		);
 	});
 
@@ -251,9 +362,9 @@ describe("fetchStatsExport", () => {
 		const { blob } = await fetchStatsExport(query);
 		expect(await readBytes(blob)).toEqual(BYTES);
 		expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
-			`/api/analytics/stats/export?${PARAMS}`,
+			`/api/analytics/stats/export?${PARAMS}&limit=1000`,
 			"/api/auth/refresh",
-			`/api/analytics/stats/export?${PARAMS}`,
+			`/api/analytics/stats/export?${PARAMS}&limit=1000`,
 		]);
 	});
 

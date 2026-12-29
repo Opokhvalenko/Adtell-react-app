@@ -1,37 +1,40 @@
+import { Check } from "lucide-react";
 import { STAT_TILE_FRAME, StatTileText } from "@/components/ui/StatTile";
 import { cn } from "@/lib/cn";
-import { METRIC_KEYS, type MetricKey } from "../types";
-import type { StatsSummary } from "../utils/summary";
+import { METRIC_KEYS, type MetricKey, type StatsTotals } from "../types";
 
 export const TILE_TEXT = {
 	group: "Metrics in the table",
-	shown: "In table",
-	hidden: "Hidden",
+	shown: "Shown in table",
+	hidden: "Not in table",
 	noEvents: "No events in this range",
+	/** The chart and the table below say why in full. */
+	deleted: "Already deleted",
 	noWins: "No wins yet",
 } as const;
 
 /** Why a tile shows 0 or —, so an empty range does not read as an error. */
 export function emptyHint(
 	key: MetricKey,
-	summary: StatsSummary,
+	summary: StatsTotals,
+	allDeleted = false,
 ): string | null {
-	if (summary.count === 0) return TILE_TEXT.noEvents;
+	if (summary.count === 0)
+		return allDeleted ? TILE_TEXT.deleted : TILE_TEXT.noEvents;
 	if (key !== "count" && summary.wins === 0) return TILE_TEXT.noWins;
 	return null;
 }
 
 type Props = {
-	meta: Record<
-		MetricKey,
-		{ label: string; fmt: (n: number | null | undefined) => string }
-	>;
-	summary: StatsSummary;
+	meta: Record<MetricKey, { label: string; short: (n: number) => string }>;
+	summary: StatsTotals;
 	selected: MetricKey[];
 	toggle: (m: MetricKey) => void;
 	isLoading?: boolean;
 	/** A failed request has no totals: dashes, not «No events» */
 	isError?: boolean;
+	/** The whole range is older than the events the backend keeps. */
+	allDeleted?: boolean;
 };
 
 /** Totals for the range (always shown); each tile is also the switch for its table column (Plausible-style). */
@@ -42,6 +45,7 @@ export function MetricTiles({
 	toggle,
 	isLoading,
 	isError,
+	allDeleted,
 }: Props) {
 	return (
 		<fieldset className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
@@ -50,7 +54,7 @@ export function MetricTiles({
 				const active = selected.includes(key);
 				const value = summary[key];
 				const unknown = isLoading || isError;
-				const hint = unknown ? null : emptyHint(key, summary);
+				const hint = unknown ? null : emptyHint(key, summary, allDeleted);
 				return (
 					<button
 						key={key}
@@ -59,33 +63,26 @@ export function MetricTiles({
 						onClick={() => toggle(key)}
 						className={cn(
 							STAT_TILE_FRAME,
-							"transition-colors duration-150",
+							// A 320 px phone: «999,999» and «1000.00» need the room
+							"max-[22rem]:px-1.5",
+							"border-border transition-colors duration-150",
 							"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page",
-							active
-								? "border-accent bg-surface"
-								: "border-border bg-surface-2/50 hover:bg-surface",
+							active ? "bg-surface" : "bg-surface-2/50 hover:bg-surface",
 						)}
 					>
 						<StatTileText
 							label={meta[key].label}
-							value={unknown || value === null ? "—" : meta[key].fmt(value)}
+							value={unknown || value == null ? "—" : meta[key].short(value)}
 							hint={hint}
 						/>
 						{/* The state is already in aria-pressed; this line is for sighted users */}
 						<span
 							aria-hidden="true"
-							className="mt-1 flex items-center gap-1.5 text-xs text-muted"
+							// Two lines on a phone, where the longer text wraps: a press must not move the page
+							className="mt-1 block min-h-8 text-xs text-muted sm:min-h-4"
 						>
-							<span
-								aria-hidden="true"
-								className={[
-									"size-1.5 shrink-0 rounded-full",
-									active ? "bg-accent" : "bg-border",
-								].join(" ")}
-							/>
-							<span className="truncate">
-								{active ? TILE_TEXT.shown : TILE_TEXT.hidden}
-							</span>
+							{active && <Check className="mr-1 inline size-3.5" />}
+							{active ? TILE_TEXT.shown : TILE_TEXT.hidden}
 						</span>
 					</button>
 				);

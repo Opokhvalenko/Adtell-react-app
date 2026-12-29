@@ -1,24 +1,24 @@
 import {
 	type ColumnDef,
 	createColumnHelper,
-	type FilterFn,
 	type SortingFn,
 } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { formatAbsoluteDate } from "@/lib/format";
 import {
 	adapterLabel,
-	DAY_HEADER,
 	eventLabel,
-	GROUP_LABELS,
+	GROUP_HEADERS,
 	NO_VALUE,
 } from "../constants/eventNames";
 import { METRICS } from "../constants/metrics";
 import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
+import { formatUtcHour } from "../utils/dates";
 
 const column = createColumnHelper<StatRow>();
 /** Labels sort the same for every visitor, whatever the browser language. */
 const SORT_LOCALE = "en";
+const CPM_DECIMALS = 2;
 
 /** "13 Dec 2026" for a stored day; a value that is not a real day shows as it is. */
 function dayLabel(raw: string): string {
@@ -26,12 +26,25 @@ function dayLabel(raw: string): string {
 	return formatAbsoluteDate(raw) ?? raw;
 }
 
+/** "13 Dec 2026, 12:00" for a stored hour; anything else shows as it is. */
+function hourLabel(raw: string): string {
+	if (raw === "") return NO_VALUE;
+	return formatUtcHour(raw) ?? raw;
+}
+
+/** The group values that are text; `cpm` is a number and has its own column. */
+type TextGroupKey = Exclude<GroupKey, "cpm">;
+
 /** What each group column shows for its raw value; the raw value stays in CSV and the tooltip. */
-const GROUP_CELL_LABEL: Record<GroupKey, (raw: string) => string> = {
+const GROUP_CELL_LABEL: Record<TextGroupKey, (raw: string) => string> = {
 	day: dayLabel,
+	hour: hourLabel,
 	event: eventLabel,
 	adapter: adapterLabel,
+	creativeId: (raw) => raw || NO_VALUE,
 };
+/** Dates sort by their text (ISO); labels would put "1 Jan" before "9 Dec". */
+const DATE_KEYS: readonly GroupKey[] = ["day", "hour"];
 
 function rawText(value: StatCell): string {
 	return typeof value === "string" ? value : "";
@@ -48,41 +61,39 @@ function byLabel(toLabel: (raw: string) => string): SortingFn<StatRow> {
 	};
 }
 
-/** Matches what the cell shows or the raw value, so "Bid won" and "bidWon" both find a row. */
-function labelOrRaw(toLabel: (raw: string) => string): FilterFn<StatRow> {
-	return (row, columnId, filterValue: unknown) => {
-		const needle =
-			typeof filterValue === "string" ? filterValue.trim().toLowerCase() : "";
-		if (needle === "") return true;
-		const raw = rawText(row.getValue<StatCell>(columnId));
-		return (
-			toLabel(raw).toLowerCase().includes(needle) ||
-			raw.toLowerCase().includes(needle)
-		);
-	};
+/** A price: sorted and shown as a number, "2.60". */
+function cpmColumn(): ColumnDef<StatRow, StatCell> {
+	return column.accessor((r): StatCell => r.cpm ?? null, {
+		id: "cpm",
+		header: GROUP_HEADERS.cpm,
+		cell: (info) => {
+			const value = info.getValue();
+			return typeof value === "number" ? value.toFixed(CPM_DECIMALS) : NO_VALUE;
+		},
+		sortingFn: "basic",
+	});
 }
 
 function groupColumn(key: GroupKey): ColumnDef<StatRow, StatCell> {
+	if (key === "cpm") return cpmColumn();
+	const isDate = DATE_KEYS.includes(key);
 	const toLabel = GROUP_CELL_LABEL[key];
 	return column.accessor((r): StatCell => r[key] ?? "", {
 		id: key,
-		header: key === "day" ? DAY_HEADER : GROUP_LABELS[key],
+		header: GROUP_HEADERS[key],
 		cell: (info) => {
 			const raw = rawText(info.getValue());
 			const shown = toLabel(raw);
 			return (
 				<span
-					className={key === "day" ? "tabular-nums" : undefined}
+					className={isDate ? "tabular-nums" : undefined}
 					title={shown !== raw && raw !== "" ? raw : undefined}
 				>
 					{shown}
 				</span>
 			);
 		},
-		// ISO days sort by their text; labels would put "1 Jan" before "9 Dec"
-		sortingFn: key === "day" ? "alphanumeric" : byLabel(toLabel),
-		filterFn: labelOrRaw(toLabel),
-		enableSorting: true,
+		sortingFn: isDate ? "alphanumeric" : byLabel(toLabel),
 	});
 }
 
@@ -113,8 +124,6 @@ export function useColumns(
 							</span>
 						);
 					},
-					enableSorting: true,
-					enableColumnFilter: false,
 				}),
 			),
 		[selectedMetrics],

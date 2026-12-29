@@ -23,9 +23,27 @@ describe("MetricTiles", () => {
 		expect(wins).toHaveAttribute("aria-pressed", "false");
 		expect(wins).toHaveTextContent("56");
 		expect(wins).toHaveTextContent(TILE_TEXT.hidden);
+		// Not by colour alone: the same check mark as a pressed Group by button
+		expect(events.querySelector("svg")).not.toBeNull();
+		expect(wins.querySelector("svg")).toBeNull();
 		expect(screen.getByRole("button", { name: /eCPM/ })).toHaveTextContent(
 			"1.50",
 		);
+	});
+
+	it("shortens a total too long for a phone's tile", () => {
+		render(
+			<MetricTiles
+				meta={METRICS}
+				summary={{ count: 2_147_483_647, wins: 999_999, cpmAvg: 1000 }}
+				selected={["count"]}
+				toggle={() => {}}
+			/>,
+		);
+		const tile = (name: RegExp) => screen.getByRole("button", { name });
+		expect(tile(/Events/)).toHaveTextContent("2.1B");
+		expect(tile(/Wins/)).toHaveTextContent("999,999");
+		expect(tile(/eCPM/)).toHaveTextContent("1000.00");
 	});
 
 	it("toggles its metric on click", () => {
@@ -95,7 +113,7 @@ describe("emptyHint", () => {
 		["wins", { count: 5, wins: 0, cpmAvg: null }, TILE_TEXT.noWins],
 		["cpmAvg", { count: 5, wins: 0, cpmAvg: null }, TILE_TEXT.noWins],
 		["wins", { count: 5, wins: 2, cpmAvg: 1 }, null],
-		["wins", { count: null, wins: null, cpmAvg: null }, null],
+		["wins", {}, null],
 	] as const)("%s with %o → %s", (key, summary, hint) => {
 		expect(emptyHint(key, summary)).toBe(hint);
 	});

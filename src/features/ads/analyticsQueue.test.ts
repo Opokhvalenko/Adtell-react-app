@@ -718,14 +718,14 @@ describe("analytics page helpers", () => {
 		Reflect.deleteProperty(window, "pbjs");
 	});
 
-	it("exposes only bidWon, which sends one win with the bid fields", async () => {
+	it("exposes adModuleLoad and bidWon; bidWon sends one win with the bid fields", async () => {
 		stubPrebid();
 		const { initAnalytics } = await loadQueue();
 		initAnalytics();
 		const helpers = (
 			window as unknown as { __analytics: Record<string, (b: object) => void> }
 		).__analytics;
-		expect(Object.keys(helpers)).toEqual(["bidWon"]);
+		expect(Object.keys(helpers)).toEqual(["adModuleLoad", "bidWon"]);
 		helpers.bidWon({
 			bidder: "adtell",
 			cpm: 1.5,
@@ -742,6 +742,22 @@ describe("analytics page helpers", () => {
 			cur: "USD",
 			adUnitCode: "ad-top",
 		});
+		expect(sent.every(fitsBackendSchema)).toBe(true);
+	});
+
+	it("adModuleLoad sends one event with the page and visitor fields, and no adapter", async () => {
+		stubPrebid();
+		const { initAnalytics } = await loadQueue();
+		initAnalytics();
+		(
+			window as unknown as { __analytics: { adModuleLoad: () => void } }
+		).__analytics.adModuleLoad();
+		await vi.advanceTimersByTimeAsync(FLUSH_WAIT_MS);
+
+		const sent = sentRecords();
+		expect(sent.map((e) => e.event)).toEqual(["pageLoad", "adModuleLoad"]);
+		expect(Object.keys(sent[1]).sort()).toEqual(Object.keys(sent[0]).sort());
+		expect(sent[1]).not.toHaveProperty("adapter");
 		expect(sent.every(fitsBackendSchema)).toBe(true);
 	});
 

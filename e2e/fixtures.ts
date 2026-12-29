@@ -5,6 +5,7 @@ import {
 	type Page,
 	type Request,
 } from "@playwright/test";
+import { isDayRequest } from "../src/test/statsAnswer";
 import {
 	AUDIENCE_SUMMARY,
 	FEED,
@@ -66,6 +67,12 @@ const AD_PARTNER_HOSTS = [/(^|\.)adtelligent\.com$/, /^adapter\.bidmatic\.io$/];
 /** Chrome's console text for anything the Content Security Policy blocked. */
 const CSP_VIOLATION = /Content Security Policy/i;
 
+/**
+ * The Stats chart asks the table's path without a page. Under its own name, so a test about the
+ * table's requests (`groupBy=day` in the last one, their count) never sees the chart's.
+ */
+export const STATS_BY_DAY = "GET /api/analytics/stats [by day]";
+
 const HTTP_NOT_IMPLEMENTED = 501;
 const HTTP_SERVER_ERROR = 500;
 
@@ -101,6 +108,8 @@ function defaultMocks(): Map<string, MockEntry> {
 			{ status: 200, body: "<!doctype html><title>Create ad form</title>" },
 		],
 		["POST /api/analytics/events", { status: 204 }],
+		// The Stats chart: no events unless a test sets some
+		[STATS_BY_DAY, { status: 200, body: [] }],
 		["GET /api/analytics/summary", { status: 200, body: AUDIENCE_SUMMARY }],
 	]);
 }
@@ -354,9 +363,12 @@ async function routeAll(
 			return route.fulfill({ status: HTTP_NOT_IMPLEMENTED });
 		}
 
+		const path = `${request.method()} ${url.pathname}`;
 		const key = isStoryImage
 			? `${request.method()} ${url.origin}${url.pathname}`
-			: `${request.method()} ${url.pathname}`;
+			: isDayRequest(url)
+				? STATS_BY_DAY
+				: path;
 		api.calls.push(`${key}${url.search}`);
 		const entry = api.get(key);
 		if (!entry) {

@@ -1,4 +1,5 @@
 import type { Page, Request, Route } from "@playwright/test";
+import { statsAnswer } from "../src/test/statsAnswer";
 import {
 	type ApiMock,
 	expect,
@@ -673,7 +674,10 @@ test.describe("ads", () => {
 		}) => {
 			if (signedIn) await signIn(page, api);
 			// The tools ask for their own rows as they open; an empty answer keeps them quiet
-			api.set("GET /api/analytics/stats", { status: 200, body: [] });
+			api.set("GET /api/analytics/stats", {
+				status: 200,
+				body: statsAnswer([]),
+			});
 			api.set("GET /api/adserver/line-items", {
 				status: 200,
 				body: { items: [] },
@@ -805,11 +809,13 @@ test.describe("ads", () => {
 		const bidCalls = () =>
 			api.calls.filter((c) => c.startsWith("GET /api/bid?")).length;
 		const bidsBefore = bidCalls();
-		await runAgain.click();
+		await runAgain.press("Enter");
 		// The first auction already filled the box, so only new requests prove the click ran one
 		await expect.poll(bidCalls).toBeGreaterThan(bidsBefore);
 		// The button comes back once the run is queued (not when its bids are in): no error, no second download
 		await expect(runAgain).toBeEnabled({ timeout: AUCTION_DONE_MS });
+		// A button that was `disabled` meanwhile would have dropped the keyboard focus
+		await expect(runAgain).toBeFocused();
 		await expect(
 			page.getByText("The auction did not finish. Try again."),
 		).toHaveCount(0);
@@ -877,9 +883,10 @@ test.describe("ads", () => {
 		await page.goto("/");
 		await expect
 			.poll(() => events, { timeout: AUCTION_DONE_MS })
-			.toContain("pageLoad");
+			.toEqual(expect.arrayContaining(["pageLoad", "adModuleLoad"]));
 		// A second pageLoad (the old duplicate pipeline) would land within 2 s of the first
 		await page.waitForTimeout(DUPLICATE_WINDOW_MS);
 		expect(events.filter((e) => e === "pageLoad")).toHaveLength(1);
+		expect(events.filter((e) => e === "adModuleLoad")).toHaveLength(1);
 	});
 });
