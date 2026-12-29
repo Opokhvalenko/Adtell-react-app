@@ -580,7 +580,7 @@ describe("StatsTable: Hour, Creative ID and CPM", () => {
 
 	it("sorts CPM as numbers: 10 after 2.6", () => {
 		render(<Table data={SLICES} groupKeys={KEYS} />);
-		const sort = within(header("CPM")).getByRole("button");
+		const sort = within(header("CPM, USD")).getByRole("button");
 		fireEvent.click(sort);
 		expect(columnText(2)).toEqual(["10.00", "2.60", "0.00"]);
 		fireEvent.click(sort);

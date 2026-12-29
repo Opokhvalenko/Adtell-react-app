@@ -7,6 +7,7 @@ import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { type StatsQuery, statsErrorMessage, statsQueryKey } from "./api";
 import { Controls, ExportActions } from "./components/Controls";
 import { MetricTiles } from "./components/MetricTiles";
+import { PhoneFilters } from "./components/PhoneFilters";
 import { SavedViewsControls } from "./components/SavedViewsControls";
 import { StatsChart } from "./components/StatsChart";
 import { StatsTable } from "./components/StatsTable";
@@ -17,12 +18,7 @@ import { useStatsExport } from "./hooks/useStatsExport";
 import { useStatsFilters } from "./hooks/useStatsFilters";
 import { useStatsRows } from "./hooks/useStatsRows";
 import type { SavedView } from "./savedViewsApi";
-import {
-	METRIC_KEYS,
-	type MetricKey,
-	type StatRow,
-	type StatsTotals,
-} from "./types";
+import { METRIC_KEYS, type MetricKey, type StatsTotals } from "./types";
 import { rowsToCsv } from "./utils/csv";
 import { firstFullDataDay } from "./utils/dates";
 import { groupByParam, parseGroupBy } from "./utils/groupBy";
@@ -34,8 +30,6 @@ const PAGE_TEXT = {
 	description: "Prebid auction events from this site; days are UTC days.",
 } as const;
 
-/** Stable empty list: a new `[]` on every render would re-run the memos below. */
-const NO_ROWS: StatRow[] = [];
 /** Before the first answer; the tiles then show dashes. */
 const NO_TOTALS: StatsTotals = {};
 
@@ -100,6 +94,7 @@ export default function StatsPage() {
 
 	const {
 		data,
+		tableRows,
 		error,
 		isFetching,
 		refetch,
@@ -119,7 +114,7 @@ export default function StatsPage() {
 		filters: applied.filters,
 		metrics: ALL_METRICS,
 	});
-	const rows = data?.rows ?? NO_ROWS;
+	const rows = data?.rows ?? [];
 	const totalRows = data?.totalRows ?? 0;
 
 	// `YYYY-MM-DD` strings compare as dates
@@ -297,7 +292,11 @@ export default function StatsPage() {
 							onLoad={applyView}
 						/>
 					}
-					filters={<ValueFilters filters={filters} onChange={changeFilters} />}
+					filters={
+						<PhoneFilters filters={filters}>
+							<ValueFilters filters={filters} onChange={changeFilters} />
+						</PhoneFilters>
+					}
 				/>
 
 				<StatsChart
@@ -310,7 +309,7 @@ export default function StatsPage() {
 				{/* A new grouping remounts the table: old sorting would not fit it */}
 				<StatsTable
 					key={rowsGroupBy}
-					data={rows}
+					data={tableRows}
 					totalRows={totalRows}
 					rowsKey={rowsKey}
 					columns={columns}

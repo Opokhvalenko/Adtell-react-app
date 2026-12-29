@@ -15,6 +15,11 @@ const STATS = "GET /api/analytics/stats";
 const HTTP_OK = 200;
 const SMALL_PHONE = { width: 320, height: 640 };
 const PHONE = { width: 375, height: 740 };
+/** Between the two phones, as many Android phones are. */
+const ANDROID_PHONE = { width: 360, height: 740 };
+const TABLET = { width: 768, height: 1024 };
+/** The widest screen that still counts as a phone. */
+const PHONE_EDGE = { width: 639, height: 800 };
 /** The narrowest screen with a table; below it rows are cards. */
 const SM_EDGE = { width: 640, height: 800 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -53,6 +58,9 @@ async function openStats(page: Page, api: ApiMock): Promise<void> {
 	await page.goto("/stats");
 	await expect(shown(page, "Ad failed to show")).toBeVisible();
 }
+
+const filtersButton = (page: Page) =>
+	page.getByRole("button", { name: /^Filters/ });
 
 /** Scrolls `target` to the top of the screen, as a reader does before tapping its controls. */
 async function scrollToTop(target: Locator): Promise<void> {
@@ -173,11 +181,14 @@ test.describe("Stats", () => {
 		}) => {
 			await page.setViewportSize(size);
 			await openStats(page, api);
+			const isPhone = size === PHONE;
+			if (isPhone) await filtersButton(page).click();
 			const blocks = [
 				page.getByRole("button", { name: "CSV", exact: true }),
 				page.getByRole("button", { name: /^Events/, pressed: true }),
 				page.getByRole("combobox", { name: "Saved views" }),
 				page.getByRole("button", { name: /Dates \(UTC\)/ }),
+				...(isPhone ? [filtersButton(page)] : []),
 				page.getByRole("combobox", { name: "Adapter" }),
 				page.getByRole("group", { name: "Group by" }),
 				page.getByRole("region", { name: "Day by day" }),
@@ -214,6 +225,27 @@ test.describe("Stats", () => {
 		expect(pageOverflow).toBeLessThanOrEqual(0);
 		expect(frameOverflow).toBeLessThanOrEqual(0);
 	});
+
+	for (const size of [PHONE, DESKTOP]) {
+		test(`at ${size.width} px the newest day comes first`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await signIn(page, api);
+			const row = { event: "bidWon", adapter: "adtell", wins: 1, cpmAvg: 1 };
+			api.set(STATS, {
+				status: HTTP_OK,
+				body: statsAnswer([
+					{ ...row, day: "2026-12-12", count: 1 },
+					{ ...row, day: "2026-12-13", count: 2 },
+				]),
+			});
+			await page.goto("/stats");
+			const days = frame(page).getByText(/^1[23] Dec 2026$/);
+			await expect(days).toHaveText(["13 Dec 2026", "12 Dec 2026"]);
+		});
+	}
 
 	test("shows names in words and asks again after a Group by click", async ({
 		page,
@@ -296,13 +328,14 @@ test.describe("Stats", () => {
 		await expect(from).toHaveAttribute("aria-invalid", "true");
 	});
 
-	for (const size of [SMALL_PHONE, PHONE, { width: 768, height: 1024 }]) {
+	for (const size of [SMALL_PHONE, PHONE, TABLET]) {
 		test(`at ${size.width} px the longest filter message moves nothing and fits`, async ({
 			page,
 			api,
 		}) => {
 			await page.setViewportSize(size);
 			await openStats(page, api);
+			if (size !== TABLET) await filtersButton(page).click();
 			const before = await frame(page).evaluate(
 				(el) => el.getBoundingClientRect().top + window.scrollY,
 			);
@@ -320,6 +353,70 @@ test.describe("Stats", () => {
 			expect((await overflow(page)).pageOverflow).toBeLessThanOrEqual(0);
 		});
 	}
+
+	for (const size of [SMALL_PHONE, PHONE, PHONE_EDGE]) {
+		test(`at ${size.width} px the filters stand behind one button that counts them`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openStats(page, api);
+			const button = filtersButton(page);
+			// By the label's text: a hidden field has no role to be found by
+			const label = page.locator("label");
+			const adapter = label.filter({ hasText: /^Adapter/ }).locator("select");
+			const from = label.filter({ hasText: /^CPM from/ }).locator("input");
+			await expect(button).toHaveText("Filters");
+			for (const field of [adapter, from]) {
+				await expect(field).toHaveCount(1);
+				await expect(field).toBeHidden();
+			}
+			// Closed fields are no stops of the Tab key: the next one is in Group by
+			await button.focus();
+			await page.keyboard.press("Tab");
+			await expect(
+				page
+					.getByRole("group", { name: "Group by" })
+					.getByRole("button")
+					.first(),
+			).toBeFocused();
+
+			await button.press("Enter");
+			await expect(button).toBeFocused();
+			await expect(button).toHaveAttribute("aria-expanded", "true");
+			await expect(from).toBeVisible();
+			expect((await overflow(page)).pageOverflow).toBeLessThanOrEqual(0);
+			await adapter.selectOption({ label: "AdTell ad" });
+			await from.fill("0");
+			await button.click();
+			await expect(button).toHaveText("Filters (2)");
+			await expect(adapter).toBeHidden();
+		});
+	}
+
+	test("a phone turned on its side shows the filters without the button and loses no text", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(PHONE);
+		await openStats(page, api);
+		await filtersButton(page).click();
+		const id = page.getByRole("textbox", { name: "Creative ID" });
+		await id.fill("42");
+		await filtersButton(page).click();
+		await expect(id).toBeHidden();
+		await page.setViewportSize(SM_EDGE);
+		await expect(filtersButton(page)).toBeHidden();
+		await expect(id).toHaveValue("42");
+		for (const field of [
+			page.getByRole("combobox", { name: "Event" }),
+			page.getByRole("combobox", { name: "Adapter" }),
+			id,
+			page.getByRole("textbox", { name: "CPM from" }),
+			page.getByRole("textbox", { name: "CPM to" }),
+		])
+			await expect(field).toBeVisible();
+	});
 
 	test("at 375 px «Updating…» is on screen and the old rows stay while new rows are on their way", async ({
 		page,
@@ -522,6 +619,30 @@ test.describe("Stats", () => {
 		});
 	}
 
+	test("at 768 px every table header is one line in its own letter case", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(TABLET);
+		await openStats(page, api);
+		const headers = frame(page).getByRole("columnheader");
+		await expect(headers).toHaveCount(6);
+		// `useInnerText`: as drawn, so an upper-case style would show here
+		await expect(headers).toHaveText(
+			["Day (UTC)", "Event", "Adapter", "Events", "Wins", "eCPM, USD"],
+			{ useInnerText: true },
+		);
+		const lines = await headers.getByRole("button").evaluateAll((buttons) =>
+			buttons.map((button) => {
+				const range = document.createRange();
+				range.selectNodeContents(button.firstChild ?? button);
+				return range.getClientRects().length;
+			}),
+		);
+		expect(lines).toEqual([1, 1, 1, 1, 1, 1]);
+		expect((await overflow(page)).frameOverflow).toBeLessThanOrEqual(0);
+	});
+
 	test("at 1280 px the header's sort buttons are at least 24 px for a mouse", async ({
 		page,
 		api,
@@ -537,7 +658,7 @@ test.describe("Stats", () => {
 		}
 	});
 
-	for (const size of [SMALL_PHONE, PHONE, SM_EDGE]) {
+	for (const size of [SMALL_PHONE, ANDROID_PHONE, PHONE, SM_EDGE]) {
 		test(`at ${size.width} px a tile cuts nothing and keeps its size when its column goes`, async ({
 			page,
 			api,
@@ -548,7 +669,11 @@ test.describe("Stats", () => {
 			const cut = () =>
 				tiles.locator("span").evaluateAll((spans) =>
 					spans
-						.filter((el) => el.scrollWidth > el.clientWidth + 1)
+						.filter(
+							(el) =>
+								el.scrollWidth > el.clientWidth + 1 ||
+								el.scrollHeight > el.clientHeight + 1,
+						)
 						.filter((el) => getComputedStyle(el).display !== "inline")
 						.map((el) => el.textContent),
 				);
@@ -850,7 +975,6 @@ async function longestNoticeKeepsPlace(
 
 const LIST_VIEWS = `GET ${SAVED_VIEWS}`;
 const ADD_VIEW = `POST ${SAVED_VIEWS}`;
-const TABLET = { width: 768, height: 1024 };
 const LAPTOP = { width: 1024, height: 768 };
 const ALL_METRICS = ["count", "wins", "cpmAvg"];
 const ALL_GROUPS = ["day", "event", "adapter"];
@@ -1161,7 +1285,7 @@ const signInIn = (scope: Locator) =>
 /** Box edges are fractions of a pixel: allow for rounding. */
 const SUBPIXEL = 1;
 /** A sideways scroll of the table frame, as a reader on a phone makes to see more columns. */
-const SCROLLED_PX = 120;
+const SCROLLED_PX = 100;
 
 /** The element lies inside the part of the table frame on screen, so no scrolling is needed. */
 async function expectInFrame(page: Page, target: Locator): Promise<void> {

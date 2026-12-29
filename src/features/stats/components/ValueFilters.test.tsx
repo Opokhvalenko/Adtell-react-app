@@ -85,6 +85,12 @@ describe("ValueFilters", () => {
 		expect(to).toHaveAttribute("inputmode", "decimal");
 	});
 
+	it("the price fields name their currency", () => {
+		setup();
+		expect(field("CPM from, USD")).toBeVisible();
+		expect(field("CPM to, USD")).toBeVisible();
+	});
+
 	it("a wrong CPM applies nothing and says why at the wrong field", () => {
 		const onChange = setup();
 		expect(field(CPM_FIELD_LABELS.from)).toHaveAccessibleDescription(

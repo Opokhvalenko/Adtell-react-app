@@ -1,4 +1,5 @@
 import { formatFullCount } from "@/lib/format";
+import { PRICE_CURRENCY } from "../constants/metrics";
 import type { StatsFilters } from "../types";
 
 /** The largest CPM the backend takes, in an event and in a filter. */
@@ -7,11 +8,16 @@ const MAX_CPM = 1000;
 const CPM_TEXT = /^(?:\d+(?:[.,]\d{1,2})?|[.,]\d{1,2})$/;
 
 export type CpmField = "from" | "to";
-export const CPM_FIELD_LABELS: Record<CpmField, string> = {
+/** Short in the messages: the longest one has room for two lines on a phone. */
+const CPM_FIELD_NAMES: Record<CpmField, string> = {
 	from: "CPM from",
 	to: "CPM to",
 };
-const quoted = (field: CpmField) => `«${CPM_FIELD_LABELS[field]}»`;
+export const CPM_FIELD_LABELS: Record<CpmField, string> = {
+	from: `${CPM_FIELD_NAMES.from}, ${PRICE_CURRENCY}`,
+	to: `${CPM_FIELD_NAMES.to}, ${PRICE_CURRENCY}`,
+};
+const quoted = (field: CpmField) => `«${CPM_FIELD_NAMES[field]}»`;
 
 export const CPM_FILTER_TEXT = {
 	hint: "Events without a price count as 0.",

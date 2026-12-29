@@ -40,7 +40,7 @@ const DAYS = Array.from({ length: KEPT_DAYS + 1 }, (_, ago) => ({
 
 const chart = (page: Page) => page.getByRole("region", { name: "Day by day" });
 const counts = (page: Page) => chart(page).getByLabel("Events and wins by day");
-const price = (page: Page) => chart(page).getByLabel("Average eCPM by day");
+const price = (page: Page) => chart(page).getByLabel("eCPM, USD by day");
 const tableFrame = (page: Page) =>
 	page.getByRole("region", { name: "Statistics table" });
 
@@ -91,7 +91,7 @@ test.describe("Stats chart", () => {
 				price(page).locator(".recharts-bar-rectangle path"),
 			).toHaveCount(KEPT_DAYS);
 			await expect(
-				chart(page).getByText(`${short(dayAgo(0))}: Today, so far`, {
+				chart(page).getByText(`${short(dayAgo(0))} is not over yet`, {
 					exact: true,
 				}),
 			).toBeVisible();
@@ -202,11 +202,11 @@ test.describe("Stats chart", () => {
 		const tooltip = chart(page).locator(".recharts-tooltip-wrapper");
 		await events.nth(2).hover();
 		await expect(tooltip.first()).toContainText(
-			/Today, so far.*Events: 12,000.*Wins: 0/,
+			/\d{4}, not over yet.*Events: 12,000.*Wins: 0/,
 		);
 		await events.nth(1).hover();
 		await expect(tooltip.first()).toContainText("Events: 12,700");
-		await expect(tooltip.last()).toContainText("eCPM avg: 2.60");
+		await expect(tooltip.last()).toContainText("eCPM, USD: 2.60");
 
 		await page.mouse.move(0, 0);
 		await expect(tooltip.first()).toBeHidden();
@@ -216,6 +216,6 @@ test.describe("Stats chart", () => {
 		await expect(tooltip.first()).toContainText(
 			/\d{4}.*Events: 1\d,\d{3}.*Wins: \d/,
 		);
-		await expect(tooltip.last()).toContainText(/eCPM avg: 2\.60/);
+		await expect(tooltip.last()).toContainText(/eCPM, USD: 2\.60/);
 	});
 });

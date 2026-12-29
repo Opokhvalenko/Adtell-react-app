@@ -133,10 +133,10 @@ describe("Stats rows on a phone", () => {
 			"Event: Bid won",
 			"Adapter: —",
 			"Creative ID: cr-1",
-			"CPM: 2.60",
+			"CPM, USD: 2.60",
 			"Events: 1,234",
 			"Wins: 7",
-			"eCPM avg: —",
+			"eCPM, USD: —",
 		]);
 	});
 
@@ -145,7 +145,7 @@ describe("Stats rows on a phone", () => {
 		expect(linesOf(cards()[0])).toEqual(["Event: Bid won"]);
 	});
 
-	it("sorts numbers from the largest, text from A, and back to the API's order", () => {
+	it("sorts numbers from the largest, text from A, and back to the given order", () => {
 		render(<Rows data={[row("beta", 5), row("Alpha", 1), row("gamma", 10)]} />);
 		expect(sortList()).toHaveDisplayValue(SORT_TEXT.none);
 		expect(adapters()).toEqual(["beta", "Alpha", "gamma"]);
@@ -166,11 +166,11 @@ describe("Stats rows on a phone", () => {
 				data={[2.6, 10, 0].map((cpm) => ({ cpm, count: 1 }))}
 			/>,
 		);
-		sortBy("CPM");
+		sortBy("CPM, USD");
 		expect(cards().map((card) => linesOf(card)[0])).toEqual([
-			"CPM: 10.00",
-			"CPM: 2.60",
-			"CPM: 0.00",
+			"CPM, USD: 10.00",
+			"CPM, USD: 2.60",
+			"CPM, USD: 0.00",
 		]);
 	});
 

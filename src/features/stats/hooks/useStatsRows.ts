@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { type StatsQuery, statsQueryKey } from "../api";
+import { newestFirst } from "../utils/newestFirst";
 import {
+	BLOCK_ROWS,
 	blockOf,
 	clampToBlock,
 	lastPageIndex,
@@ -43,8 +45,16 @@ export function useStatsRows(q: StatsQuery) {
 		setPage({ filtersKey: null, index: page.index });
 	}
 
+	// One block of many, turned over, would pass for the newest rows of them all
+	const tableRows = useMemo(() => {
+		if (!data) return [];
+		return data.totalRows <= BLOCK_ROWS ? newestFirst(data.rows) : data.rows;
+	}, [data]);
+
 	return {
 		data,
+		/** The rows in the order the table shows them; `data` keeps the order of the file. */
+		tableRows,
 		waiting,
 		isLoading,
 		error,

@@ -816,7 +816,7 @@ describe("StatsPage CSV export", () => {
 		await shown();
 		fireEvent.click(chip("Day"));
 		fireEvent.click(chip("Adapter"));
-		fireEvent.click(tile(/^eCPM avg/));
+		fireEvent.click(tile(/^eCPM, USD/));
 		fireEvent.click(tile(/^Events/));
 		fireEvent.click(tile(/^Events/));
 		await waitFor(() => expect(headerNames()[0]).toBe("Event"), AFTER_DEBOUNCE);
@@ -978,7 +978,7 @@ describe("StatsPage CSV export", () => {
 		await shown();
 		fireEvent.click(tile(/^Events/));
 		fireEvent.click(tile(/^Wins/));
-		fireEvent.click(tile(/^eCPM avg/));
+		fireEvent.click(tile(/^eCPM, USD/));
 
 		const copy = screen.getByRole("button", { name: "Copy CSV to clipboard" });
 		for (const button of [csvButton(), copy]) {
@@ -1157,7 +1157,7 @@ describe("StatsPage CSV export", () => {
 		);
 		fireEvent.click(tile(/^Events/));
 		fireEvent.click(tile(/^Wins/));
-		fireEvent.click(tile(/^eCPM avg/));
+		fireEvent.click(tile(/^eCPM, USD/));
 		expect(screen.getByText(EXPORT_TEXT.needsMetric)).toBeVisible();
 		expect(noticeLine()).toHaveTextContent("");
 	});
@@ -1585,7 +1585,12 @@ describe("StatsPage slices", () => {
 		for (const name of ["Day", "Event", "Adapter"]) fireEvent.click(chip(name));
 		await waitFor(() => expect(lastGroupBy()).toBe("cpm"), AFTER_DEBOUNCE);
 		await waitFor(() =>
-			expect(headerNames()).toEqual(["CPM", "Events", "Wins", "eCPM avg"]),
+			expect(headerNames()).toEqual([
+				"CPM, USD",
+				"Events",
+				"Wins",
+				"eCPM, USD",
+			]),
 		);
 		expect(
 			within(tableBody())

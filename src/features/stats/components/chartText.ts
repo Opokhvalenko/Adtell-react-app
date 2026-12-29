@@ -1,15 +1,23 @@
+import { METRICS } from "../constants/metrics";
 import type { MetricKey } from "../types";
 import type { IncompleteDay } from "../utils/chartDays";
 
+/** After the date: "29 Dec 2026, not over yet". */
 const PARTS: Record<IncompleteDay, string> = {
-	today: "Today, so far",
+	today: "not over yet",
 	partlyDeleted: "Partly deleted",
+};
+
+/** The line under the chart. */
+const DAY_NOTES: Record<IncompleteDay, (day: string) => string> = {
+	today: (day) => `${day} is ${PARTS.today}`,
+	partlyDeleted: (day) => `${day}: ${PARTS.partlyDeleted}`,
 };
 
 export const CHART_TEXT = {
 	title: "Day by day",
 	countsChart: "Events and wins by day",
-	priceChart: "Average eCPM by day",
+	priceChart: `${METRICS.cpmAvg.label} by day`,
 	loading: "Loading the chart…",
 	empty: "No events in this range",
 	retry: "Try again",
@@ -18,6 +26,7 @@ export const CHART_TEXT = {
 	notLoaded:
 		"The chart did not load. If trying again does not help, reload the page.",
 	parts: PARTS,
+	dayNotes: DAY_NOTES,
 } as const;
 
 /** One colour per metric, always the same; theme tokens, so they follow light and dark. */

@@ -239,7 +239,7 @@ export function StatsTable({
 														type="button"
 														aria-disabled={!sortable || undefined}
 														aria-describedby={sortable ? undefined : sortHintId}
-														className="flex min-h-6 min-w-6 select-none items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-control text-xs font-medium uppercase tracking-wider text-muted cursor-pointer hover:text-fg aria-disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+														className="flex min-h-6 min-w-6 select-none items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-control text-xs font-medium text-muted md:whitespace-nowrap cursor-pointer hover:text-fg aria-disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 														onClick={sortable ? sortHandler : undefined}
 													>
 														{flexRender(

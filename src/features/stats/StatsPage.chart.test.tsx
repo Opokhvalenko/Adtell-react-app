@@ -90,11 +90,12 @@ describe("StatsPage chart", () => {
 		openPage();
 		await waitFor(() => expect(dayTexts()).toHaveLength(3));
 		const [quiet, full, now] = dayTexts();
-		expect(quiet).toContain("Events 0, Wins 0, eCPM avg —");
-		expect(full).toContain("Events 1,200, Wins 4, eCPM avg 2.60");
-		expect(full).not.toContain(CHART_TEXT.parts.today);
-		expect(now).toContain(CHART_TEXT.parts.today);
-		expect(now).toContain("Events 30, Wins 0, eCPM avg —");
+		expect(quiet).toContain("Events 0, Wins 0, eCPM, USD —");
+		expect(full).toContain("Events 1,200, Wins 4, eCPM, USD 2.60");
+		expect(full).not.toContain("not over yet");
+		expect(now).toMatch(/^\d{1,2} \w{3} \d{4}, not over yet: /);
+		expect(screen.getByText(/^\d{1,2} \w{3} is not over yet$/)).toBeVisible();
+		expect(now).toContain("Events 30, Wins 0, eCPM, USD —");
 	});
 
 	it("asks by day for all metrics; Group by and the tiles do not ask again", async () => {
