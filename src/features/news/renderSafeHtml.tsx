@@ -1,6 +1,12 @@
 import type { JSX } from "react";
 import { createElement, Fragment } from "react";
 import { toHttpUrl } from "@/lib/url";
+import { ArticleTable } from "./ArticleTable";
+import {
+	cellSpans,
+	isBetweenTableParts,
+	TABLE_TAGS,
+} from "./articleTableRules";
 import { CodeBlock } from "./CodeBlock";
 
 type Rendered = JSX.Element | string;
@@ -18,7 +24,7 @@ type ArticleBodyOptions = {
 	titles: readonly string[];
 };
 
-const ALLOWED = new Set([
+const ALLOWED = new Set<string>([
 	"p",
 	"a",
 	"em",
@@ -32,6 +38,7 @@ const ALLOWED = new Set([
 	"br",
 	"hr",
 	"img",
+	...TABLE_TAGS,
 ]);
 
 /**
@@ -83,8 +90,9 @@ const PERMALINK_TAIL = "#";
 const INVISIBLE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 const TITLE_SEPARATOR = / [|\-\u2013\u2014] /g;
 
-const isBlank = (text: string): boolean =>
-	text.replace(INVISIBLE, "").trim() === "";
+const toOneLine = (text: string): string =>
+	text.replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
+const isBlank = (text: string): boolean => toOneLine(text) === "";
 
 /** Same text for a reader: NFKC, straight quotes, no invisible characters, one space, lower case. */
 export function normalizeTitle(value: string): string {
@@ -174,8 +182,12 @@ export function renderArticleBody(
 	{ articleUrl, titles }: ArticleBodyOptions,
 ): ArticleBody {
 	// The explicit <body> keeps a leading <style>/<script>/<noscript> in the body (where it is
-	// skipped) instead of letting the parser move it into <head> or unwrap its fallback.
-	const doc = new DOMParser().parseFromString(`<body>${html}`, "text/html");
+	// skipped) instead of letting the parser move it into <head> or unwrap its fallback. Without
+	// the doctype the parser leaves a table inside the open <p> before it, which React reports.
+	const doc = new DOMParser().parseFromString(
+		`<!doctype html><body>${html}`,
+		"text/html",
+	);
 
 	const toSafeUrl = (value: string | null) => toHttpUrl(value, articleUrl);
 	const safeImageSrc = (el: Element): string | null => {
@@ -205,7 +217,13 @@ export function renderArticleBody(
 		return { text, hasImage };
 	};
 
-	const isEmptyHeading = (el: Element): boolean => {
+	/** The table's own caption in one line, "" without readable text. */
+	const captionText = (table: Element): string => {
+		const caption = table.querySelector(":scope > caption");
+		return caption ? toOneLine(scan(caption).text) : "";
+	};
+
+	const isEmptyElement = (el: Element): boolean => {
 		const { text, hasImage } = scan(el);
 		return isBlank(text) && !hasImage;
 	};
@@ -304,6 +322,7 @@ export function renderArticleBody(
 
 	const toElement = (node: Node, key: string): Rendered | null => {
 		if (node.nodeType === Node.TEXT_NODE) {
+			if (isBetweenTableParts(node)) return null;
 			const text = node.textContent ?? "";
 			if (!isBlank(text)) hasContent = true;
 			return text;
@@ -325,7 +344,7 @@ export function renderArticleBody(
 					? createElement(Fragment, { key }, ...images)
 					: null;
 			}
-			if (isEmptyHeading(el)) return null;
+			if (isEmptyElement(el)) return null;
 			const level = headingLevel(Number(heading[1]));
 			return createElement(`h${level}`, { key }, ...childrenOf(el, key));
 		}
@@ -356,6 +375,25 @@ export function renderArticleBody(
 			props.referrerPolicy = "no-referrer";
 			props.style = { maxWidth: "100%", height: "auto", borderRadius: "8px" };
 			hasContent = true;
+		}
+
+		if (tag === "table") {
+			const caption = captionText(el);
+			return createElement(
+				ArticleTable,
+				{ key, caption },
+				...childrenOf(el, key),
+			);
+		}
+
+		if (tag === "th" || tag === "td") {
+			// An empty corner cell heads nothing: as a <th> it would be a header without a name
+			const cell = tag === "th" && isEmptyElement(el) ? "td" : tag;
+			return createElement(
+				cell,
+				{ key, ...cellSpans(el) },
+				...childrenOf(el, key),
+			);
 		}
 
 		return createElement(

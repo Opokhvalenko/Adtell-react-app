@@ -16,8 +16,9 @@ export function useScrollsSideways<
 	const ref = useRef<T>(null);
 	const [scrolls, setScrolls] = useState(false);
 
-	// After every render: new content can be wider in a box of the same size, and the observer
-	// reports only the box. It also reports once at the start
+	// Block content such as a table is watched too: it can grow (a font or an image loads) while
+	// the box keeps its size. Again after every render, as new text can be wider and has no
+	// element of its own. The observer also reports once at the start
 	useEffect(() => {
 		const box = ref.current;
 		if (!box) return;
@@ -25,6 +26,7 @@ export function useScrollsSideways<
 			setScrolls(box.scrollWidth > box.clientWidth),
 		);
 		observer.observe(box);
+		for (const child of box.children) observer.observe(child);
 		return () => observer.disconnect();
 	});
 

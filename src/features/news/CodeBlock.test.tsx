@@ -1,48 +1,17 @@
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubBoxWidths } from "@/test/boxWidths";
 import { ARTICLE_TEXT } from "./articleText";
 import { CodeBlock } from "./CodeBlock";
 import { renderSafeHtml } from "./renderSafeHtml";
 
 const BOX_WIDTH = 300;
 
-/** jsdom has no layout: the test sets the widths and tells the observers about a new size. */
-let contentWidth = BOX_WIDTH;
-const observers = new Set<() => void>();
-
-class ManualResizeObserver implements ResizeObserver {
-	private readonly notify: () => void;
-	constructor(callback: ResizeObserverCallback) {
-		this.notify = () => callback([], this);
-	}
-	/** Reports once at the start, as the real one does. */
-	observe() {
-		observers.add(this.notify);
-		this.notify();
-	}
-	unobserve() {
-		observers.delete(this.notify);
-	}
-	disconnect() {
-		observers.delete(this.notify);
-	}
-}
-
-function resize(width: number) {
-	contentWidth = width;
-	act(() => {
-		for (const notify of observers) notify();
-	});
-}
+let widths: ReturnType<typeof stubBoxWidths>;
+const resize = (width: number) => widths.resize(width, "pre");
 
 beforeEach(() => {
-	contentWidth = BOX_WIDTH;
-	observers.clear();
-	vi.stubGlobal("ResizeObserver", ManualResizeObserver);
-	vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(BOX_WIDTH);
-	vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(
-		() => contentWidth,
-	);
+	widths = stubBoxWidths(BOX_WIDTH);
 });
 
 afterEach(() => {
@@ -80,16 +49,16 @@ describe("CodeBlock", () => {
 	it("wider code in a box of the same size is noticed too", () => {
 		const { rerender } = render(<CodeBlock>x</CodeBlock>);
 		expect(group()).toBeNull();
-		contentWidth = BOX_WIDTH + 1;
+		widths.setContentWidth(BOX_WIDTH + 1);
 		rerender(<CodeBlock>x = 1</CodeBlock>);
 		expect(group()).not.toBeNull();
 	});
 
 	it("stops watching when the story closes", () => {
 		const { unmount } = render(<CodeBlock>x = 1</CodeBlock>);
-		expect(observers.size).toBe(1);
+		expect(widths.watcherCount()).toBeGreaterThan(0);
 		unmount();
-		expect(observers.size).toBe(0);
+		expect(widths.watcherCount()).toBe(0);
 	});
 
 	it("every <pre> of a story is one", () => {

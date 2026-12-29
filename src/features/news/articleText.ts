@@ -14,4 +14,6 @@ export const ARTICLE_TEXT = {
 	emptyHint: "Open the original to read it.",
 	/** The name of a code block that scrolls sideways */
 	codeBlock: "Code sample",
+	/** The name of a table without a caption that scrolls sideways */
+	table: "Table",
 } as const;
