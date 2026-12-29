@@ -39,7 +39,7 @@ const MARGIN = { top: 8, right: 8, bottom: 0, left: 0 };
 /** "28 Dec" on the axis. */
 const dayTick = (day: string): string => formatDayMonth(day) ?? day;
 
-/** "29 Dec 2026, Today, so far" above the numbers of one day. */
+/** "29 Dec 2026, not over yet" above the numbers of one day. */
 function dayTitle(day: ChartDay): string {
 	const date = formatAbsoluteDate(day.day) ?? day.day;
 	return day.part ? `${date}, ${CHART_TEXT.parts[day.part]}` : date;

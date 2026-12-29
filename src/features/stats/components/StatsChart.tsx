@@ -43,7 +43,7 @@ function IncompleteDays({ days }: { days: ChartDay[] }) {
 				({ day, part }) =>
 					part && (
 						<span key={day}>
-							{formatDayMonth(day) ?? day}: {CHART_TEXT.parts[part]}
+							{CHART_TEXT.dayNotes[part](formatDayMonth(day) ?? day)}
 						</span>
 					),
 			)}

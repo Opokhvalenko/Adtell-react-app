@@ -133,10 +133,10 @@ describe("Stats rows on a phone", () => {
 			"Event: Bid won",
 			"Adapter: —",
 			"Creative ID: cr-1",
-			"CPM: 2.60",
+			"CPM, USD: 2.60",
 			"Events: 1,234",
 			"Wins: 7",
-			"eCPM avg: —",
+			"eCPM, USD: —",
 		]);
 	});
 
@@ -166,11 +166,11 @@ describe("Stats rows on a phone", () => {
 				data={[2.6, 10, 0].map((cpm) => ({ cpm, count: 1 }))}
 			/>,
 		);
-		sortBy("CPM");
+		sortBy("CPM, USD");
 		expect(cards().map((card) => linesOf(card)[0])).toEqual([
-			"CPM: 10.00",
-			"CPM: 2.60",
-			"CPM: 0.00",
+			"CPM, USD: 10.00",
+			"CPM, USD: 2.60",
+			"CPM, USD: 0.00",
 		]);
 	});
 

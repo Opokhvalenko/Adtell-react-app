@@ -15,6 +15,9 @@ const STATS = "GET /api/analytics/stats";
 const HTTP_OK = 200;
 const SMALL_PHONE = { width: 320, height: 640 };
 const PHONE = { width: 375, height: 740 };
+/** Between the two phones, as many Android phones are. */
+const ANDROID_PHONE = { width: 360, height: 740 };
+const TABLET = { width: 768, height: 1024 };
 /** The narrowest screen with a table; below it rows are cards. */
 const SM_EDGE = { width: 640, height: 800 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -543,6 +546,30 @@ test.describe("Stats", () => {
 		});
 	}
 
+	test("at 768 px every table header is one line in its own letter case", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(TABLET);
+		await openStats(page, api);
+		const headers = frame(page).getByRole("columnheader");
+		await expect(headers).toHaveCount(6);
+		// `useInnerText`: as drawn, so an upper-case style would show here
+		await expect(headers).toHaveText(
+			["Day (UTC)", "Event", "Adapter", "Events", "Wins", "eCPM, USD"],
+			{ useInnerText: true },
+		);
+		const lines = await headers.getByRole("button").evaluateAll((buttons) =>
+			buttons.map((button) => {
+				const range = document.createRange();
+				range.selectNodeContents(button.firstChild ?? button);
+				return range.getClientRects().length;
+			}),
+		);
+		expect(lines).toEqual([1, 1, 1, 1, 1, 1]);
+		expect((await overflow(page)).frameOverflow).toBeLessThanOrEqual(0);
+	});
+
 	test("at 1280 px the header's sort buttons are at least 24 px for a mouse", async ({
 		page,
 		api,
@@ -558,7 +585,7 @@ test.describe("Stats", () => {
 		}
 	});
 
-	for (const size of [SMALL_PHONE, PHONE, SM_EDGE]) {
+	for (const size of [SMALL_PHONE, ANDROID_PHONE, PHONE, SM_EDGE]) {
 		test(`at ${size.width} px a tile cuts nothing and keeps its size when its column goes`, async ({
 			page,
 			api,
@@ -569,7 +596,11 @@ test.describe("Stats", () => {
 			const cut = () =>
 				tiles.locator("span").evaluateAll((spans) =>
 					spans
-						.filter((el) => el.scrollWidth > el.clientWidth + 1)
+						.filter(
+							(el) =>
+								el.scrollWidth > el.clientWidth + 1 ||
+								el.scrollHeight > el.clientHeight + 1,
+						)
 						.filter((el) => getComputedStyle(el).display !== "inline")
 						.map((el) => el.textContent),
 				);
@@ -871,7 +902,6 @@ async function longestNoticeKeepsPlace(
 
 const LIST_VIEWS = `GET ${SAVED_VIEWS}`;
 const ADD_VIEW = `POST ${SAVED_VIEWS}`;
-const TABLET = { width: 768, height: 1024 };
 const LAPTOP = { width: 1024, height: 768 };
 const ALL_METRICS = ["count", "wins", "cpmAvg"];
 const ALL_GROUPS = ["day", "event", "adapter"];
@@ -1182,7 +1212,7 @@ const signInIn = (scope: Locator) =>
 /** Box edges are fractions of a pixel: allow for rounding. */
 const SUBPIXEL = 1;
 /** A sideways scroll of the table frame, as a reader on a phone makes to see more columns. */
-const SCROLLED_PX = 120;
+const SCROLLED_PX = 100;
 
 /** The element lies inside the part of the table frame on screen, so no scrolling is needed. */
 async function expectInFrame(page: Page, target: Locator): Promise<void> {

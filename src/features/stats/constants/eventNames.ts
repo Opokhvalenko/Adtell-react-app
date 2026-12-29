@@ -1,5 +1,6 @@
 import { OWN_AD_SERVER_ADAPTER, PREBID_ADAPTER } from "@/config/analytics";
 import type { GroupKey } from "../types";
+import { PRICE_CURRENCY } from "./metrics";
 
 /** What a cell shows when the backend sends an empty group value (a page view has no adapter). */
 export const NO_VALUE = "—";
@@ -37,11 +38,12 @@ export const GROUP_LABELS: Record<GroupKey, string> = {
 	cpm: "CPM",
 };
 
-/** Column headers: stored days and hours are in UTC. */
+/** Column headers: stored days and hours are in UTC, a price has its currency. */
 export const GROUP_HEADERS: Record<GroupKey, string> = {
 	...GROUP_LABELS,
 	day: `${GROUP_LABELS.day} (UTC)`,
 	hour: `${GROUP_LABELS.hour} (UTC)`,
+	cpm: `${GROUP_LABELS.cpm}, ${PRICE_CURRENCY}`,
 };
 
 /** The raw names that have a label; the drift test compares them with what the page sends. */
