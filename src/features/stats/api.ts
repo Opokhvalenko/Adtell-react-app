@@ -14,6 +14,7 @@ import {
 	type MetricKey,
 	type StatRow,
 	type StatsBlock,
+	type StatsFilters,
 	type StatsTotals,
 } from "./types";
 import { BLOCK_ROWS } from "./utils/statsBlock";
@@ -23,6 +24,7 @@ export interface StatsQuery {
 	to: string;
 	groupBy: string;
 	metrics: MetricKey[];
+	filters: StatsFilters;
 }
 
 /** A failed stats request; the UI maps the status to its own message, never the server text. */
@@ -106,7 +108,16 @@ function statsParams(q: StatsQuery): URLSearchParams {
 		groupBy: q.groupBy,
 	});
 	if (q.metrics.length) params.set("metrics", q.metrics.join(","));
+	const { event, adapter, creativeId, cpmMin, cpmMax } = q.filters;
+	const filters = { event, adapter, creativeId, cpmMin, cpmMax };
+	for (const [key, value] of Object.entries(filters))
+		if (value !== undefined) params.set(key, String(value));
 	return params;
+}
+
+/** Equal for queries that ask for the same rows, so a page or a message can belong to a query. */
+export function statsQueryKey(q: StatsQuery): string {
+	return statsParams(q).toString();
 }
 
 /**
@@ -186,7 +197,7 @@ export function statsFileName(q: Pick<StatsQuery, "from" | "to">): string {
 
 export const STATS_ERROR_TEXT = {
 	session: "Your session has expired. Please sign in again.",
-	range: "Choose a valid date range of up to 90 days.",
+	range: "Check the dates (up to 90 days) and the filters.",
 	busy: BUSY_TEXT,
 	unavailable: "Statistics are temporarily unavailable.",
 } as const;

@@ -119,6 +119,91 @@ test.describe("Stats", () => {
 		).toHaveCount(0);
 	});
 
+	test("filters by value change the table and the tiles together, and go into the file", async ({
+		page,
+		api,
+	}) => {
+		await signIn(page, api);
+		// The server's own work, here only for the adapter: the file and the rows ask the same way
+		api.set(STATS, (request) => {
+			const adapter = new URL(request.url()).searchParams.get("adapter");
+			const all = [
+				{ event: "bidWon", adapter: "adtell", count: 7, wins: 7, cpmAvg: 2.6 },
+				{ event: "noBid", adapter: "prebid", count: 30, wins: 0, cpmAvg: null },
+			];
+			return {
+				status: HTTP_OK,
+				body: statsAnswer(
+					all.filter((r) => adapter === null || r.adapter === adapter),
+				),
+			};
+		});
+		serveExport(api);
+		await page.goto("/stats");
+		const events = page.getByRole("button", {
+			name: /^Events/,
+			pressed: true,
+		});
+		await expect(events).toContainText("37");
+
+		await page
+			.getByRole("combobox", { name: "Adapter" })
+			.selectOption("AdTell ad");
+		const from = page.getByRole("textbox", { name: "CPM from" });
+		await from.fill("2,6");
+		await page.getByRole("textbox", { name: "CPM to" }).fill("2.6");
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("cell", { name: "No bid" })).toHaveCount(0);
+		await expect(page.getByRole("cell", { name: "Bid won" })).toBeVisible();
+		await expect(events).not.toContainText("37");
+		const asked = () => api.calls.filter((c) => c.startsWith(`${STATS}?`));
+		await expect
+			.poll(() => asked().at(-1) ?? "")
+			.toContain("adapter=adtell&cpmMin=2.6&cpmMax=2.6");
+
+		const request = page.waitForRequest((r) =>
+			r.url().includes("/api/analytics/stats/export?"),
+		);
+		await csvButton(page).click();
+		expect((await request).url()).toContain(
+			"adapter=adtell&cpmMin=2.6&cpmMax=2.6",
+		);
+		await expect(page.getByText("CSV downloaded.")).toBeVisible();
+
+		// A wrong price says so; that it asks for nothing is a unit test (the request would wait 400 ms)
+		await from.fill("-1");
+		await from.press("Enter");
+		await expect(
+			page.getByText(/^Not applied: «CPM from» must be/),
+		).toBeVisible();
+		await expect(from).toHaveAttribute("aria-invalid", "true");
+	});
+
+	for (const size of [SMALL_PHONE, PHONE, { width: 768, height: 1024 }]) {
+		test(`at ${size.width} px the longest filter message moves nothing and fits`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openStats(page, api);
+			const before = await frame(page).evaluate(
+				(el) => el.getBoundingClientRect().top + window.scrollY,
+			);
+			const from = page.getByRole("textbox", { name: "CPM from" });
+			await from.fill("abc");
+			await page.getByRole("textbox", { name: "CPM to" }).fill("abc");
+			await from.press("Enter");
+			await expect(
+				page.getByText(/^Not applied: «CPM from» and «CPM to» must be/),
+			).toBeVisible();
+			const after = await frame(page).evaluate(
+				(el) => el.getBoundingClientRect().top + window.scrollY,
+			);
+			expect(after).toBe(before);
+			expect((await overflow(page)).pageOverflow).toBeLessThanOrEqual(0);
+		});
+	}
+
 	test("the chart names days like the table, one point per day", async ({
 		page,
 		api,
@@ -752,7 +837,7 @@ const UNAUTHORIZED = {
 	body: { error: "Unauthorized" },
 };
 const SESSION_TEXT = "Your session has expired. Please sign in again.";
-const RANGE_TEXT = "Choose a valid date range of up to 90 days.";
+const RANGE_TEXT = "Check the dates (up to 90 days) and the filters.";
 /** Exact: «Please sign in again» also contains «sign in». */
 const signInIn = (scope: Locator) =>
 	scope.getByRole("button", { name: "Sign in", exact: true });

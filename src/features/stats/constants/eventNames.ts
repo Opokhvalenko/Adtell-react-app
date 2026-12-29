@@ -46,6 +46,8 @@ export const GROUP_HEADERS: Record<GroupKey, string> = {
 
 /** The raw names that have a label; the drift test compares them with what the page sends. */
 export const LABELLED_EVENTS: readonly string[] = [...EVENT_LABELS.keys()];
+/** The adapters a filter can name. */
+export const LABELLED_ADAPTERS: readonly string[] = [...ADAPTER_LABELS.keys()];
 
 function label(labels: ReadonlyMap<string, string>, raw: string): string {
 	if (raw === "") return NO_VALUE;

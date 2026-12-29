@@ -4,12 +4,13 @@ import { SignInAgain } from "@/features/auth/SignInAgain";
 import { formatFullCount } from "@/lib/format";
 import { isSessionExpired } from "@/lib/requestError";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
-import { type StatsQuery, statsErrorMessage } from "./api";
+import { type StatsQuery, statsErrorMessage, statsQueryKey } from "./api";
 import { ChartModal } from "./components/ChartModal";
 import { Controls, ExportActions } from "./components/Controls";
 import { MetricTiles } from "./components/MetricTiles";
 import { SavedViewsControls } from "./components/SavedViewsControls";
 import { StatsTable } from "./components/StatsTable";
+import { ValueFilters } from "./components/ValueFilters";
 import { METRICS } from "./constants/metrics";
 import { useColumns } from "./hooks/useColumns";
 import { useStatsExport } from "./hooks/useStatsExport";
@@ -68,16 +69,19 @@ export const EXPORT_NOTICE = {
 		`CSV not downloaded: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`,
 } as const;
 
-/** The filters a notice belongs to. Metrics are always in `METRIC_KEYS` order (`toggleMetricKey`,
- * saved views), so equal sets give equal keys. */
-function statsFiltersKey(q: StatsQuery): string {
-	return `${q.from}|${q.to}|${q.groupBy}|${q.metrics.join(",")}`;
-}
-
 export default function StatsPage() {
 	useDocumentTitle(pageTitle(PAGE_TEXT.title));
-	const { from, to, groupBy, appliedGroupBy, setFrom, setTo, setGroupBy } =
-		useStatsFilters();
+	const {
+		from,
+		to,
+		groupBy,
+		filters,
+		applied,
+		setFrom,
+		setTo,
+		setGroupBy,
+		changeFilters,
+	} = useStatsFilters();
 	// One polite line for the copy and export messages; the latest one wins
 	const [notice, setNotice] = useState<Notice>(NO_NOTICE);
 	const [selectedMetrics, setSelectedMetrics] = useState<MetricKey[]>([
@@ -110,7 +114,8 @@ export default function StatsPage() {
 	} = useStatsRows({
 		from,
 		to,
-		groupBy: appliedGroupBy,
+		groupBy: applied.groupBy,
+		filters: applied.filters,
 		metrics: ALL_METRICS,
 	});
 	const rows = data?.rows ?? NO_ROWS;
@@ -118,9 +123,21 @@ export default function StatsPage() {
 
 	const retrying = retryingAfter !== null;
 	// Columns follow the grouping the shown rows have, not the one still on its way
-	const rowsGroupBy = data?.groupBy ?? appliedGroupBy;
+	const rowsGroupBy = data?.groupBy ?? applied.groupBy;
 	const rowGroupKeys = useMemo(() => parseGroupBy(rowsGroupBy), [rowsGroupBy]);
 	const { columns } = useColumns(rowGroupKeys, selectedMetrics);
+	// The filters on screen with the shown metrics, which are always in `METRIC_KEYS` order
+	// (`toggleMetricKey`, saved views), so equal choices give equal keys
+	const shownQuery: StatsQuery = {
+		from,
+		to,
+		groupBy,
+		filters,
+		metrics: selectedMetrics,
+	};
+	const filtersKey = statsQueryKey(shownQuery);
+	// Quick choices are sent together, a moment after the last one
+	const settling = filtersKey !== statsQueryKey({ ...shownQuery, ...applied });
 	// While new rows are on their way, the shown ones are not of the filters on screen
 	const nothingToExport =
 		isLoading ||
@@ -128,15 +145,12 @@ export default function StatsPage() {
 		Boolean(error) ||
 		rows.length === 0 ||
 		waiting ||
-		groupBy !== appliedGroupBy;
+		settling;
 	// Only over rows already shown: the loading and error rows say their state themselves
 	const refreshing =
-		!isLoading &&
-		!error &&
-		!retrying &&
-		(groupBy !== appliedGroupBy || isFetching);
+		!isLoading && !error && !retrying && (settling || isFetching);
 
-	// The request a retry belongs to; a new range, grouping or block is a new request
+	// The request a retry belongs to; a new range, grouping, filter or block is a new request
 	const requestKeyRef = useRef(requestKey);
 	requestKeyRef.current = requestKey;
 
@@ -165,27 +179,18 @@ export default function StatsPage() {
 		}
 	}
 
-	// A string, not the array: a saved view loaded with the same metrics changes nothing
-	const metricsKey = selectedMetrics.join(",");
-
-	// A notice about the previous filters (range, Group by, shown metrics) must not stay under new ones
+	// A notice about the previous filters (or shown metrics) must not stay under new ones
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change only
-	useEffect(() => setNotice(NO_NOTICE), [from, to, groupBy, metricsKey]);
+	useEffect(() => setNotice(NO_NOTICE), [filtersKey]);
 
-	// The filters on screen, Group by before its debounce: an export or copy pressed under other
+	// The filters on screen, before their debounce: an export or copy pressed under other
 	// filters keeps its file or clipboard text but not its notice
 	// Filters switched away and back mid-export clear «Preparing…» and still show «downloaded»:
 	// the file is of the filters on screen again, so that notice is true
-	const filtersKey = statsFiltersKey({
-		from,
-		to,
-		groupBy,
-		metrics: selectedMetrics,
-	});
 	const filtersKeyRef = useRef(filtersKey);
 	filtersKeyRef.current = filtersKey;
 	const { exportStats, exporting } = useStatsExport({
-		isCurrent: (q) => filtersKeyRef.current === statsFiltersKey(q),
+		isCurrent: (q) => filtersKeyRef.current === statsQueryKey(q),
 		onDone: ({ rowLimitReached }) =>
 			setNotice({
 				text: rowLimitReached ? EXPORT_NOTICE.mayBeMore : EXPORT_NOTICE.done,
@@ -210,14 +215,8 @@ export default function StatsPage() {
 		// The aria-disabled button already ignores these presses (tested there); this guard protects
 		// any other caller, as `retryStats` does. A running export is the hook's to refuse
 		if (nothingToExport || noMetrics) return;
-		// The rows shown: `groupBy` equals the debounced value here (`nothingToExport`)
-		const q: StatsQuery = {
-			from,
-			to,
-			groupBy: appliedGroupBy,
-			metrics: selectedMetrics,
-		};
-		if (exportStats(q)) setNotice({ text: EXPORT_NOTICE.preparing });
+		// The rows shown: the filters on screen are the applied ones here (`nothingToExport`)
+		if (exportStats(shownQuery)) setNotice({ text: EXPORT_NOTICE.preparing });
 	};
 	const copyCSV = async () => {
 		// Clear first, so the same message is announced again on a second copy
@@ -284,6 +283,8 @@ export default function StatsPage() {
 						/>
 					}
 				/>
+
+				<ValueFilters filters={filters} onChange={changeFilters} />
 
 				{/* Reserved space above the rows for the copy and export notices; two
 				    lines on a phone, where the longest export notice wraps; there the text starts at the

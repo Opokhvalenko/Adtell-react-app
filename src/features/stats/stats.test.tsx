@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { shouldRetry } from "./hooks/useStatsQuery";
+import type { StatsFilters } from "./types";
 import { rowsToCsv } from "./utils/csv";
 import { addDays, utcToday } from "./utils/dates";
 
@@ -47,6 +48,7 @@ describe("fetchStats", () => {
 		to: "2026-10-28",
 		groupBy: "day,event",
 		metrics: ["count", "wins"] as const,
+		filters: {},
 	};
 
 	beforeEach(() => {
@@ -76,6 +78,34 @@ describe("fetchStats", () => {
 			groupBy: "day,event",
 			block: 3,
 		});
+	});
+
+	it("sends only the filters that are set, 0 too", async () => {
+		const asked = async (filters: StatsFilters) => {
+			mockFetch.mockReturnValueOnce(json(200, statsAnswer([])));
+			await fetchStats({ ...query, metrics: [], filters }, 1);
+			const [url] = mockFetch.mock.calls.at(-1) ?? [];
+			return [...new URL(String(url), "http://x").searchParams].slice(3, -2);
+		};
+		expect(
+			await asked({ event: undefined, cpmMin: 0, cpmMax: undefined }),
+		).toEqual([["cpmMin", "0"]]);
+		const creativeId = `&page=9#${"ї".repeat(120)}`;
+		expect(
+			await asked({
+				event: "bidWon",
+				adapter: "adtell",
+				creativeId,
+				cpmMin: 2.6,
+				cpmMax: 2.6,
+			}),
+		).toEqual([
+			["event", "bidWon"],
+			["adapter", "adtell"],
+			["creativeId", creativeId],
+			["cpmMin", "2.6"],
+			["cpmMax", "2.6"],
+		]);
 	});
 
 	it("a server error is an error, not local data passed off as statistics", async () => {
@@ -170,9 +200,10 @@ describe("fetchStatsExport", () => {
 		to: "2026-12-14",
 		groupBy: "day,adapter",
 		metrics: ["count", "cpmAvg"] as ("count" | "cpmAvg")[],
+		filters: { adapter: "adtell", cpmMax: 2.6 },
 	};
 	const PARAMS =
-		"from=2026-12-10&to=2026-12-14&groupBy=day%2Cadapter&metrics=count%2CcpmAvg";
+		"from=2026-12-10&to=2026-12-14&groupBy=day%2Cadapter&metrics=count%2CcpmAvg&adapter=adtell&cpmMax=2.6";
 	const BYTES = csvBytes([
 		"day,adapter,count,cpmAvg",
 		"2026-12-14,адаптер🙂,3,1.25",
@@ -204,7 +235,7 @@ describe("fetchStatsExport", () => {
 
 	it("leaves metrics out when none is given (the page never exports that)", async () => {
 		mockFetch.mockResolvedValueOnce(csvResponse(BYTES));
-		await fetchStatsExport({ ...query, metrics: [] });
+		await fetchStatsExport({ ...query, metrics: [], filters: {} });
 		expect(mockFetch.mock.calls[0][0]).toBe(
 			"/api/analytics/stats/export?from=2026-12-10&to=2026-12-14&groupBy=day%2Cadapter&limit=1000",
 		);

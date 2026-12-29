@@ -44,6 +44,16 @@ export interface StatRow {
 	cpmAvg?: number | null;
 }
 
+/** Filters by value: only events with exactly this value; a missing key filters nothing. */
+export interface StatsFilters {
+	event?: string;
+	adapter?: string;
+	creativeId?: string;
+	/** Inclusive bounds of the event's own price; an event without one counts as 0. */
+	cpmMin?: number;
+	cpmMax?: number;
+}
+
 /** The metrics over all rows the filters match, not only the loaded ones. */
 export type StatsTotals = Pick<StatRow, MetricKey>;
 

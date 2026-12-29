@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { StatsQuery } from "../api";
+import { type StatsQuery, statsQueryKey } from "../api";
 import {
 	blockOf,
 	clampToBlock,
@@ -15,7 +15,7 @@ const [DEFAULT_PAGE_SIZE] = PAGE_SIZES;
  * start at page 1. While new rows are on their way the old ones stay, on the page they were on.
  */
 export function useStatsRows(q: StatsQuery) {
-	const filtersKey = `${q.from}|${q.to}|${q.groupBy}`;
+	const filtersKey = statsQueryKey(q);
 	const [pageSize, setSize] = useState<number>(DEFAULT_PAGE_SIZE);
 	/** `filtersKey: null`: the page of old rows, still on screen after the filters changed. */
 	const [page, setPage] = useState<{
