@@ -15,6 +15,8 @@ const STATS = "GET /api/analytics/stats";
 const HTTP_OK = 200;
 const SMALL_PHONE = { width: 320, height: 640 };
 const PHONE = { width: 375, height: 740 };
+/** The narrowest screen with a table; below it rows are cards. */
+const SM_EDGE = { width: 640, height: 800 };
 const DESKTOP = { width: 1280, height: 800 };
 
 /** Rows grouped the way the request asks, with the longest label and the largest numbers. */
@@ -45,9 +47,7 @@ async function openStats(page: Page, api: ApiMock): Promise<void> {
 	await signIn(page, api);
 	serveStats(api);
 	await page.goto("/stats");
-	await expect(
-		page.getByRole("cell", { name: "Ad failed to show" }),
-	).toBeVisible();
+	await expect(shown(page, "Ad failed to show")).toBeVisible();
 }
 
 /** Scrolls `target` to the top of the screen, as a reader does before tapping its controls. */
@@ -57,6 +57,9 @@ async function scrollToTop(target: Locator): Promise<void> {
 
 const frame = (page: Page) =>
 	page.getByRole("region", { name: "Statistics table" });
+/** A value in the rows: a table cell, or a line of a card on a phone. */
+const shown = (page: Page, text: string) =>
+	frame(page).getByText(text, { exact: true });
 
 /** How far the page and the table frame are wider than what they show. */
 async function overflow(page: Page) {
@@ -70,23 +73,130 @@ async function overflow(page: Page) {
 }
 
 test.describe("Stats", () => {
-	for (const size of [SMALL_PHONE, PHONE]) {
-		test(`at ${size.width} px the table scrolls in its own frame, by keyboard too`, async ({
+	test("at 640 px the table scrolls in its own frame, by keyboard too", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(SM_EDGE);
+		await openStats(page, api);
+		await expect(page.getByRole("table")).toBeVisible();
+
+		const { pageOverflow, frameOverflow } = await overflow(page);
+		expect(pageOverflow).toBeLessThanOrEqual(0);
+		expect(frameOverflow).toBeGreaterThan(0);
+
+		await frame(page).focus();
+		await page.keyboard.press("ArrowRight");
+		await expect
+			.poll(() => frame(page).evaluate((el) => el.scrollLeft))
+			.toBeGreaterThan(0);
+	});
+
+	for (const size of [SMALL_PHONE, PHONE, { width: 639, height: 800 }]) {
+		test(`at ${size.width} px rows are cards: six groups and the longest values fit, the list sorts them`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await signIn(page, api);
+			const row = (creativeId: string, count: number) => ({
+				day: "2026-12-13",
+				hour: "2026-12-13T12:00Z",
+				event: "adRenderFailed",
+				adapter: "adtell",
+				creativeId,
+				cpm: 1000,
+				count,
+				wins: count,
+				cpmAvg: 999.99,
+			});
+			// The backend's longest creative ID, with nowhere to break, and the largest exact number
+			api.set(STATS, {
+				status: HTTP_OK,
+				body: statsAnswer([
+					row("small", 1),
+					row("W".repeat(128), Number.MAX_SAFE_INTEGER),
+				]),
+			});
+			await page.goto("/stats");
+			const group = page.getByRole("group", { name: "Group by" });
+			for (const name of ["Hour", "Creative ID", "CPM"]) {
+				await group.getByRole("button", { name, exact: true }).click();
+			}
+			const cards = frame(page).getByRole("listitem");
+			// The last group pressed: the first two may come in an earlier answer
+			await expect(cards.first()).toContainText("1000.00");
+			await expect(cards).toHaveCount(2);
+			await expect(page.getByRole("table")).toHaveCount(0);
+			const { pageOverflow, frameOverflow } = await overflow(page);
+			expect(pageOverflow).toBeLessThanOrEqual(0);
+			expect(frameOverflow).toBeLessThanOrEqual(0);
+			// Not only the frame: nothing inside a card is cut or runs over its neighbour
+			expect(
+				await cards.evaluateAll((items) =>
+					items.flatMap((item) => {
+						const right = item.getBoundingClientRect().right;
+						return Array.from(item.querySelectorAll("dt, dd, span"))
+							.filter((el) => {
+								const range = document.createRange();
+								range.selectNodeContents(el);
+								const own = el.closest("dt, dd") ?? el;
+								const text = range.getBoundingClientRect().right;
+								return (
+									text > right || text > own.getBoundingClientRect().right + 1
+								);
+							})
+							.map((el) => el.textContent);
+					}),
+				),
+			).toEqual([]);
+
+			await expect(cards.first()).toContainText("small");
+			await frame(page)
+				.getByRole("combobox", { name: "Sort by" })
+				.selectOption({ label: "Events" });
+			await expect(cards.first()).toContainText("9,007,199,254,740,991");
+		});
+	}
+
+	for (const size of [PHONE, DESKTOP]) {
+		test(`at ${size.width} px the page goes from saved views to dates, filters, Group by, chart, rows`, async ({
 			page,
 			api,
 		}) => {
 			await page.setViewportSize(size);
 			await openStats(page, api);
-
-			const { pageOverflow, frameOverflow } = await overflow(page);
-			expect(pageOverflow).toBeLessThanOrEqual(0);
-			expect(frameOverflow).toBeGreaterThan(0);
-
-			await frame(page).focus();
-			await page.keyboard.press("ArrowRight");
-			await expect
-				.poll(() => frame(page).evaluate((el) => el.scrollLeft))
-				.toBeGreaterThan(0);
+			const blocks = [
+				page.getByRole("button", { name: "CSV", exact: true }),
+				page.getByRole("button", { name: /^Events/, pressed: true }),
+				page.getByRole("combobox", { name: "Saved views" }),
+				page.getByRole("button", { name: /Dates \(UTC\)/ }),
+				page.getByRole("combobox", { name: "Adapter" }),
+				page.getByRole("group", { name: "Group by" }),
+				page.getByRole("region", { name: "Day by day" }),
+				frame(page),
+				page.getByRole("combobox", { name: "Rows" }),
+			];
+			const handles = await Promise.all(blocks.map((b) => b.elementHandle()));
+			// Measured in one go: the top ad slot may still move the page between two reads
+			const places = await page.evaluate((elements) => {
+				const all = Array.from(document.querySelectorAll("*"));
+				return elements.map((el) => {
+					if (!el) throw new Error("a block is missing");
+					const { top, left } = el.getBoundingClientRect();
+					// Keyboard order: how many elements stand before it in the document
+					return { top, left, index: all.indexOf(el) };
+				});
+			}, handles);
+			const byDocument = [...places].sort((a, b) => a.index - b.index);
+			expect(byDocument).toEqual(places);
+			// On a wide screen two blocks may share a line, the first one on the left
+			for (const [i, place] of places.entries()) {
+				const before = places[i - 1];
+				if (before && Math.abs(place.top - before.top) < 1)
+					expect(place.left).toBeGreaterThan(before.left);
+				else if (before) expect(place.top).toBeGreaterThan(before.top);
+			}
 		});
 	}
 
@@ -213,16 +323,14 @@ test.describe("Stats", () => {
 		const release = api.hold(STATS);
 		const group = page.getByRole("group", { name: "Group by" });
 		const adapter = group.getByRole("button", { name: "Adapter" });
-		const before = await frame(page).boundingBox();
+		const before = await tableTop(page);
 		await adapter.click();
 		const sign = page.getByText("Updating…");
 		await expect(sign).toBeVisible();
 		await expect(sign).toBeInViewport();
-		expect((await frame(page).boundingBox())?.y).toBe(before?.y);
+		expect(await tableTop(page)).toBe(before);
 		// The old rows stay, so the page keeps its height and the reader their place
-		await expect(
-			page.getByRole("cell", { name: "Ad failed to show" }),
-		).toBeVisible();
+		await expect(shown(page, "Ad failed to show")).toBeVisible();
 		await expect(frame(page)).toHaveAttribute("aria-busy", "true");
 		release();
 		await expect(sign).toHaveCount(0);
@@ -252,26 +360,18 @@ test.describe("Stats", () => {
 		const next = page.getByRole("button", { name: "Next page" });
 		await next.click();
 		await expect(page.getByText("501–1,000 of 1,001")).toBeVisible();
-		await expect(
-			page.getByRole("cell", { name: "row-1000", exact: true }),
-		).toBeVisible();
+		await expect(shown(page, "row-1000")).toBeVisible();
 
 		const release = api.hold(STATS);
 		await next.click();
 		await expect(page.getByText("Updating…")).toBeInViewport();
 		await expect(next).toBeFocused();
 		await expect(page.getByText("501–1,000 of 1,001")).toBeVisible();
-		await expect(
-			page.getByRole("cell", { name: "row-1000", exact: true }),
-		).toBeVisible();
+		await expect(shown(page, "row-1000")).toBeVisible();
 		release();
 		await expect(page.getByText("1,001–1,001 of 1,001")).toBeVisible();
-		await expect(
-			page.getByRole("cell", { name: "row-1001", exact: true }),
-		).toBeVisible();
-		await expect(
-			page.getByRole("cell", { name: "row-1000", exact: true }),
-		).toHaveCount(0);
+		await expect(shown(page, "row-1001")).toBeVisible();
+		await expect(shown(page, "row-1000")).toHaveCount(0);
 		await expect(page.getByText("Updating…")).toHaveCount(0);
 	});
 
@@ -324,7 +424,7 @@ test.describe("Stats", () => {
 		page,
 		api,
 	}) => {
-		await page.setViewportSize(PHONE);
+		await page.setViewportSize(SM_EDGE);
 		await openStats(page, api);
 		// Not proof that the shadow shows (screenshots are), but a missing utility gives "none"
 		const background = await frame(page).evaluate(
@@ -332,13 +432,12 @@ test.describe("Stats", () => {
 		);
 		expect(background).toContain("radial-gradient");
 
-		const before = await frame(page).boundingBox();
+		const before = await tableTop(page);
 		const group = page.getByRole("group", { name: "Group by" });
 		await group.getByRole("button", { name: "Day" }).click();
 		await group.getByRole("button", { name: "Adapter" }).click();
 		await expect(group.getByText("Keep at least one.")).toBeVisible();
-		const after = await frame(page).boundingBox();
-		expect(after?.y).toBe(before?.y);
+		expect(await tableTop(page)).toBe(before);
 	});
 });
 
@@ -515,7 +614,6 @@ async function longestNoticeKeepsPlace(
 
 const LIST_VIEWS = `GET ${SAVED_VIEWS}`;
 const ADD_VIEW = `POST ${SAVED_VIEWS}`;
-const SM_EDGE = { width: 640, height: 800 };
 const TABLET = { width: 768, height: 1024 };
 const LAPTOP = { width: 1024, height: 768 };
 const ALL_METRICS = ["count", "wins", "cpmAvg"];
@@ -880,7 +978,7 @@ test.describe("Stats after the session ended", () => {
 		await expect(page.getByText(SESSION_TEXT)).toHaveCount(0);
 	});
 
-	for (const size of [SMALL_PHONE, PHONE]) {
+	for (const size of [SMALL_PHONE, PHONE, SM_EDGE]) {
 		for (const { status, button, message } of [
 			{ status: UNAUTHORIZED, button: "Sign in", message: SESSION_TEXT },
 			// A 400 is not retried, so «Try again» shows at once
@@ -907,6 +1005,20 @@ test.describe("Stats after the session ended", () => {
 				await expectInFrame(page, action);
 				await expectInFrame(page, text);
 
+				// Cards have nothing to scroll sideways
+				if (size !== SM_EDGE) {
+					expect((await overflow(page)).frameOverflow).toBeLessThanOrEqual(0);
+					return;
+				}
+				// Enough columns to make the table wider than its frame
+				const group = page.getByRole("group", { name: "Group by" });
+				for (const name of ["Hour", "Creative ID", "CPM"]) {
+					await group.getByRole("button", { name, exact: true }).click();
+				}
+				await expect(
+					page.getByRole("columnheader", { name: /^Hour/ }),
+				).toBeVisible();
+				await expect(action).toBeVisible();
 				// It stays in view while the reader scrolls the table sideways
 				await frame(page).evaluate((el, px) => {
 					el.scrollLeft = px;

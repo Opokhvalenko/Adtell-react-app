@@ -22,6 +22,7 @@ function setup(
 		setTo: vi.fn(),
 		setGroupBy: vi.fn(),
 		savedViews: null,
+		filters: null,
 		...range,
 	};
 	render(<Controls {...props} />);

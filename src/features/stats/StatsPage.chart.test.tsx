@@ -13,7 +13,7 @@ import { STATS_ERROR_TEXT } from "./api";
 import { RETENTION_TEXT } from "./components/Controls";
 import { CHART_TEXT } from "./components/chartText";
 import { TILE_TEXT } from "./components/MetricTiles";
-import { TABLE_TEXT } from "./components/StatsTable";
+import { TABLE_TEXT } from "./components/tableText";
 import { FILTER_TEXT } from "./components/ValueFilters";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";

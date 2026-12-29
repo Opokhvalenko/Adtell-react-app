@@ -1,5 +1,6 @@
 import {
 	type ColumnDef,
+	type ColumnSort,
 	flexRender,
 	getCoreRowModel,
 	getPaginationRowModel,
@@ -7,18 +8,18 @@ import {
 	type SortingState,
 	useReactTable,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, LoaderCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import { NAV_TEXT } from "@/components/nav/navText";
-import { Button } from "@/components/ui/Button";
-import { formatFullCount } from "@/lib/format";
-import { isSessionExpired } from "@/lib/requestError";
-import { useAuth } from "@/store/auth";
-import { statsErrorMessage } from "../api";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
 import { BLOCK_ROWS, pageInBlock } from "../utils/statsBlock";
-import { RETENTION_TEXT } from "./Controls";
+import { StatsCards } from "./StatsCards";
+import { TableMessage } from "./TableMessage";
 import { TablePager } from "./TablePager";
+import { TABLE_TEXT } from "./tableText";
+
+/** Below Tailwind's `sm` a table would show two columns: rows are cards there. */
+export const PHONE_QUERY = "(width < 40rem)";
 
 /** Group columns get room for their longest usual value; metrics share one width. */
 const COLUMN_WIDTHS: Record<string, string> = {
@@ -31,15 +32,6 @@ const COLUMN_WIDTHS: Record<string, string> = {
 const METRIC_COLUMN_WIDTH = "8.5rem";
 /** A price is a group value, but reads like the numbers: right-aligned. */
 const PRICE_COLUMN: GroupKey = "cpm";
-
-export const TABLE_TEXT = {
-	loading: "Loading…",
-	empty: "No data",
-	retry: "Try again",
-	retrying: "Trying again…",
-	tooManyToSort: `Sorting works up to ${formatFullCount(BLOCK_ROWS)} rows. Choose fewer days or groups.`,
-	frame: "Statistics table",
-} as const;
 
 type Props = {
 	/** The loaded block of rows; `totalRows` counts all of them. */
@@ -101,9 +93,7 @@ export function StatsTable({
 	onPageSize,
 }: Props) {
 	const sortHintId = useId();
-	const endExpiredSession = useAuth((s) => s.endExpiredSession);
-	// A retry cannot bring a dead session back: the row offers Sign in instead
-	const expired = !retrying && isSessionExpired(error);
+	const isPhone = useMediaQuery(PHONE_QUERY);
 	/**
 	 * The body shows only its message row. A failed refetch keeps the old rows in `data`, so the
 	 * pager must not count or page through them.
@@ -133,10 +123,34 @@ export function StatsTable({
 		getPaginationRowModel: getPaginationRowModel(),
 	});
 
+	const metricIds = useMemo(
+		() => new Set<string>(selectedMetrics),
+		[selectedMetrics],
+	);
 	const numberIds = useMemo(
 		() => new Set<string>([...selectedMetrics, PRICE_COLUMN]),
 		[selectedMetrics],
 	);
+	/** The phone's list names only the column: numbers go from the largest, text from A. */
+	const phoneSort = (id: string): ColumnSort => ({
+		id,
+		desc: numberIds.has(id),
+	});
+	// So a direction chosen in the table's header does not outlive turning the phone upright
+	const [sorted] = sorting;
+	if (isPhone && sorted && sorted.desc !== phoneSort(sorted.id).desc)
+		setSorting([phoneSort(sorted.id)]);
+	const message =
+		showsMessage || isLoading || table.getRowModel().rows.length === 0 ? (
+			<TableMessage
+				error={error}
+				failed={showsMessage}
+				isLoading={isLoading}
+				allDeleted={allDeleted}
+				onRetry={onRetry}
+				retrying={retrying}
+			/>
+		) : null;
 
 	return (
 		<div className="overflow-hidden rounded-card border border-border bg-surface">
@@ -148,183 +162,144 @@ export function StatsTable({
 					{TABLE_TEXT.tooManyToSort}
 				</p>
 			)}
-			<section
-				aria-label={TABLE_TEXT.frame}
-				// Never while retrying: a busy region could hold back the alert in the error row
-				aria-busy={refreshing || undefined}
-				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable table must be reachable by keyboard (WCAG 2.1.1)
-				tabIndex={0}
-				className="@container scroll-fade-x overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-			>
-				<table className="min-w-full table-auto border-separate border-spacing-0 text-sm">
-					<colgroup>
-						{columns.map((c, i) => {
-							const id = getColId(c, i);
-							const w = COLUMN_WIDTHS[id] ?? METRIC_COLUMN_WIDTH;
-							return <col key={id} style={{ width: w }} />;
-						})}
-					</colgroup>
+			{isPhone ? (
+				<section
+					aria-label={TABLE_TEXT.frame}
+					aria-busy={refreshing || undefined}
+					className="@container"
+				>
+					<StatsCards
+						table={table}
+						metricIds={metricIds}
+						sortOf={phoneSort}
+						sortable={sortable}
+						sortHintId={sortHintId}
+						message={message}
+					/>
+				</section>
+			) : (
+				<section
+					aria-label={TABLE_TEXT.frame}
+					// Never while retrying: a busy region could hold back the alert in the error row
+					aria-busy={refreshing || undefined}
+					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable table must be reachable by keyboard (WCAG 2.1.1)
+					tabIndex={0}
+					className="@container scroll-fade-x overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+				>
+					<table className="min-w-full table-auto border-separate border-spacing-0 text-sm">
+						<colgroup>
+							{columns.map((c, i) => {
+								const id = getColId(c, i);
+								const w = COLUMN_WIDTHS[id] ?? METRIC_COLUMN_WIDTH;
+								return <col key={id} style={{ width: w }} />;
+							})}
+						</colgroup>
 
-					<thead>
-						{table.getHeaderGroups().map((hg) => (
-							<tr key={hg.id}>
-								{hg.headers.map((h) => {
-									const sortHandler = h.column.getToggleSortingHandler();
-									const sort = h.column.getIsSorted();
-									const isNumber = numberIds.has(h.column.id);
+						<thead>
+							{table.getHeaderGroups().map((hg) => (
+								<tr key={hg.id}>
+									{hg.headers.map((h) => {
+										const sortHandler = h.column.getToggleSortingHandler();
+										const sort = h.column.getIsSorted();
+										const isNumber = numberIds.has(h.column.id);
 
-									return (
-										<th
-											key={h.id}
-											aria-sort={
-												sort === "asc"
-													? "ascending"
-													: sort === "desc"
-														? "descending"
-														: "none"
-											}
-											className={[
-												"bg-surface-2/60 align-top",
-												isNumber ? "text-right" : "text-left",
-											].join(" ")}
-										>
-											<div
-												className={[
-													"flex items-center px-3 pt-2",
-													isNumber ? "justify-end" : "justify-between",
-												].join(" ")}
-											>
-												<button
-													type="button"
-													aria-disabled={!sortable || undefined}
-													aria-describedby={sortable ? undefined : sortHintId}
-													className="flex select-none items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-control text-xs font-medium uppercase tracking-wider text-muted cursor-pointer hover:text-fg aria-disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-													onClick={sortable ? sortHandler : undefined}
-												>
-													{flexRender(
-														h.column.columnDef.header,
-														h.getContext(),
-													)}
-													{sort === "asc" ? (
-														<ArrowUp aria-hidden="true" className="size-3.5" />
-													) : sort === "desc" ? (
-														<ArrowDown
-															aria-hidden="true"
-															className="size-3.5"
-														/>
-													) : sortable ? (
-														<ArrowUpDown
-															aria-hidden="true"
-															className="size-3.5 opacity-50"
-														/>
-													) : null}
-												</button>
-											</div>
-										</th>
-									);
-								})}
-							</tr>
-						))}
-					</thead>
-
-					<tbody>
-						{/* Retrying first: a refetch with no data is «loading», which would swap this row
-						    (and its focused button) for the loading row. One element for both, so the
-						    button is the same node and keeps focus. */}
-						{showsMessage ? (
-							<tr>
-								<td
-									role="alert"
-									className={`border-t border-border p-4 ${retrying ? "text-muted" : "text-danger"}`}
-									colSpan={columns.length}
-								>
-									{/* In view on a phone too: the row is as wide as the table, the screen is not */}
-									<div className="table-message flex flex-wrap items-center gap-3">
-										<span className="flex items-center gap-2">
-											{retrying && (
-												<LoaderCircle
-													aria-hidden="true"
-													className="size-4 animate-spin"
-												/>
-											)}
-											{retrying
-												? TABLE_TEXT.retrying
-												: statsErrorMessage(error)}
-										</span>
-										{/* Both branches are a Button in the same place, so a focused Try
-										    whose retry ends in a 401 keeps focus as Sign in */}
-										{expired ? (
-											<Button
-												variant="secondary"
-												size="sm"
-												onClick={endExpiredSession}
-											>
-												{NAV_TEXT.signIn}
-											</Button>
-										) : (
-											onRetry && (
-												<Button
-													variant="secondary"
-													size="sm"
-													aria-disabled={retrying || undefined}
-													onClick={() => {
-														if (!retrying) onRetry();
-													}}
-												>
-													{TABLE_TEXT.retry}
-												</Button>
-											)
-										)}
-									</div>
-								</td>
-							</tr>
-						) : isLoading ? (
-							<tr>
-								<td
-									className="border-t border-border p-4 text-muted"
-									colSpan={columns.length}
-								>
-									{TABLE_TEXT.loading}
-								</td>
-							</tr>
-						) : table.getRowModel().rows.length === 0 ? (
-							<tr>
-								<td
-									className="border-t border-border p-4 text-muted"
-									colSpan={columns.length}
-								>
-									{allDeleted ? RETENTION_TEXT.deleted : TABLE_TEXT.empty}
-								</td>
-							</tr>
-						) : (
-							table.getRowModel().rows.map((row) => (
-								<tr
-									key={row.id}
-									className="transition-colors duration-150 hover:bg-surface-2/60"
-								>
-									{row.getVisibleCells().map((cell) => {
-										const isNumber = numberIds.has(cell.column.id);
 										return (
-											<td
-												key={cell.id}
+											<th
+												key={h.id}
+												aria-sort={
+													sort === "asc"
+														? "ascending"
+														: sort === "desc"
+															? "descending"
+															: "none"
+												}
 												className={[
-													"whitespace-nowrap border-t border-border px-3 py-2.5 align-top text-fg",
-													isNumber ? "text-right tabular-nums" : "",
+													"bg-surface-2/60 align-top",
+													isNumber ? "text-right" : "text-left",
 												].join(" ")}
 											>
-												{flexRender(
-													cell.column.columnDef.cell,
-													cell.getContext(),
-												)}
-											</td>
+												<div
+													className={[
+														"flex items-center px-3 pt-2",
+														isNumber ? "justify-end" : "justify-between",
+													].join(" ")}
+												>
+													<button
+														type="button"
+														aria-disabled={!sortable || undefined}
+														aria-describedby={sortable ? undefined : sortHintId}
+														className="flex select-none items-center gap-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-control text-xs font-medium uppercase tracking-wider text-muted cursor-pointer hover:text-fg aria-disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+														onClick={sortable ? sortHandler : undefined}
+													>
+														{flexRender(
+															h.column.columnDef.header,
+															h.getContext(),
+														)}
+														{sort === "asc" ? (
+															<ArrowUp
+																aria-hidden="true"
+																className="size-3.5"
+															/>
+														) : sort === "desc" ? (
+															<ArrowDown
+																aria-hidden="true"
+																className="size-3.5"
+															/>
+														) : sortable ? (
+															<ArrowUpDown
+																aria-hidden="true"
+																className="size-3.5 opacity-50"
+															/>
+														) : null}
+													</button>
+												</div>
+											</th>
 										);
 									})}
 								</tr>
-							))
-						)}
-					</tbody>
-				</table>
-			</section>
+							))}
+						</thead>
+
+						<tbody>
+							{message ? (
+								<tr>
+									<td
+										className="border-t border-border p-4"
+										colSpan={columns.length}
+									>
+										{message}
+									</td>
+								</tr>
+							) : (
+								table.getRowModel().rows.map((row) => (
+									<tr
+										key={row.id}
+										className="transition-colors duration-150 hover:bg-surface-2/60"
+									>
+										{row.getVisibleCells().map((cell) => {
+											const isNumber = numberIds.has(cell.column.id);
+											return (
+												<td
+													key={cell.id}
+													className={[
+														"whitespace-nowrap border-t border-border px-3 py-2.5 align-top text-fg",
+														isNumber ? "text-right tabular-nums" : "",
+													].join(" ")}
+												>
+													{flexRender(
+														cell.column.columnDef.cell,
+														cell.getContext(),
+													)}
+												</td>
+											);
+										})}
+									</tr>
+								))
+							)}
+						</tbody>
+					</table>
+				</section>
+			)}
 
 			<TablePager
 				pageIndex={pageIndex}

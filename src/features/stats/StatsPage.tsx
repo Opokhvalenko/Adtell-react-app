@@ -284,9 +284,8 @@ export default function StatsPage() {
 							onLoad={applyView}
 						/>
 					}
+					filters={<ValueFilters filters={filters} onChange={changeFilters} />}
 				/>
-
-				<ValueFilters filters={filters} onChange={changeFilters} />
 
 				{/* Reserved space above the rows for the copy and export notices; two
 				    lines on a phone, where the longest export notice wraps; there the text starts at the

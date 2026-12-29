@@ -12,8 +12,9 @@ import {
 	type MetricKey,
 	type StatRow,
 } from "../types";
-import { StatsTable, TABLE_TEXT } from "./StatsTable";
+import { StatsTable } from "./StatsTable";
 import { PAGER_TEXT } from "./TablePager";
+import { TABLE_TEXT } from "./tableText";
 
 const DEFAULT_PAGE_SIZE = 25;
 

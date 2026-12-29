@@ -64,7 +64,9 @@ async function open(page: Page, api: ApiMock): Promise<void> {
 		return { status: HTTP_OK, body: DAYS.filter((d) => d.day >= from) };
 	});
 	await page.goto("/stats");
-	await expect(page.getByRole("cell", { name: "Bid won" })).toBeVisible();
+	await expect(
+		tableFrame(page).getByText("Bid won", { exact: true }),
+	).toBeVisible();
 }
 
 async function pick(page: Page, range: string): Promise<void> {

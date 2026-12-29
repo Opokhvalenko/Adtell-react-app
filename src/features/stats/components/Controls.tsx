@@ -20,8 +20,9 @@ export type ControlsProps = {
 	setGroupBy: (v: string) => void;
 	/** New rows for these filters are on their way: said right under Group by. */
 	updating?: boolean;
-	/** The saved-views block; the page owns it, Controls only places it. */
+	/** The saved-views block and the filter fields; the page owns them, Controls only places them. */
 	savedViews: ReactNode;
+	filters: ReactNode;
 };
 
 export const EXPORT_TEXT = {
@@ -106,7 +107,7 @@ function GroupByChoice({
 
 export function Controls(props: ControlsProps) {
 	const { from, to, groupBy, setFrom, setTo, setGroupBy } = props;
-	const { updating, savedViews } = props;
+	const { updating, savedViews, filters } = props;
 	const retentionId = useId();
 	// Read on each render: a page left open past UTC midnight catches up on the next change
 	const firstFullDay = firstFullDataDay();
@@ -114,10 +115,11 @@ export function Controls(props: ControlsProps) {
 	const partial = from < firstFullDay;
 
 	return (
-		<div className="space-y-2">
-			{/* Top-aligned: labels line up, and the Group by hint line hangs below without moving the fields */}
-			<div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-start">
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+		<div className="space-y-3">
+			{/* From `lg` the dates stand beside the saved views; labels line up at the top */}
+			<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-6">
+				{savedViews}
+				<div className="min-w-0">
 					<DateRangePicker
 						from={from}
 						to={to}
@@ -127,27 +129,25 @@ export function Controls(props: ControlsProps) {
 						}}
 						describedBy={retentionId}
 					/>
-
-					<GroupByChoice
-						groupBy={groupBy}
-						setGroupBy={setGroupBy}
-						updating={updating}
-					/>
+					<p
+						id={retentionId}
+						role="status"
+						className={`mt-1 text-xs ${partial ? "text-fg" : "text-muted"}`}
+					>
+						{partial
+							? RETENTION_TEXT.partial(
+									formatAbsoluteDate(firstFullDay) ?? firstFullDay,
+								)
+							: RETENTION_TEXT.kept}
+					</p>
 				</div>
-
-				<div className="flex items-end gap-2 lg:ml-auto">{savedViews}</div>
 			</div>
-			<p
-				id={retentionId}
-				role="status"
-				className={`text-xs ${partial ? "text-fg" : "text-muted"}`}
-			>
-				{partial
-					? RETENTION_TEXT.partial(
-							formatAbsoluteDate(firstFullDay) ?? firstFullDay,
-						)
-					: RETENTION_TEXT.kept}
-			</p>
+			{filters}
+			<GroupByChoice
+				groupBy={groupBy}
+				setGroupBy={setGroupBy}
+				updating={updating}
+			/>
 		</div>
 	);
 }

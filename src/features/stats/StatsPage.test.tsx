@@ -26,8 +26,8 @@ import {
 import { STATS_ERROR_TEXT } from "./api";
 import { EXPORT_TEXT } from "./components/Controls";
 import { TILE_TEXT } from "./components/MetricTiles";
-import { TABLE_TEXT } from "./components/StatsTable";
 import { PAGER_TEXT } from "./components/TablePager";
+import { TABLE_TEXT } from "./components/tableText";
 import { UPDATING_TEXT } from "./components/UpdatingSign";
 import StatsPage, { EXPORT_NOTICE } from "./StatsPage";
 import type { StatRow } from "./types";
