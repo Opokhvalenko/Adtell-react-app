@@ -1,5 +1,12 @@
 import { ADS_DEBUG } from "virtual:ads-config";
-import { lazy, type ReactElement, Suspense, useEffect, useState } from "react";
+import {
+	lazy,
+	type ReactElement,
+	Suspense,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	createBrowserRouter,
 	Navigate,
@@ -20,10 +27,11 @@ import { cn } from "@/lib/cn";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { hasPendingRedirect, nextTargetFrom } from "@/lib/redirect";
 import { markHistoryEntry, SCROLL_POSITIONS_KEY } from "@/lib/scrollPositions";
-import { usePageFocus } from "@/lib/usePageFocus";
+import { focusPageTitle, usePageFocus } from "@/lib/usePageFocus";
 import { reportError } from "@/reporting/errors";
 import { useAuth } from "@/store/auth";
 import NotFound from "./NotFound";
+import { SessionUnavailable } from "./SessionUnavailable";
 
 const Feed = lazy(() => import("@/features/news/Feed"));
 const ArticlePage = lazy(() => import("@/features/news/ArticlePage"));
@@ -53,9 +61,33 @@ function SessionCheck() {
 	);
 }
 
+/**
+ * «Try again» opened the page at the same address, so `usePageFocus` sees no page change and the
+ * focused button is gone: focus goes to the page's title. Runs once the page is on screen.
+ */
+function useFocusAfterUnavailable(
+	unavailable: boolean,
+	isLoggedIn: boolean,
+): void {
+	const wasUnavailable = useRef(false);
+	useEffect(() => {
+		// Never cleared: StrictMode runs the effect twice, and the second run must see it too
+		if (unavailable) wasUnavailable.current = true;
+		const opened = wasUnavailable.current && isLoggedIn;
+		// Focus the reader has moved somewhere else meanwhile stays there
+		if (opened && document.activeElement === document.body) {
+			return focusPageTitle();
+		}
+	}, [unavailable, isLoggedIn]);
+}
+
 function RequireAuth({ children }: { children: ReactElement }) {
-	const { isLoggedIn, isLoading } = useAuth();
+	const { isLoggedIn, isLoading, sessionUnknown } = useAuth();
 	const location = useLocation();
+	useFocusAfterUnavailable(sessionUnknown, isLoggedIn);
+	// Not the sign-in form: the reader may well be signed in. Before `isLoading`: the screen, with
+	// its focused button, stays while it asks again
+	if (sessionUnknown) return <SessionUnavailable />;
 	if (isLoading) return <SessionCheck />;
 	return isLoggedIn ? (
 		children

@@ -51,6 +51,51 @@ describe("apiFetch", () => {
 		expect(calledUrls()).toEqual(["/api/stats", "/api/auth/refresh"]);
 	});
 
+	it.each([429, 500, 503])(
+		"a refresh answered %i says nothing about the session: the page gets that status, not the 401",
+		async (code) => {
+			mockFetch
+				.mockReturnValueOnce(status(401))
+				.mockReturnValueOnce(status(code));
+			const res = await apiFetch("/api/stats");
+			expect(res.status).toBe(code);
+			expect(res.ok).toBe(false);
+			expect(calledUrls()).toEqual(["/api/stats", "/api/auth/refresh"]);
+		},
+	);
+
+	it("a refresh answered 404 is not passed on: deleting an ad reads 404 as «already gone»", async () => {
+		mockFetch.mockReturnValueOnce(status(401)).mockReturnValueOnce(status(404));
+		const res = await apiFetch("/api/ads/1", { method: "DELETE" });
+		expect(res.status).toBe(502);
+	});
+
+	it("no network during the refresh is an error, not a 401, and the next request refreshes again", async () => {
+		mockFetch
+			.mockReturnValueOnce(status(401))
+			.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		await expect(apiFetch("/api/stats")).rejects.toThrow("Failed to fetch");
+
+		mockFetch
+			.mockReturnValueOnce(status(401))
+			.mockReturnValueOnce(status(200))
+			.mockReturnValueOnce(status(200));
+		expect((await apiFetch("/api/stats")).status).toBe(200);
+	});
+
+	it("parallel 401s each get a readable answer when the one refresh fails", async () => {
+		mockFetch.mockImplementation((url: string) =>
+			status(url === "/api/auth/refresh" ? 503 : 401),
+		);
+		const answers = await Promise.all([apiFetch("/api/a"), apiFetch("/api/b")]);
+		const refreshes = calledUrls().filter((url) => url === "/api/auth/refresh");
+		expect(refreshes).toHaveLength(1);
+		for (const res of answers) {
+			expect(res.status).toBe(503);
+			await expect(res.text()).resolves.toBe("");
+		}
+	});
+
 	it("parallel 401s share one refresh request (the backend rotates refresh tokens)", async () => {
 		mockFetch.mockImplementation((url: string) =>
 			url === "/api/auth/refresh"

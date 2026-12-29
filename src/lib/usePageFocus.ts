@@ -55,7 +55,7 @@ function noteLeftBy(
  * Focus that moves elsewhere was moved by the reader or by the page, and is left there.
  * Returns what stops this.
  */
-function focusPageTitle(): () => void {
+export function focusPageTitle(): () => void {
 	let title: HTMLElement | null = null;
 	const focusTitle = () => {
 		if (title?.isConnected) return;

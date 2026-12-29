@@ -105,6 +105,27 @@ describe("StatsPage", () => {
 		expect(screen.getByRole("button", { name: "CSV" })).toBeDisabled();
 	});
 
+	it("401, then a refresh the server could not do (503): unavailable with Try again, not Sign in", async () => {
+		mockFetch.mockImplementation(async (input) =>
+			jsonResponse(
+				String(input).endsWith("/auth/refresh") ? 503 : HTTP_UNAUTHORIZED,
+				{},
+			),
+		);
+		// The page asks a 503 twice more; no waiting between tries here
+		renderPage(
+			new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } }),
+		);
+		const alert = await within(tableBody()).findByRole("alert");
+		expect(alert).toHaveTextContent(STATS_ERROR_TEXT.unavailable);
+		expect(
+			within(alert).getByRole("button", { name: TABLE_TEXT.retry }),
+		).toBeEnabled();
+		expect(
+			within(alert).queryByRole("button", { name: NAV_TEXT.signIn }),
+		).toBeNull();
+	});
+
 	it("asks again with Try again after an error and shows the rows", async () => {
 		mockFetch
 			// A 4xx is not retried by the query, and a 400 is not a session refresh either

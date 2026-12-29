@@ -23,7 +23,12 @@ function response(status: number, data: unknown = {}) {
 const ME = { id: "u1", email: "user@example.com" };
 
 beforeEach(() => {
-	useAuth.setState({ isLoggedIn: false, isLoading: true, userId: null });
+	useAuth.setState({
+		isLoggedIn: false,
+		isLoading: true,
+		userId: null,
+		sessionUnknown: false,
+	});
 	mockFetch.mockReset();
 	// Most cases are a browser that signed in before; the guest cases remove it
 	localStorage.setItem(SESSION_HINT_KEY, "1");
@@ -255,6 +260,74 @@ describe("auth store", () => {
 
 			expect(useAuth.getState().isLoggedIn).toBe(false);
 			expect(useAuth.getState().isLoading).toBe(false);
+		});
+	});
+
+	describe("session unknown: signed in before, and the server did not say", () => {
+		const unknown = () => useAuth.getState().sessionUnknown;
+		const signOutElsewhere = () => {
+			localStorage.removeItem(SESSION_HINT_KEY);
+			window.dispatchEvent(
+				new StorageEvent("storage", {
+					key: SESSION_HINT_KEY,
+					newValue: null,
+					storageArea: localStorage,
+				}),
+			);
+		};
+
+		it.each([
+			["/me 503", [() => response(503)]],
+			["/me of the wrong shape", [() => response(200, { id: 5 })]],
+			["no network", [() => Promise.reject(new TypeError("offline"))]],
+			["refresh 503", [() => response(401), () => response(503)]],
+			["refresh 429", [() => response(401), () => response(429)]],
+			[
+				"no network on refresh",
+				[() => response(401), () => Promise.reject(new TypeError("offline"))],
+			],
+		])("%s: unknown, and the hint stays", async (_name, answers) => {
+			for (const answer of answers) mockFetch.mockImplementationOnce(answer);
+			await expect(useAuth.getState().hydrate()).resolves.toBe(false);
+			expect(unknown()).toBe(true);
+			expect(useAuth.getState().isLoading).toBe(false);
+			expect(localStorage.getItem(SESSION_HINT_KEY)).toBe("1");
+		});
+
+		it("401 from /me and from the refresh: known, signed out", async () => {
+			useAuth.setState({ sessionUnknown: true });
+			mockFetch.mockImplementation(() => response(401));
+			await useAuth.getState().hydrate();
+			expect(unknown()).toBe(false);
+			expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
+		});
+
+		it("a later answer with the user: known, signed in", async () => {
+			useAuth.setState({ sessionUnknown: true });
+			mockFetch.mockReturnValueOnce(response(200, ME));
+			await useAuth.getState().hydrate();
+			expect(unknown()).toBe(false);
+			expect(useAuth.getState().isLoggedIn).toBe(true);
+		});
+
+		it("signing out in another tab makes it known", () => {
+			useAuth.setState({ sessionUnknown: true, isLoading: false });
+			signOutElsewhere();
+			expect(unknown()).toBe(false);
+		});
+
+		it("signing out in another tab while the check runs: a 503 after it leaves a guest", async () => {
+			let answer: (value: unknown) => void = () => {};
+			mockFetch.mockReturnValueOnce(
+				new Promise((resolve) => {
+					answer = resolve;
+				}),
+			);
+			const check = useAuth.getState().hydrate();
+			signOutElsewhere();
+			answer(await response(503));
+			await check;
+			expect(unknown()).toBe(false);
 		});
 	});
 

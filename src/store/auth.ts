@@ -19,8 +19,18 @@ type AuthState = {
 	/** Id of the signed-in account; `null` for a guest or while it is not known yet. */
 	userId: string | null;
 	isLoading: boolean;
+	/**
+	 * This browser signed in before, but the server did not say whether the session is still
+	 * good (asleep, 5xx, offline). Not «signed out»: RequireAuth offers to ask again.
+	 */
+	sessionUnknown: boolean;
 	/** Asks the backend who is signed in; resolves to the new `isLoggedIn`. */
 	hydrate: () => Promise<boolean>;
+	/**
+	 * Asks again after `sessionUnknown`. `isLoading` hides every way to sign in meanwhile, as on
+	 * the first load: a late 401 to this check would end the session just started.
+	 */
+	recheck: () => void;
 	/** True while a sign-out request is on its way. */
 	logoutPending: boolean;
 	/** The last sign-out did not reach the server: the reader is still signed in there. */
@@ -47,10 +57,15 @@ type AuthState = {
  */
 function signedOut(): Pick<
 	AuthState,
-	"isLoggedIn" | "userId" | "logoutFailed"
+	"isLoggedIn" | "userId" | "logoutFailed" | "sessionUnknown"
 > {
 	forgetUserQueries();
-	return { isLoggedIn: false, userId: null, logoutFailed: false };
+	return {
+		isLoggedIn: false,
+		userId: null,
+		logoutFailed: false,
+		sessionUnknown: false,
+	};
 }
 
 /** One sign-out request at a time: the desktop bar and the mobile panel share it. */
@@ -65,6 +80,7 @@ export const useAuth = createStore<AuthState>("auth", (set, get) => ({
 	isLoggedIn: false,
 	userId: null,
 	isLoading: hasSessionHint(),
+	sessionUnknown: false,
 	logoutPending: false,
 	logoutFailed: false,
 
@@ -89,9 +105,17 @@ export const useAuth = createStore<AuthState>("auth", (set, get) => ({
 				userId,
 				isLoading: false,
 				logoutFailed: false,
+				// No user, yet the hint is still there: a 401 (or a sign-out in another tab
+				// meanwhile) would have removed it, so the server did not say
+				sessionUnknown: userId === null && hasSessionHint(),
 			});
 		}
 		return userId !== null;
+	},
+
+	recheck: () => {
+		set({ isLoading: true });
+		void get().hydrate();
 	},
 
 	logout: () => {
