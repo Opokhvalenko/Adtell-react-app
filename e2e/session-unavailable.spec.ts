@@ -91,6 +91,63 @@ test("«Try again» by keyboard opens the page, with focus on its title once its
 	await expect(page).toHaveTitle("Statistics · AdTell");
 });
 
+/** Longer than a loop «check, fail, check again» would need to send its next request. */
+const NO_LOOP_MS = 1000;
+
+test("from Home, where the check had failed: Ad Demo asks again by itself and opens", async ({
+	page,
+	api,
+}) => {
+	await signedInBefore(page, api);
+	api.set(ME, DOWN);
+	await page.goto("/");
+	const headerSignIn = page
+		.getByRole("banner")
+		.getByRole("link", { name: "Sign in", exact: true });
+	await expect(headerSignIn).toBeVisible();
+	expect(api.count(ME)).toBe(1);
+
+	api.set(ME, { status: 200, body: USER });
+	const release = api.hold(ME);
+	await page
+		.getByRole("contentinfo")
+		.getByRole("link", { name: "Ad Demo", exact: true })
+		.click();
+	await expect(main(page).getByRole("alert")).toHaveText("Trying again…");
+	await expect(title(page, "Server unavailable")).toBeFocused();
+	await expect(headerSignIn).toHaveCount(0);
+
+	release();
+	await expect(title(page, "Ad Demo")).toBeFocused();
+	await expect(page).toHaveURL("/ads/demo");
+	expect(api.count(ME)).toBe(2);
+});
+
+test("a server still silent is asked once per opening: by address, then on the way back", async ({
+	page,
+	api,
+}) => {
+	await signedInBefore(page, api);
+	api.set(ME, DOWN);
+	await page.goto("/stats");
+	await expect(title(page, "Server unavailable")).toBeVisible();
+	await page.waitForTimeout(NO_LOOP_MS);
+	expect(api.count(ME)).toBe(1);
+
+	await page.getByRole("banner").getByRole("link").first().click();
+	await expect(page).toHaveURL("/");
+	await expect(title(page, "Server unavailable")).toHaveCount(0);
+	await page.goBack();
+	await expect(title(page, "Server unavailable")).toBeVisible();
+	await expect.poll(() => api.count(ME)).toBe(2);
+	await page.waitForTimeout(NO_LOOP_MS);
+	expect(api.count(ME)).toBe(2);
+	await expect(tryAgain(page)).not.toHaveAttribute("aria-disabled");
+	await expect(main(page).getByRole("alert")).toContainText(
+		"Could not check your session",
+	);
+});
+
 test("«Try again» when the session is gone: sign in, then back to the page", async ({
 	page,
 	api,

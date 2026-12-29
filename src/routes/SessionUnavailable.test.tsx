@@ -33,6 +33,8 @@ const RETRYING = "Trying again…";
 /** What `/me` answers; the rest of the backend never does. The refresh is refused. */
 let answerMe: () => Promise<Response>;
 const askMe = vi.fn(() => answerMe());
+/** Answers the demo sign-in, which waits for it. */
+let answerDemo: (res: Response) => void;
 const status = (code: number, body: unknown = {}) =>
 	Promise.resolve(new Response(JSON.stringify(body), { status: code }));
 
@@ -66,6 +68,11 @@ beforeEach(() => {
 			const url = String(input);
 			if (url.endsWith("/auth/me")) return askMe();
 			if (url.endsWith("/auth/refresh")) return status(401);
+			if (url.endsWith("/auth/demo")) {
+				return new Promise<Response>((resolve) => {
+					answerDemo = resolve;
+				});
+			}
 			return new Promise<Response>(() => {});
 		}),
 	);
@@ -208,6 +215,106 @@ describe("a page that needs sign-in, when the server does not say who is signed 
 		expect(await screen.findByText(RETRYING)).toBeVisible();
 		fireEvent.click(tryAgain());
 		expect(askMe).toHaveBeenCalledTimes(2);
+	});
+
+	describe("opened from a public page where the check had failed", () => {
+		async function openedHome() {
+			const router = renderAt("/");
+			await waitFor(() => expect(useAuth.getState().sessionUnknown).toBe(true));
+			expect(askMe).toHaveBeenCalledTimes(1);
+			return router;
+		}
+
+		it("asks again by itself: the server is back, the page opens with focus on its title", async () => {
+			const router = await openedHome();
+			answerMe = () => status(200, ME);
+			await act(() => router.navigate("/stats"));
+			await waitFor(async () =>
+				expect(await title("Stats page")).toHaveFocus(),
+			);
+			expect(askMe).toHaveBeenCalledTimes(2);
+		});
+
+		it("no way to sign in while it asks, and focus stays on the title", async () => {
+			const router = await openedHome();
+			const answer = holdMe();
+			await act(() => router.navigate("/stats"));
+			expect(await screen.findByText(RETRYING)).toBeVisible();
+			expect(screen.queryAllByRole("button", { name: /demo/i })).toEqual([]);
+			expect(screen.queryAllByRole("link", { name: "Sign in" })).toEqual([]);
+			expect(await title("Server unavailable")).toHaveFocus();
+			await answer(await status(503));
+			expect(await title("Server unavailable")).toHaveFocus();
+		});
+
+		it("left and opened again while it asks: waits for the same request", async () => {
+			const router = await openedHome();
+			holdMe();
+			await act(() => router.navigate("/stats"));
+			await act(() => router.navigate("/"));
+			await act(() => router.navigate("/stats"));
+			expect(await screen.findByText(RETRYING)).toBeVisible();
+			expect(askMe).toHaveBeenCalledTimes(2);
+		});
+
+		// A late 401 to the old session would clear the cookies the sign-in has just set
+		describe("while a demo sign-in runs", () => {
+			async function openedStatsDuringDemo() {
+				const router = await openedHome();
+				fireEvent.click(screen.getAllByRole("button", { name: /demo/i })[0]);
+				await act(() => router.navigate("/stats"));
+				await title("Server unavailable");
+				expect(askMe).toHaveBeenCalledTimes(1);
+				answerMe = () => status(200, ME);
+				return router;
+			}
+
+			it("asks nothing; the sign-in works and the page opens", async () => {
+				await openedStatsDuringDemo();
+				await act(async () => answerDemo(await status(200)));
+				await title("Stats page");
+				expect(askMe).toHaveBeenCalledTimes(2);
+			});
+
+			it("asks nothing; the sign-in fails, and the next opening asks again", async () => {
+				const router = await openedStatsDuringDemo();
+				await act(async () => answerDemo(await status(503)));
+				expect(tryAgain()).not.toHaveAttribute("aria-disabled");
+				expect(askMe).toHaveBeenCalledTimes(1);
+				await act(() => router.navigate("/"));
+				await act(() => router.navigate("/stats"));
+				await title("Stats page");
+				expect(askMe).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		it("the server is still silent: one more request only, then «Try again»", async () => {
+			const router = await openedHome();
+			await act(() => router.navigate("/stats"));
+			await waitFor(() => expect(useAuth.getState().isLoading).toBe(false));
+			expect(tryAgain()).not.toHaveAttribute("aria-disabled");
+			// Time for a loop to show itself
+			await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+			expect(askMe).toHaveBeenCalledTimes(2);
+		});
+	});
+
+	it("a check that fails while the page waits for it is not repeated", async () => {
+		const answer = holdMe();
+		const router = renderAt("/");
+		await act(() => router.navigate("/stats"));
+		await answer(await status(503));
+		await title("Server unavailable");
+		await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+		expect(askMe).toHaveBeenCalledTimes(1);
+		expect(tryAgain()).not.toHaveAttribute("aria-disabled");
+	});
+
+	it("opened by its address: one request, not two", async () => {
+		renderAt("/stats");
+		await title("Server unavailable");
+		await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+		expect(askMe).toHaveBeenCalledTimes(1);
 	});
 
 	it("«Try again» answered 401: the sign-in page, which knows the way back", async () => {

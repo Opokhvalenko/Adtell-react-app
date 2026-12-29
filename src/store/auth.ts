@@ -94,7 +94,8 @@ export const useAuth = createStore<AuthState>("auth", (set, get) => ({
 			const user = await fetchMe();
 			// The cookies expired or were revoked: next visit starts as a guest
 			if (user === null) clearSessionHint();
-			userId = user?.id ?? null;
+			// Signed out in another tab meanwhile: this answer is older than the sign-out
+			userId = hasSessionHint() ? (user?.id ?? null) : null;
 		} catch {
 			// Server unavailable (asleep, 5xx, offline): keep the hint, the next load asks again
 		} finally {

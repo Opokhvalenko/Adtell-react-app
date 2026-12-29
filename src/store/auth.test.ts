@@ -316,19 +316,27 @@ describe("auth store", () => {
 			expect(unknown()).toBe(false);
 		});
 
-		it("signing out in another tab while the check runs: a 503 after it leaves a guest", async () => {
-			let answer: (value: unknown) => void = () => {};
-			mockFetch.mockReturnValueOnce(
-				new Promise((resolve) => {
-					answer = resolve;
-				}),
-			);
-			const check = useAuth.getState().hydrate();
-			signOutElsewhere();
-			answer(await response(503));
-			await check;
-			expect(unknown()).toBe(false);
-		});
+		it.each([
+			["503", () => response(503)],
+			["200 with the user", () => response(200, ME)],
+		])(
+			"signing out in another tab while the check runs: a late %s leaves a guest",
+			async (_name, late) => {
+				let answer: (value: unknown) => void = () => {};
+				mockFetch.mockReturnValueOnce(
+					new Promise((resolve) => {
+						answer = resolve;
+					}),
+				);
+				const check = useAuth.getState().hydrate();
+				signOutElsewhere();
+				answer(await late());
+				await expect(check).resolves.toBe(false);
+				expect(unknown()).toBe(false);
+				expect(useAuth.getState().isLoggedIn).toBe(false);
+				expect(useAuth.getState().userId).toBeNull();
+			},
+		);
 	});
 
 	describe("logout", () => {

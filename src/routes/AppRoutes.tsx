@@ -4,6 +4,7 @@ import {
 	type ReactElement,
 	Suspense,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -23,6 +24,7 @@ import { ErrorScreen } from "@/components/ErrorScreen";
 import Loader from "@/components/Loader";
 import ReaderLayout from "@/components/ReaderLayout";
 import WakeUpNotice from "@/components/WakeUpNotice";
+import { isSignInRunning } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { hasPendingRedirect, nextTargetFrom } from "@/lib/redirect";
@@ -62,8 +64,8 @@ function SessionCheck() {
 }
 
 /**
- * «Try again» opened the page at the same address, so `usePageFocus` sees no page change and the
- * focused button is gone: focus goes to the page's title. Runs once the page is on screen.
+ * A repeated check opened the page at the same address, so `usePageFocus` sees no page change and
+ * the focused element is gone: focus goes to the page's title. Runs once the page is on screen.
  */
 function useFocusAfterUnavailable(
 	unavailable: boolean,
@@ -81,9 +83,23 @@ function useFocusAfterUnavailable(
 	}, [unavailable, isLoggedIn]);
 }
 
+/**
+ * The page is opened from one where the check had failed before: that answer is old, so ask again,
+ * once per opening. On mount only: a check that fails while the page is open is not repeated.
+ * Not while a sign-in runs: that one checks the session itself when it succeeds.
+ * Before paint, so the old error and the header's sign-in never show.
+ */
+function useRecheckOnOpen(): void {
+	useLayoutEffect(() => {
+		const { sessionUnknown, isLoading, recheck } = useAuth.getState();
+		if (sessionUnknown && !isLoading && !isSignInRunning()) recheck();
+	}, []);
+}
+
 function RequireAuth({ children }: { children: ReactElement }) {
 	const { isLoggedIn, isLoading, sessionUnknown } = useAuth();
 	const location = useLocation();
+	useRecheckOnOpen();
 	useFocusAfterUnavailable(sessionUnknown, isLoggedIn);
 	// Not the sign-in form: the reader may well be signed in. Before `isLoading`: the screen, with
 	// its focused button, stays while it asks again
