@@ -45,7 +45,10 @@ export default function AdvertisePage() {
 				<p className="text-sm font-semibold text-accent">
 					{ADVERTISE_TEXT.eyebrow}
 				</p>
-				<h1 className="mt-2 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+				<h1
+					tabIndex={-1}
+					className="mt-2 text-3xl font-semibold tracking-tight text-fg sm:text-4xl focus:outline-none"
+				>
 					{ADVERTISE_TEXT.title}
 				</h1>
 				<p className="mt-3 max-w-2xl text-muted">{ADVERTISE_TEXT.lead}</p>

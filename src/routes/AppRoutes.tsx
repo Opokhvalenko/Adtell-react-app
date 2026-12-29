@@ -20,6 +20,7 @@ import { cn } from "@/lib/cn";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { hasPendingRedirect, nextTargetFrom } from "@/lib/redirect";
 import { markHistoryEntry, SCROLL_POSITIONS_KEY } from "@/lib/scrollPositions";
+import { usePageFocus } from "@/lib/usePageFocus";
 import { reportError } from "@/reporting/errors";
 import { useAuth } from "@/store/auth";
 import NotFound from "./NotFound";
@@ -106,6 +107,7 @@ function AuthBootstrap() {
 	useEffect(() => {
 		void hydrate();
 	}, [hydrate]);
+	usePageFocus();
 	return (
 		<>
 			{/* A new page opens at its top; Back returns to the place it was left at */}

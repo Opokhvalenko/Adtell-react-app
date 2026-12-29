@@ -85,7 +85,10 @@ export default function AuthForm<T extends FieldValues>({
 		// The auth layout already draws the card; the form only fills it
 		<div className="w-full">
 			<div className="mb-6">
-				<h1 className="mb-1 text-2xl font-semibold tracking-tight text-fg">
+				<h1
+					tabIndex={-1}
+					className="mb-1 text-2xl font-semibold tracking-tight text-fg focus:outline-none"
+				>
 					{title}
 				</h1>
 				<p className="text-sm text-muted">{subtitle}</p>

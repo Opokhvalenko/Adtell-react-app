@@ -22,7 +22,10 @@ export default function NotFound() {
 			>
 				404
 			</p>
-			<h1 className="text-2xl font-semibold text-fg mb-2">
+			<h1
+				tabIndex={-1}
+				className="text-2xl font-semibold text-fg mb-2 focus:outline-none"
+			>
 				{NOT_FOUND_TEXT.title}
 			</h1>
 			<p className="text-muted mb-1">{NOT_FOUND_TEXT.lead}</p>

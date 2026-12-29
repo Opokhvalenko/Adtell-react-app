@@ -399,7 +399,8 @@ export default function Header({
 	}
 
 	async function handleSignOut() {
-		// Keyboard users keep their place: focus goes to the menu button, not to <body>
+		// While the request runs, and if it fails, focus is on the menu button, not on <body>;
+		// the page change after it moves focus to the new page's title (`usePageFocus`)
 		menu.closeAndFocus();
 		// The server must end the session first; otherwise the reader stays signed in and is told so
 		if (!(await logout())) return;
@@ -485,7 +486,8 @@ export default function Header({
 						links={links}
 						layout="stack"
 						// A link to the page already open does not change the route, so close here too;
-						// focus stays on the menu button instead of dropping to <body>
+						// focus stays on the menu button instead of dropping to <body>. A new page takes it to
+						// its title (`usePageFocus`)
 						onSelect={menu.closeAndFocus}
 					/>
 					<HeaderActions
