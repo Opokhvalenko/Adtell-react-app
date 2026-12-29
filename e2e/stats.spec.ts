@@ -382,6 +382,36 @@ test.describe("Stats", () => {
 		await expect(page.getByText("Updating…")).toHaveCount(0);
 	});
 
+	for (const button of ["Last 7 days", "Apply", "Cancel"]) {
+		test(`at 375 px «${button}» in the calendar gives focus to the date button, below the page header`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(PHONE);
+			await openStats(page, api);
+			const dates = page.getByRole("button", { name: /^Dates \(UTC\)/ });
+			await dates.press("Enter");
+			const calendar = page.getByRole("dialog", { name: "Choose date range" });
+			const pressed = calendar.getByRole("button", {
+				name: button,
+				exact: true,
+			});
+			// Scrolled down to the calendar's buttons, the date button is behind the sticky header
+			await dates.evaluate((el) =>
+				window.scrollBy(0, el.getBoundingClientRect().top),
+			);
+			await pressed.press("Enter");
+
+			await expect(calendar).toHaveCount(0);
+			await expect(dates).toBeFocused();
+			const header = await page.getByRole("banner").boundingBox();
+			const box = await dates.boundingBox();
+			expect(box?.y).toBeGreaterThanOrEqual(
+				(header?.y ?? 0) + (header?.height ?? Number.POSITIVE_INFINITY),
+			);
+		});
+	}
+
 	test("Try again keeps its row and focus while it runs, then shows the rows", async ({
 		page,
 		api,

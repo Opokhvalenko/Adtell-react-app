@@ -809,11 +809,13 @@ test.describe("ads", () => {
 		const bidCalls = () =>
 			api.calls.filter((c) => c.startsWith("GET /api/bid?")).length;
 		const bidsBefore = bidCalls();
-		await runAgain.click();
+		await runAgain.press("Enter");
 		// The first auction already filled the box, so only new requests prove the click ran one
 		await expect.poll(bidCalls).toBeGreaterThan(bidsBefore);
 		// The button comes back once the run is queued (not when its bids are in): no error, no second download
 		await expect(runAgain).toBeEnabled({ timeout: AUCTION_DONE_MS });
+		// A button that was `disabled` meanwhile would have dropped the keyboard focus
+		await expect(runAgain).toBeFocused();
 		await expect(
 			page.getByText("The auction did not finish. Try again."),
 		).toHaveCount(0);

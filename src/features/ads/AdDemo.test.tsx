@@ -5,12 +5,14 @@ import AdDemo, { AD_DEMO_TEXT } from "./AdDemo";
 import { GOOGLE_TEST_AD_TEXT } from "./GoogleTestAd";
 
 const requestAndDisplay = vi.hoisted(() => vi.fn<() => Promise<void>>());
+const refreshAds = vi.hoisted(() => vi.fn<() => Promise<void>>());
 const initAds = vi.hoisted(() => vi.fn<() => Promise<void>>());
 
 vi.mock("virtual:ads-module", async () => ({
 	...(await vi.importActual<object>("@/test/mocks/virtual-ads-module")),
 	initAds,
 	requestAndDisplay,
+	refreshAds,
 }));
 vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 
@@ -28,6 +30,7 @@ async function startAuction(): Promise<void> {
 describe("AdDemo auction run", () => {
 	beforeEach(() => {
 		requestAndDisplay.mockReset();
+		refreshAds.mockReset();
 		initAds.mockReset().mockResolvedValue();
 		vi.mocked(reportError).mockClear();
 	});
@@ -53,12 +56,60 @@ describe("AdDemo auction run", () => {
 		await waitFor(() =>
 			expect(
 				screen.getByRole("button", { name: AD_DEMO_TEXT.runAgain }),
-			).toBeEnabled(),
+			).not.toHaveAttribute("aria-disabled"),
 		);
 		expect(requestAndDisplay).toHaveBeenCalledTimes(1);
 		expect(screen.queryByRole("alert")).toBeNull();
 		expect(reportError).not.toHaveBeenCalled();
 	});
+});
+
+describe("AdDemo buttons while an auction runs", () => {
+	beforeEach(() => {
+		requestAndDisplay.mockReset();
+		refreshAds.mockReset();
+		initAds.mockReset().mockResolvedValue();
+	});
+
+	it.each([
+		{ pressed: AD_DEMO_TEXT.runAgain, auction: requestAndDisplay },
+		{ pressed: AD_DEMO_TEXT.refresh, auction: refreshAds },
+	])(
+		"«$pressed» stays focusable and starts one auction",
+		async ({ pressed, auction }) => {
+			let finish = () => {};
+			auction.mockReturnValue(
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+			);
+			render(<AdDemo />);
+			await screen.findByRole("button", { name: AD_DEMO_TEXT.runAgain });
+			const buttons = [AD_DEMO_TEXT.runAgain, AD_DEMO_TEXT.refresh].map(
+				(name) => screen.getByRole("button", { name }),
+			);
+
+			fireEvent.click(screen.getByRole("button", { name: pressed }));
+			await waitFor(() => expect(auction).toHaveBeenCalledTimes(1));
+
+			// `disabled` would drop the keyboard focus of the pressed button in a browser
+			for (const button of buttons) {
+				expect(button).toBeEnabled();
+				expect(button).toHaveAttribute("aria-disabled", "true");
+				fireEvent.click(button);
+			}
+
+			finish();
+			await waitFor(() => {
+				for (const button of buttons)
+					expect(button).not.toHaveAttribute("aria-disabled");
+			});
+			// The presses made meanwhile started nothing, neither then nor after the end
+			expect(
+				requestAndDisplay.mock.calls.length + refreshAds.mock.calls.length,
+			).toBe(1);
+		},
+	);
 });
 
 describe("AdDemo page load", () => {
