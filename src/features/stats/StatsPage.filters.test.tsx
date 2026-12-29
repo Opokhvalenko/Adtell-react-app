@@ -9,7 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYTICS_STATS, ANALYTICS_STATS_EXPORT } from "@/config/analytics";
 import { useAuth } from "@/store/auth";
-import { statsAnswerFor } from "@/test/statsAnswer";
+import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
 import { csvBytes, csvResponse, stubDownload } from "@/test/stubDownload";
 import { TABLE_TEXT } from "./components/StatsTable";
 import { PAGER_TEXT } from "./components/TablePager";
@@ -37,7 +37,9 @@ const paramsOf = (path: string) =>
 		.map(([input]) => new URL(String(input), "http://x"))
 		.filter((url) => url.pathname === path)
 		.map((url) => url.searchParams);
-const rowRequests = () => paramsOf(ANALYTICS_STATS);
+/** The table's requests; the chart asks the same path without a page. */
+const rowRequests = () =>
+	paramsOf(ANALYTICS_STATS).filter((params) => params.has("pageSize"));
 /** The filters of a request, only those it has. */
 const filtersOf = (params: URLSearchParams | undefined) =>
 	Object.fromEntries(
@@ -75,6 +77,7 @@ describe("StatsPage filters by value", () => {
 			const url = String(input);
 			if (url.startsWith(ANALYTICS_STATS_EXPORT))
 				return csvResponse(csvBytes(["a"]));
+			if (isDayRequest(new URL(url, "http://x"))) return Response.json([]);
 			const shown = url.includes("creativeId=nothing") ? [] : rows;
 			return new Response(JSON.stringify(statsAnswerFor(url, shown)), {
 				headers: { "content-type": "application/json" },

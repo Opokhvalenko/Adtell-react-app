@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
 import { useAuth } from "@/store/auth";
-import { statsAnswer, statsAnswerFor } from "@/test/statsAnswer";
+import { isDayRequest, statsAnswer, statsAnswerFor } from "@/test/statsAnswer";
 import {
 	csvBytes,
 	csvResponse,
@@ -37,7 +37,12 @@ const DEFAULT_PAGE_SIZE = 25;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 
+/** Every request but the chart's own, which has its own tests (`StatsPage.chart.test.tsx`). */
 const mockFetch = vi.fn<typeof fetch>();
+const tableFetch: typeof fetch = async (input, init) =>
+	isDayRequest(new URL(String(input), "http://x"))
+		? jsonResponse(HTTP_OK, [])
+		: mockFetch(input, init);
 
 // Only the saved-views tests sign in; the rest of the page needs no account
 beforeEach(() => useAuth.setState({ userId: null }));
@@ -72,7 +77,7 @@ function tableBody(): HTMLElement {
 describe("StatsPage", () => {
 	beforeEach(() => {
 		mockFetch.mockReset();
-		vi.stubGlobal("fetch", mockFetch);
+		vi.stubGlobal("fetch", tableFetch);
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
@@ -230,7 +235,7 @@ function answerByGrouping() {
 describe("StatsPage group by", () => {
 	beforeEach(() => {
 		mockFetch.mockReset();
-		vi.stubGlobal("fetch", mockFetch);
+		vi.stubGlobal("fetch", tableFetch);
 		localStorage.clear();
 	});
 	afterEach(() => vi.unstubAllGlobals());
@@ -302,42 +307,6 @@ describe("StatsPage group by", () => {
 			() => expect(screen.getByText("1–25 of 30")).toBeVisible(),
 			AFTER_DEBOUNCE,
 		);
-	});
-
-	it("turns the chart off when the rows have no day, and says why", async () => {
-		answerByGrouping();
-		renderPage();
-		await within(tableBody()).findAllByText("Bid won");
-		const chart = screen.getByRole("button", { name: "Chart" });
-		expect(chart).toBeEnabled();
-		expect(chart).not.toHaveAttribute("aria-disabled");
-
-		fireEvent.click(chip("Day"));
-		// Focusable, with the reason as its description; a click opens nothing
-		await waitFor(
-			() =>
-				expect(chart).toHaveAccessibleDescription(EXPORT_TEXT.chartNeedsDay),
-			AFTER_DEBOUNCE,
-		);
-		expect(chart).toHaveAttribute("aria-disabled", "true");
-		// Linked text, not only `title` (screen readers do not read `title` reliably)
-		const reasonId = chart.getAttribute("aria-describedby") ?? "";
-		expect(document.getElementById(reasonId)).toHaveTextContent(
-			EXPORT_TEXT.chartNeedsDay,
-		);
-		expect(chart).not.toBeDisabled();
-		fireEvent.click(chart);
-		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-
-		fireEvent.click(chip("Day"));
-		await waitFor(
-			() => expect(chart).not.toHaveAttribute("aria-disabled"),
-			AFTER_DEBOUNCE,
-		);
-		await waitFor(() => expect(chart).toBeEnabled(), AFTER_DEBOUNCE);
-		expect(chart).not.toHaveAccessibleDescription();
-		fireEvent.click(chart);
-		expect(await screen.findByRole("dialog")).toBeVisible();
 	});
 
 	it("loads a view stored in another order in the backend order", async () => {
@@ -415,7 +384,7 @@ async function pressTryAgain(): Promise<HTMLElement> {
 describe("StatsPage retry and refresh", () => {
 	beforeEach(() => {
 		mockFetch.mockReset();
-		vi.stubGlobal("fetch", mockFetch);
+		vi.stubGlobal("fetch", tableFetch);
 		localStorage.clear();
 	});
 	afterEach(() => vi.unstubAllGlobals());
@@ -801,7 +770,7 @@ describe("StatsPage CSV export", () => {
 
 	beforeEach(() => {
 		mockFetch.mockReset();
-		vi.stubGlobal("fetch", mockFetch);
+		vi.stubGlobal("fetch", tableFetch);
 		localStorage.clear();
 		download = stubDownload("blob:stats");
 	});
@@ -1316,7 +1285,7 @@ function pickRange(name: string): void {
 describe("StatsPage paging over blocks of 1,000 rows", () => {
 	beforeEach(() => {
 		mockFetch.mockReset();
-		vi.stubGlobal("fetch", mockFetch);
+		vi.stubGlobal("fetch", tableFetch);
 		localStorage.clear();
 	});
 	afterEach(() => vi.unstubAllGlobals());
@@ -1579,7 +1548,7 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 describe("StatsPage slices", () => {
 	beforeEach(() => {
 		mockFetch.mockReset();
-		vi.stubGlobal("fetch", mockFetch);
+		vi.stubGlobal("fetch", tableFetch);
 		localStorage.clear();
 	});
 	afterEach(() => vi.unstubAllGlobals());

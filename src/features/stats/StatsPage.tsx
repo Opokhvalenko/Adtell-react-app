@@ -5,10 +5,10 @@ import { formatFullCount } from "@/lib/format";
 import { isSessionExpired } from "@/lib/requestError";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { type StatsQuery, statsErrorMessage, statsQueryKey } from "./api";
-import { ChartModal } from "./components/ChartModal";
 import { Controls, ExportActions } from "./components/Controls";
 import { MetricTiles } from "./components/MetricTiles";
 import { SavedViewsControls } from "./components/SavedViewsControls";
+import { StatsChart } from "./components/StatsChart";
 import { StatsTable } from "./components/StatsTable";
 import { ValueFilters } from "./components/ValueFilters";
 import { METRICS } from "./constants/metrics";
@@ -24,6 +24,7 @@ import {
 	type StatsTotals,
 } from "./types";
 import { rowsToCsv } from "./utils/csv";
+import { firstFullDataDay } from "./utils/dates";
 import { groupByParam, parseGroupBy } from "./utils/groupBy";
 import { BLOCK_ROWS } from "./utils/statsBlock";
 import { toggleMetricKey, visibleRows } from "./utils/summary";
@@ -89,7 +90,6 @@ export default function StatsPage() {
 		"wins",
 		"cpmAvg",
 	]);
-	const [chartOpen, setChartOpen] = useState(false);
 
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	/**
@@ -120,6 +120,9 @@ export default function StatsPage() {
 	});
 	const rows = data?.rows ?? NO_ROWS;
 	const totalRows = data?.totalRows ?? 0;
+
+	// `YYYY-MM-DD` strings compare as dates
+	const allDeleted = to < firstFullDataDay();
 
 	const retrying = retryingAfter !== null;
 	// Columns follow the grouping the shown rows have, not the one still on its way
@@ -247,10 +250,8 @@ export default function StatsPage() {
 				actions={
 					<ExportActions
 						disabled={nothingToExport}
-						noDays={!rowGroupKeys.includes("day")}
 						noMetrics={noMetrics}
 						exporting={exporting}
-						onOpenChart={() => setChartOpen(true)}
 						onExportCSV={exportCSV}
 						onCopyCSV={copyCSV}
 					/>
@@ -264,6 +265,7 @@ export default function StatsPage() {
 				toggle={toggleMetric}
 				isLoading={isLoading}
 				isError={Boolean(error) || retrying}
+				allDeleted={allDeleted}
 			/>
 
 			<section className="space-y-3">
@@ -303,6 +305,13 @@ export default function StatsPage() {
 					</span>
 				</div>
 
+				<StatsChart
+					from={from}
+					to={to}
+					filters={applied.filters}
+					allDeleted={allDeleted}
+				/>
+
 				{/* A new grouping remounts the table: old sorting would not fit it */}
 				<StatsTable
 					key={rowsGroupBy}
@@ -312,6 +321,7 @@ export default function StatsPage() {
 					selectedMetrics={selectedMetrics}
 					isLoading={isLoading}
 					error={error ?? retryingAfter}
+					allDeleted={allDeleted}
 					onRetry={() => void retryStats()}
 					retrying={retrying}
 					refreshing={refreshing}
@@ -323,15 +333,6 @@ export default function StatsPage() {
 					onPageSize={setPageSize}
 				/>
 			</section>
-
-			<ChartModal
-				open={chartOpen}
-				onClose={() => setChartOpen(false)}
-				data={rows}
-				metrics={selectedMetrics}
-				metricMeta={METRICS}
-				groupKeys={rowGroupKeys}
-			/>
 		</div>
 	);
 }

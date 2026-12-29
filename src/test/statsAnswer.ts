@@ -33,3 +33,11 @@ export function statsAnswerFor(url: string, rows: readonly StatRow[]) {
 		Number(params.get("pageSize")),
 	);
 }
+
+/** Written out: Playwright reads this file too, without the app's `@/` paths. */
+const STATS_PATH = "/api/analytics/stats";
+
+/** The chart's own request: the same path as the table's, without a page; it answers a plain list. */
+export function isDayRequest(url: URL): boolean {
+	return url.pathname === STATS_PATH && !url.searchParams.has("pageSize");
+}

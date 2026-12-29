@@ -204,22 +204,6 @@ test.describe("Stats", () => {
 		});
 	}
 
-	test("the chart names days like the table, one point per day", async ({
-		page,
-		api,
-	}) => {
-		// Day + Event + Adapter: three rows of the same day
-		await openStats(page, api);
-		await page.getByRole("button", { name: "Chart" }).click();
-		const dialog = page.getByRole("dialog");
-		// Axis ticks; the ISO day must not show anywhere in the chart
-		await expect(dialog.getByText("13 Dec", { exact: true })).toHaveCount(1);
-		await expect(dialog.getByText("2026-12-13")).toHaveCount(0);
-		await expect(dialog).toHaveAccessibleDescription(
-			"Each point adds up all events and adapters of that day.",
-		);
-	});
-
 	test("at 375 px «Updating…» is on screen and the old rows stay while new rows are on their way", async ({
 		page,
 		api,
@@ -353,8 +337,6 @@ test.describe("Stats", () => {
 		await group.getByRole("button", { name: "Day" }).click();
 		await group.getByRole("button", { name: "Adapter" }).click();
 		await expect(group.getByText("Keep at least one.")).toBeVisible();
-		// The Chart reason shows on a phone too, in a line that was already there
-		await expect(page.getByText("The chart needs Group by Day.")).toBeVisible();
 		const after = await frame(page).boundingBox();
 		expect(after?.y).toBe(before?.y);
 	});

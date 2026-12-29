@@ -9,8 +9,10 @@ import { reportError } from "@/reporting/errors";
 import { statsAnswer } from "@/test/statsAnswer";
 import { BOM, csvBytes, csvResponse, readBytes } from "@/test/stubDownload";
 import {
+	daysQuery,
 	EXPORT_TIMEOUT_MS,
 	fetchStats,
+	fetchStatsDays,
 	fetchStatsExport,
 	STATS_ERROR_TEXT,
 	StatsRequestError,
@@ -191,6 +193,53 @@ describe("fetchStats", () => {
 			fetchStats({ ...query, metrics: [...query.metrics] }, 1),
 		).resolves.toMatchObject({ rows });
 		expect(reportError).not.toHaveBeenCalled();
+	});
+});
+
+describe("fetchStatsDays", () => {
+	const query = daysQuery({
+		from: "2026-10-26",
+		to: "2026-10-28",
+		filters: { adapter: "adtell", cpmMin: 0 },
+	});
+	const day = { day: "2026-10-27", count: 3, wins: 0, cpmAvg: null };
+
+	beforeEach(() => {
+		mockFetch.mockReset();
+		vi.mocked(reportError).mockReset();
+		vi.stubGlobal("fetch", mockFetch);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("asks by day with every metric and the filters, without a page, and keeps the range", async () => {
+		mockFetch.mockReturnValueOnce(json(200, [day]));
+		await expect(fetchStatsDays(query)).resolves.toEqual({
+			from: "2026-10-26",
+			to: "2026-10-28",
+			rows: [day],
+		});
+		expect(String(mockFetch.mock.calls[0][0])).toBe(
+			"/api/analytics/stats?from=2026-10-26&to=2026-10-28&groupBy=day&metrics=count%2Cwins%2CcpmAvg&adapter=adtell&cpmMin=0",
+		);
+	});
+
+	it.each([
+		["a page instead of a list", statsAnswer([day])],
+		["a row with a text count", [day, { ...day, count: "3" }]],
+		["a row without a metric", [{ day: "2026-10-27", count: 3 }]],
+	])("%s is an error, reported once", async (_, body) => {
+		mockFetch.mockReturnValueOnce(json(200, body));
+		await expect(fetchStatsDays(query)).rejects.toEqual(
+			new StatsRequestError(0),
+		);
+		expect(reportError).toHaveBeenCalledOnce();
+	});
+
+	it("a server error keeps its status", async () => {
+		mockFetch.mockReturnValueOnce(json(429, {}));
+		await expect(fetchStatsDays(query)).rejects.toEqual(
+			new StatsRequestError(429),
+		);
 	});
 });
 

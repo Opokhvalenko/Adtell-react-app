@@ -1,42 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	pageRangeLabel,
-	summarizeStats,
-	toggleMetricKey,
-	visibleRows,
-} from "./summary";
-
-describe("summarizeStats", () => {
-	it("adds up events and wins", () => {
-		const s = summarizeStats([
-			{ count: 10, wins: 2 },
-			{ count: 5, wins: 0 },
-		]);
-		expect(s.count).toBe(15);
-		expect(s.wins).toBe(2);
-	});
-
-	it("weights the average CPM by wins", () => {
-		const s = summarizeStats([
-			{ wins: 1, cpmAvg: 10 },
-			{ wins: 3, cpmAvg: 2 },
-		]);
-		expect(s.cpmAvg).toBe(4);
-	});
-
-	it("returns null for metrics that were not requested", () => {
-		expect(summarizeStats([{ day: "2026-12-08", count: 3 }])).toEqual({
-			count: 3,
-			wins: null,
-			cpmAvg: null,
-		});
-	});
-
-	it("has no average CPM without wins", () => {
-		expect(summarizeStats([{ wins: 0, cpmAvg: null }]).cpmAvg).toBeNull();
-		expect(summarizeStats([]).cpmAvg).toBeNull();
-	});
-});
+import { pageRangeLabel, toggleMetricKey, visibleRows } from "./summary";
 
 describe("pageRangeLabel", () => {
 	it("shows the rows of the current page", () => {

@@ -11,6 +11,7 @@ import {
 import { reportError } from "@/reporting/errors";
 import {
 	GROUP_KEYS,
+	METRIC_KEYS,
 	type MetricKey,
 	type StatRow,
 	type StatsBlock,
@@ -100,6 +101,12 @@ function isStatsAnswer(
 	);
 }
 
+/** The rows stay out of the report; a wrong shape is the same on a retry, so this runs once. */
+function badShape(where: string): StatsRequestError {
+	reportError(new Error("Stats: answer with an unexpected shape"), { where });
+	return new StatsRequestError(BAD_SHAPE);
+}
+
 /** One builder of the filters for `/stats` and the export, so both ask for the same rows. */
 function statsParams(q: StatsQuery): URLSearchParams {
 	const params = new URLSearchParams({
@@ -134,15 +141,41 @@ export async function fetchStats(
 	const res = await apiFetch(`${ANALYTICS_STATS}?${params.toString()}`);
 	if (!res.ok) throw new StatsRequestError(res.status);
 	const data: unknown = await res.json().catch(() => null);
-	if (!isStatsAnswer(data, q.metrics)) {
-		// The rows stay out of the report; a wrong shape is the same on a retry, so this runs once
-		reportError(new Error("Stats: answer with an unexpected shape"), {
-			where: "fetchStats",
-		});
-		throw new StatsRequestError(BAD_SHAPE);
-	}
+	if (!isStatsAnswer(data, q.metrics)) throw badShape("fetchStats");
 	const { rows, totalRows, totals } = data;
 	return { rows, totalRows, totals, groupBy: q.groupBy, block };
+}
+
+/** The rows of a range by day, with the range they were asked for. */
+export type StatsDays = { from: string; to: string; rows: StatRow[] };
+
+/** The query of the chart: the same dates and filters, always by day with every metric. */
+export function daysQuery(
+	q: Pick<StatsQuery, "from" | "to" | "filters">,
+): StatsQuery {
+	return {
+		from: q.from,
+		to: q.to,
+		filters: q.filters,
+		groupBy: "day",
+		metrics: [...METRIC_KEYS],
+	};
+}
+
+/**
+ * The rows by day, one each. Without `page` the backend answers a plain list of at most 100
+ * rows; a range has at most 90 days.
+ */
+export async function fetchStatsDays(q: StatsQuery): Promise<StatsDays> {
+	const res = await apiFetch(`${ANALYTICS_STATS}?${statsQueryKey(q)}`);
+	if (!res.ok) throw new StatsRequestError(res.status);
+	const rows: unknown = await res.json().catch(() => null);
+	if (
+		!Array.isArray(rows) ||
+		!rows.every((row): row is StatRow => isStatRow(row, q.metrics))
+	)
+		throw badShape("fetchStatsDays");
+	return { from: q.from, to: q.to, rows };
 }
 
 /** `true` when the backend answered `limit` rows: there may be more (not certain). */

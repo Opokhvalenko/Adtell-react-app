@@ -17,6 +17,7 @@ import { useAuth } from "@/store/auth";
 import { statsErrorMessage } from "../api";
 import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
 import { BLOCK_ROWS, pageInBlock } from "../utils/statsBlock";
+import { RETENTION_TEXT } from "./Controls";
 import { TablePager } from "./TablePager";
 
 /** Group columns get room for their longest usual value; metrics share one width. */
@@ -48,6 +49,8 @@ type Props = {
 	selectedMetrics: MetricKey[];
 	isLoading?: boolean;
 	error?: unknown;
+	/** The whole range is older than the events the backend keeps: no rows means deleted. */
+	allDeleted?: boolean;
 	/** Asks for the rows again after an error. */
 	onRetry?: () => void;
 	/** «Try again» is on its way: the error row stays (with its focused button) and says so. */
@@ -86,6 +89,7 @@ export function StatsTable({
 	selectedMetrics,
 	isLoading = false,
 	error,
+	allDeleted = false,
 	onRetry,
 	retrying = false,
 	refreshing = false,
@@ -289,7 +293,7 @@ export function StatsTable({
 									className="border-t border-border p-4 text-muted"
 									colSpan={columns.length}
 								>
-									{TABLE_TEXT.empty}
+									{allDeleted ? RETENTION_TEXT.deleted : TABLE_TEXT.empty}
 								</td>
 							</tr>
 						) : (

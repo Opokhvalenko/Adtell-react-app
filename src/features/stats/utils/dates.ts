@@ -1,3 +1,4 @@
+import { EVENT_RETENTION_DAYS } from "@/config/analytics";
 import { formatAbsoluteDate } from "@/lib/format";
 
 /**
@@ -26,4 +27,12 @@ export function addDays(ymd: string, days: number): string {
 	return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY_MS)
 		.toISOString()
 		.slice(0, 10);
+}
+
+/**
+ * The first UTC day with all its events: the backend deletes each event `EVENT_RETENTION_DAYS`
+ * after its own time, so the day before this one is already partly gone.
+ */
+export function firstFullDataDay(today = utcToday()): string {
+	return addDays(today, -(EVENT_RETENTION_DAYS - 1));
 }

@@ -7,12 +7,19 @@ export const TILE_TEXT = {
 	shown: "In table",
 	hidden: "Hidden",
 	noEvents: "No events in this range",
+	/** The chart and the table below say why in full. */
+	deleted: "Already deleted",
 	noWins: "No wins yet",
 } as const;
 
 /** Why a tile shows 0 or —, so an empty range does not read as an error. */
-export function emptyHint(key: MetricKey, summary: StatsTotals): string | null {
-	if (summary.count === 0) return TILE_TEXT.noEvents;
+export function emptyHint(
+	key: MetricKey,
+	summary: StatsTotals,
+	allDeleted = false,
+): string | null {
+	if (summary.count === 0)
+		return allDeleted ? TILE_TEXT.deleted : TILE_TEXT.noEvents;
 	if (key !== "count" && summary.wins === 0) return TILE_TEXT.noWins;
 	return null;
 }
@@ -28,6 +35,8 @@ type Props = {
 	isLoading?: boolean;
 	/** A failed request has no totals: dashes, not «No events» */
 	isError?: boolean;
+	/** The whole range is older than the events the backend keeps. */
+	allDeleted?: boolean;
 };
 
 /** Totals for the range (always shown); each tile is also the switch for its table column (Plausible-style). */
@@ -38,6 +47,7 @@ export function MetricTiles({
 	toggle,
 	isLoading,
 	isError,
+	allDeleted,
 }: Props) {
 	return (
 		<fieldset className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
@@ -46,7 +56,7 @@ export function MetricTiles({
 				const active = selected.includes(key);
 				const value = summary[key];
 				const unknown = isLoading || isError;
-				const hint = unknown ? null : emptyHint(key, summary);
+				const hint = unknown ? null : emptyHint(key, summary, allDeleted);
 				return (
 					<button
 						key={key}

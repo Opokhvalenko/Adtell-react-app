@@ -1,32 +1,6 @@
 import { formatFullCount } from "@/lib/format";
 import { METRIC_KEYS, type MetricKey, type StatRow } from "../types";
 
-/** One chart day added up from its rows; `null` means the metric was not requested. */
-export type StatsSummary = {
-	count: number | null;
-	wins: number | null;
-	/** Average CPM weighted by wins, so a day with one win does not count like a day with a hundred. */
-	cpmAvg: number | null;
-};
-
-export function summarizeStats(rows: StatRow[]): StatsSummary {
-	let count: number | null = null;
-	let wins: number | null = null;
-	let cpmWeighted = 0;
-	let cpmWins = 0;
-
-	for (const row of rows) {
-		if (row.count !== undefined) count = (count ?? 0) + row.count;
-		if (row.wins !== undefined) wins = (wins ?? 0) + row.wins;
-		if (row.cpmAvg != null && row.wins) {
-			cpmWeighted += row.cpmAvg * row.wins;
-			cpmWins += row.wins;
-		}
-	}
-
-	return { count, wins, cpmAvg: cpmWins > 0 ? cpmWeighted / cpmWins : null };
-}
-
 /** "1–25 of 140": the rows shown on this page, or "0 of 0" for an empty table. */
 export function pageRangeLabel(
 	pageIndex: number,

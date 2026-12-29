@@ -1,11 +1,11 @@
-import { ChartLine, Check, Copy, Download, LoaderCircle } from "lucide-react";
+import { Check, Copy, Download, LoaderCircle } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/Button";
 import { EVENT_RETENTION_DAYS } from "@/config/analytics";
 import { formatAbsoluteDate } from "@/lib/format";
 import { GROUP_LABELS } from "../constants/eventNames";
 import { GROUP_KEYS, type GroupKey } from "../types";
-import { addDays, utcToday } from "../utils/dates";
+import { firstFullDataDay } from "../utils/dates";
 import { groupByParam, parseGroupBy, toggleGroupKey } from "../utils/groupBy";
 import { DateRangePicker } from "./DateRangePicker";
 import { FIELD_LABEL } from "./fieldStyles";
@@ -20,13 +20,11 @@ export type ControlsProps = {
 	setGroupBy: (v: string) => void;
 	/** New rows for these filters are on their way: said right under Group by. */
 	updating?: boolean;
-
 	/** The saved-views block; the page owns it, Controls only places it. */
 	savedViews: ReactNode;
 };
 
 export const EXPORT_TEXT = {
-	chartNeedsDay: "The chart needs Group by Day.",
 	needsMetric: "Show at least one metric to export.",
 } as const;
 
@@ -35,31 +33,21 @@ export const GROUP_TEXT = {
 	keepOne: "Keep at least one.",
 } as const;
 
-/** The line under the filters about how long the backend keeps the events Stats reads. */
+/** How long the backend keeps the events Stats reads: the line under the filters, the empty states. */
 export const RETENTION_TEXT = {
 	kept: `Events are kept for ${EVENT_RETENTION_DAYS} days.`,
 	partial: (firstFullDay: string) =>
 		`Data before ${firstFullDay} may be missing or incomplete: events are kept for ${EVENT_RETENTION_DAYS} days.`,
+	deleted: `The events of these dates are already deleted: they are kept for ${EVENT_RETENTION_DAYS} days.`,
 };
-
-/**
- * The first UTC day with all its events: the backend deletes each event `EVENT_RETENTION_DAYS`
- * after its own time, so the day before this one is already partly gone.
- */
-function firstFullDataDay(now = new Date()): string {
-	return addDays(utcToday(now), -(EVENT_RETENTION_DAYS - 1));
-}
 
 type ExportActionsProps = {
 	/** Nothing to export yet (loading, error or no rows). */
 	disabled?: boolean;
-	/** The rows have no day (not grouped by Day): a chart over time has nothing to draw. */
-	noDays?: boolean;
 	/** No metric tile is on: the file would get a column the table does not show. */
 	noMetrics?: boolean;
 	/** The CSV file is being prepared: the button stays focusable and ignores presses. */
 	exporting?: boolean;
-	onOpenChart: () => void;
 	onExportCSV: () => void;
 	onCopyCSV: () => void;
 };
@@ -167,17 +155,13 @@ export function Controls(props: ControlsProps) {
 /** Page-level actions; they sit in the page header next to the title. */
 export function ExportActions({
 	disabled,
-	noDays,
 	noMetrics,
 	exporting,
-	onOpenChart,
 	onExportCSV,
 	onCopyCSV,
 }: ExportActionsProps) {
 	const reasonId = useId();
-	const metricReasonId = useId();
 	// Kept focusable with the reason attached, so keyboard and screen-reader users get it too
-	const chartBlocked = !disabled && Boolean(noDays);
 	const exportBlocked = !disabled && Boolean(noMetrics);
 	// Busy keeps focus on the button (a disabled one would drop it); the press is ignored here
 	const csvBlocked = exportBlocked || Boolean(exporting);
@@ -186,25 +170,13 @@ export function ExportActions({
 			<div className="flex items-center gap-2">
 				<Button
 					size="sm"
-					disabled={disabled}
-					aria-disabled={chartBlocked || undefined}
-					aria-describedby={chartBlocked ? reasonId : undefined}
-					onClick={() => {
-						if (!chartBlocked) onOpenChart();
-					}}
-				>
-					<ChartLine aria-hidden="true" className="size-4" />
-					Chart
-				</Button>
-				<Button
-					size="sm"
 					// Rows going away mid-export (new range, failed refetch) must not drop its focus. If they
 					// are still gone when it ends, the button is disabled then and focus may fall to the
 					// page; the notice line announces the result. Accepted: rare, nothing is lost
 					disabled={disabled && !exporting}
 					aria-disabled={csvBlocked || undefined}
 					aria-busy={exporting || undefined}
-					aria-describedby={exportBlocked ? metricReasonId : undefined}
+					aria-describedby={exportBlocked ? reasonId : undefined}
 					onClick={() => {
 						if (!csvBlocked) onExportCSV();
 					}}
@@ -221,7 +193,7 @@ export function ExportActions({
 					size="icon"
 					disabled={disabled}
 					aria-disabled={exportBlocked || undefined}
-					aria-describedby={exportBlocked ? metricReasonId : undefined}
+					aria-describedby={exportBlocked ? reasonId : undefined}
 					onClick={() => {
 						if (!exportBlocked) onCopyCSV();
 					}}
@@ -232,14 +204,8 @@ export function ExportActions({
 				</Button>
 			</div>
 			{/* Visible on touch too; the line keeps its height, so the header never jumps */}
-			<p className="mt-1 min-h-4 text-xs text-muted">
-				<span id={reasonId}>
-					{chartBlocked ? EXPORT_TEXT.chartNeedsDay : ""}
-				</span>
-				{chartBlocked && exportBlocked ? " " : ""}
-				<span id={metricReasonId}>
-					{exportBlocked ? EXPORT_TEXT.needsMetric : ""}
-				</span>
+			<p id={reasonId} className="mt-1 min-h-4 text-xs text-muted">
+				{exportBlocked ? EXPORT_TEXT.needsMetric : ""}
 			</p>
 		</div>
 	);

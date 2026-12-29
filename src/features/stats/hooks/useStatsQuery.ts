@@ -9,6 +9,21 @@ import { fetchStats, type StatsQuery } from "../api";
  */
 export const shouldRetry = retryUnlessClientError;
 
+type ShownAnswer = {
+	data: unknown;
+	error: unknown;
+	isPlaceholderData: boolean;
+};
+
+/** The last answer was an error: data from before it must not come back while other loads. */
+export function useAfterError(query: ShownAnswer): boolean {
+	const [failed, setFailed] = useState(false);
+	if (query.error) {
+		if (!failed) setFailed(true);
+	} else if (failed && query.data && !query.isPlaceholderData) setFailed(false);
+	return failed;
+}
+
 /** One block of rows. The previous rows stay (`waiting`) until the asked ones come. */
 export function useStatsQuery(q: StatsQuery, block: number) {
 	const query = useQuery({
@@ -28,12 +43,7 @@ export function useStatsQuery(q: StatsQuery, block: number) {
 		retry: shouldRetry,
 	});
 	const waiting = query.isPlaceholderData;
-
-	/** The last answer was an error: rows from before it must not come back while others load. */
-	const [failed, setFailed] = useState(false);
-	if (query.error) {
-		if (!failed) setFailed(true);
-	} else if (failed && query.data && !waiting) setFailed(false);
+	const failed = useAfterError(query);
 
 	// The step back from a page that is gone: its empty block is not «No data»
 	const isEmptyBlock =
