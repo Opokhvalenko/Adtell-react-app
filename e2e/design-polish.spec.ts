@@ -334,6 +334,11 @@ test.describe("touch targets are 44 px on a touch screen (DES14-13)", () => {
 				await expect(
 					main.getByRole("button", { name: "Next page" }),
 				).toBeVisible();
+				if (width === PHONE_WIDTH)
+					await main.getByRole("button", { name: "Filters" }).click();
+				await expect(
+					main.getByRole("textbox", { name: "Creative ID" }),
+				).toBeVisible();
 				expect(
 					tooSmall(
 						await targets(

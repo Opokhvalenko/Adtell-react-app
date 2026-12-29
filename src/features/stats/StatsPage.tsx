@@ -7,6 +7,7 @@ import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { type StatsQuery, statsErrorMessage, statsQueryKey } from "./api";
 import { Controls, ExportActions } from "./components/Controls";
 import { MetricTiles } from "./components/MetricTiles";
+import { PhoneFilters } from "./components/PhoneFilters";
 import { SavedViewsControls } from "./components/SavedViewsControls";
 import { StatsChart } from "./components/StatsChart";
 import { StatsTable } from "./components/StatsTable";
@@ -291,7 +292,11 @@ export default function StatsPage() {
 							onLoad={applyView}
 						/>
 					}
-					filters={<ValueFilters filters={filters} onChange={changeFilters} />}
+					filters={
+						<PhoneFilters filters={filters}>
+							<ValueFilters filters={filters} onChange={changeFilters} />
+						</PhoneFilters>
+					}
 				/>
 
 				<StatsChart

@@ -18,6 +18,8 @@ const PHONE = { width: 375, height: 740 };
 /** Between the two phones, as many Android phones are. */
 const ANDROID_PHONE = { width: 360, height: 740 };
 const TABLET = { width: 768, height: 1024 };
+/** The widest screen that still counts as a phone. */
+const PHONE_EDGE = { width: 639, height: 800 };
 /** The narrowest screen with a table; below it rows are cards. */
 const SM_EDGE = { width: 640, height: 800 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -56,6 +58,9 @@ async function openStats(page: Page, api: ApiMock): Promise<void> {
 	await page.goto("/stats");
 	await expect(shown(page, "Ad failed to show")).toBeVisible();
 }
+
+const filtersButton = (page: Page) =>
+	page.getByRole("button", { name: /^Filters/ });
 
 /** Scrolls `target` to the top of the screen, as a reader does before tapping its controls. */
 async function scrollToTop(target: Locator): Promise<void> {
@@ -176,11 +181,14 @@ test.describe("Stats", () => {
 		}) => {
 			await page.setViewportSize(size);
 			await openStats(page, api);
+			const isPhone = size === PHONE;
+			if (isPhone) await filtersButton(page).click();
 			const blocks = [
 				page.getByRole("button", { name: "CSV", exact: true }),
 				page.getByRole("button", { name: /^Events/, pressed: true }),
 				page.getByRole("combobox", { name: "Saved views" }),
 				page.getByRole("button", { name: /Dates \(UTC\)/ }),
+				...(isPhone ? [filtersButton(page)] : []),
 				page.getByRole("combobox", { name: "Adapter" }),
 				page.getByRole("group", { name: "Group by" }),
 				page.getByRole("region", { name: "Day by day" }),
@@ -320,13 +328,14 @@ test.describe("Stats", () => {
 		await expect(from).toHaveAttribute("aria-invalid", "true");
 	});
 
-	for (const size of [SMALL_PHONE, PHONE, { width: 768, height: 1024 }]) {
+	for (const size of [SMALL_PHONE, PHONE, TABLET]) {
 		test(`at ${size.width} px the longest filter message moves nothing and fits`, async ({
 			page,
 			api,
 		}) => {
 			await page.setViewportSize(size);
 			await openStats(page, api);
+			if (size !== TABLET) await filtersButton(page).click();
 			const before = await frame(page).evaluate(
 				(el) => el.getBoundingClientRect().top + window.scrollY,
 			);
@@ -344,6 +353,70 @@ test.describe("Stats", () => {
 			expect((await overflow(page)).pageOverflow).toBeLessThanOrEqual(0);
 		});
 	}
+
+	for (const size of [SMALL_PHONE, PHONE, PHONE_EDGE]) {
+		test(`at ${size.width} px the filters stand behind one button that counts them`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openStats(page, api);
+			const button = filtersButton(page);
+			// By the label's text: a hidden field has no role to be found by
+			const label = page.locator("label");
+			const adapter = label.filter({ hasText: /^Adapter/ }).locator("select");
+			const from = label.filter({ hasText: /^CPM from/ }).locator("input");
+			await expect(button).toHaveText("Filters");
+			for (const field of [adapter, from]) {
+				await expect(field).toHaveCount(1);
+				await expect(field).toBeHidden();
+			}
+			// Closed fields are no stops of the Tab key: the next one is in Group by
+			await button.focus();
+			await page.keyboard.press("Tab");
+			await expect(
+				page
+					.getByRole("group", { name: "Group by" })
+					.getByRole("button")
+					.first(),
+			).toBeFocused();
+
+			await button.press("Enter");
+			await expect(button).toBeFocused();
+			await expect(button).toHaveAttribute("aria-expanded", "true");
+			await expect(from).toBeVisible();
+			expect((await overflow(page)).pageOverflow).toBeLessThanOrEqual(0);
+			await adapter.selectOption({ label: "AdTell ad" });
+			await from.fill("0");
+			await button.click();
+			await expect(button).toHaveText("Filters (2)");
+			await expect(adapter).toBeHidden();
+		});
+	}
+
+	test("a phone turned on its side shows the filters without the button and loses no text", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(PHONE);
+		await openStats(page, api);
+		await filtersButton(page).click();
+		const id = page.getByRole("textbox", { name: "Creative ID" });
+		await id.fill("42");
+		await filtersButton(page).click();
+		await expect(id).toBeHidden();
+		await page.setViewportSize(SM_EDGE);
+		await expect(filtersButton(page)).toBeHidden();
+		await expect(id).toHaveValue("42");
+		for (const field of [
+			page.getByRole("combobox", { name: "Event" }),
+			page.getByRole("combobox", { name: "Adapter" }),
+			id,
+			page.getByRole("textbox", { name: "CPM from" }),
+			page.getByRole("textbox", { name: "CPM to" }),
+		])
+			await expect(field).toBeVisible();
+	});
 
 	test("at 375 px «Updating…» is on screen and the old rows stay while new rows are on their way", async ({
 		page,
