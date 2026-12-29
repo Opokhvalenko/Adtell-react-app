@@ -92,6 +92,14 @@ describe("tables of a story", () => {
 		expect(td).toHaveAttribute("rowspan", span);
 	});
 
+	it("reads each span from its own attribute", () => {
+		const td = show(
+			'<table><tr><td colspan="2" rowspan="3">a</td></tr></table>',
+		).querySelector("td");
+		expect(td).toHaveAttribute("colspan", "2");
+		expect(td).toHaveAttribute("rowspan", "3");
+	});
+
 	it.each([
 		"",
 		"0",

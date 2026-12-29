@@ -148,6 +148,110 @@ test("a picture next to a long word in a table stays visible", async ({
 	expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
 });
 
+/** The browser draws a gradient with a noise of one step. */
+const NOISE = 2;
+
+/** Brightness (0–255) of the page at the given points, read from a screenshot. */
+async function brightness(page: Page, points: { x: number; y: number }[]) {
+	const shot = await page.screenshot({ fullPage: true });
+	return page.evaluate(
+		async ({ bytes, points }) => {
+			const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+			const scale = image.width / document.documentElement.clientWidth;
+			const canvas = new OffscreenCanvas(image.width, image.height);
+			const context = canvas.getContext("2d");
+			context?.drawImage(image, 0, 0);
+			return points.map(({ x, y }) => {
+				const [r = 0, g = 0, b = 0] =
+					context?.getImageData(
+						Math.round(x * scale),
+						Math.round(y * scale),
+						1,
+						1,
+					).data ?? [];
+				return (r + g + b) / 3;
+			});
+		},
+		{ bytes: [...shot], points },
+	);
+}
+
+test("the side shadow of a tall table is even from top to bottom", async ({
+	page,
+	api,
+}) => {
+	const ROWS = 24;
+	const EDGE = 3;
+	const VISIBLE = 10;
+	await page.setViewportSize(PHONE);
+	await openStory(
+		page,
+		api,
+		`<table>${`<tr><td>Row</td><td>${HASH}</td></tr>`.repeat(ROWS)}</table>`,
+	);
+	// Only the frame's background is compared; halfway, both sides have more to scroll
+	const box = await page
+		.getByRole("group", { name: "Table" })
+		.evaluate((el) => {
+			el.querySelector("table")?.style.setProperty("opacity", "0");
+			el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+			const { left, right, top, bottom } = el.getBoundingClientRect();
+			return { left, right, top: top + scrollY, bottom: bottom + scrollY };
+		});
+	const middle = (box.top + box.bottom) / 2;
+	for (const x of [box.left + EDGE, box.right - EDGE]) {
+		const [plain = 0, center = 0, top = 0, bottom = 0] = await brightness(
+			page,
+			[
+				{ x: (box.left + box.right) / 2, y: middle },
+				{ x, y: middle },
+				{ x, y: box.top + EDGE },
+				{ x, y: box.bottom - EDGE },
+			],
+		);
+		expect(Math.abs(plain - center)).toBeGreaterThan(VISIBLE);
+		expect(Math.abs(top - center)).toBeLessThanOrEqual(NOISE);
+		expect(Math.abs(bottom - center)).toBeLessThanOrEqual(NOISE);
+	}
+});
+
+test.describe("on a dense screen", () => {
+	test.use({ deviceScaleFactor: 2 });
+
+	test("a table that fits shows no line of shadow at its corners", async ({
+		page,
+		api,
+	}) => {
+		/** Where the frame starts decides how the browser rounds its layers. */
+		const SHIFTS = [0, 0.25, 0.5, 0.75];
+		const AROUND = [-1, -0.5, 0, 0.5, 1];
+		await page.setViewportSize(PHONE);
+		await openStory(page, api, `<table>${CELLS}</table>`);
+		const table = page.locator(".prose table");
+		for (const shift of SHIFTS) {
+			const box = await table.evaluate((el, px) => {
+				const frame = el.parentElement ?? el;
+				el.style.opacity = "0";
+				// Not a margin: it would collapse with the paragraph's and move nothing
+				frame.style.position = "relative";
+				frame.style.top = `${px}px`;
+				const { left, right, top, bottom } = frame.getBoundingClientRect();
+				return { left, right, top: top + scrollY, bottom: bottom + scrollY };
+			}, shift);
+			const points = [box.left + 1, box.right - 1].flatMap((x) =>
+				[box.top, box.bottom].flatMap((y) =>
+					AROUND.map((step) => ({ x, y: y + step })),
+				),
+			);
+			const seen = await brightness(page, points);
+			expect(
+				Math.max(...seen) - Math.min(...seen),
+				`shifted by ${shift} px`,
+			).toBeLessThanOrEqual(NOISE);
+		}
+	});
+});
+
 for (const scheme of ["light", "dark"] as const) {
 	test.describe(`${scheme} theme`, () => {
 		test.use({ colorScheme: scheme });
