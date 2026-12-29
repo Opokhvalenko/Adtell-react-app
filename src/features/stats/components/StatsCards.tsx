@@ -10,7 +10,7 @@ import { FIELD, FIELD_LABEL } from "./fieldStyles";
 
 export const SORT_TEXT = {
 	label: "Sort by",
-	/** The order the API sends the rows in. */
+	/** The order the rows come in: by Day or Hour, newest first while all of them are loaded. */
 	none: "Default order",
 } as const;
 

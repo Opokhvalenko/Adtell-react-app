@@ -145,7 +145,7 @@ describe("Stats rows on a phone", () => {
 		expect(linesOf(cards()[0])).toEqual(["Event: Bid won"]);
 	});
 
-	it("sorts numbers from the largest, text from A, and back to the API's order", () => {
+	it("sorts numbers from the largest, text from A, and back to the given order", () => {
 		render(<Rows data={[row("beta", 5), row("Alpha", 1), row("gamma", 10)]} />);
 		expect(sortList()).toHaveDisplayValue(SORT_TEXT.none);
 		expect(adapters()).toEqual(["beta", "Alpha", "gamma"]);

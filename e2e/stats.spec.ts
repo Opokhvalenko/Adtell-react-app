@@ -215,6 +215,27 @@ test.describe("Stats", () => {
 		expect(frameOverflow).toBeLessThanOrEqual(0);
 	});
 
+	for (const size of [PHONE, DESKTOP]) {
+		test(`at ${size.width} px the newest day comes first`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await signIn(page, api);
+			const row = { event: "bidWon", adapter: "adtell", wins: 1, cpmAvg: 1 };
+			api.set(STATS, {
+				status: HTTP_OK,
+				body: statsAnswer([
+					{ ...row, day: "2026-12-12", count: 1 },
+					{ ...row, day: "2026-12-13", count: 2 },
+				]),
+			});
+			await page.goto("/stats");
+			const days = frame(page).getByText(/^1[23] Dec 2026$/);
+			await expect(days).toHaveText(["13 Dec 2026", "12 Dec 2026"]);
+		});
+	}
+
 	test("shows names in words and asks again after a Group by click", async ({
 		page,
 		api,
