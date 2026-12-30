@@ -73,6 +73,10 @@ g.IntersectionObserver = MockIntersectionObserver;
 
 // jsdom only prints «Not implemented» here; the router scrolls on every page change
 g.scrollTo = () => {};
+// jsdom has no layout and no such method; what it does to a page is checked in e2e
+if (typeof Element !== "undefined") {
+	Element.prototype.scrollIntoView = () => {};
+}
 
 if (typeof g.ResizeObserver === "undefined") {
 	g.ResizeObserver = MockResizeObserver;

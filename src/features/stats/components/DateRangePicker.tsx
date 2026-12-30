@@ -1,8 +1,8 @@
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { formatDayRange, formatFullDate, formatMonthYear } from "@/lib/format";
-import { utcToday } from "../utils/dates";
+import { addDays, firstFullDataDay, utcToday } from "../utils/dates";
 import { FIELD, FIELD_LABEL } from "./fieldStyles";
 
 export const DATE_RANGE_TEXT = {
@@ -15,59 +15,258 @@ export const DATE_RANGE_TEXT = {
 	today: "Today",
 	yesterday: "Yesterday",
 	last7: "Last 7 days",
-	last14: "Last 14 days",
-	last30: "Last 30 days",
-	thisMonth: "This Month",
-	lastMonth: "Last Month",
 	cancel: "Cancel",
 	apply: "Apply",
 } as const;
 
-const ICON_BUTTON =
-	"flex size-8 pointer-coarse:size-11 items-center justify-center rounded-control text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+/** Both ends are `YYYY-MM-DD` UTC days, which compare as dates. */
+type Range = { from: string; to: string };
 
-function parseYMD(s: string) {
-	const [y, m, d] = s.split("-").map(Number);
-	return new Date(y, (m || 1) - 1, d || 1);
+const PRESETS = [
+	{ label: DATE_RANGE_TEXT.today, from: 0, to: 0 },
+	{ label: DATE_RANGE_TEXT.yesterday, from: -1, to: -1 },
+	{ label: DATE_RANGE_TEXT.last7, from: -6, to: 0 },
+];
+
+const monthOf = (day: string) => day.slice(0, 7);
+const firstDayOf = (month: string) => `${month}-01`;
+const previousMonth = (month: string) =>
+	monthOf(addDays(firstDayOf(month), -1));
+const nextMonth = (month: string) => monthOf(addDays(firstDayOf(month), 31));
+
+/** The range if each of its days still has all its events; other days cannot be chosen. */
+function offered(range: Range | null): Range | null {
+	const fits =
+		range && range.from >= firstFullDataDay() && range.to <= utcToday();
+	return fits ? range : null;
 }
-/** Presets start from the current UTC day: the statistics are grouped by UTC day. */
-const utcTodayAsCalendarDate = () => parseYMD(utcToday());
 
-function toYMD(d: Date) {
-	const yyyy = d.getFullYear();
-	const mm = `${d.getMonth() + 1}`.padStart(2, "0");
-	const dd = `${d.getDate()}`.padStart(2, "0");
-	return `${yyyy}-${mm}-${dd}`;
+/** The month an opened calendar shows. */
+const startMonth = (range: Range) =>
+	monthOf(offered(range)?.from ?? utcToday());
+
+/** The days of a month and how many cells stand empty before the 1st, Monday first. */
+function monthGrid(month: string): { empty: number; days: string[] } {
+	const first = firstDayOf(month);
+	const days: string[] = [];
+	for (let day = first; monthOf(day) === month; day = addDays(day, 1))
+		days.push(day);
+	return { empty: (new Date(first).getUTCDay() + 6) % 7, days };
 }
 
-/** A day of the shown month, or an empty cell before the 1st or after the last day. */
-type Cell = { key: string; date: Date } | { key: string; date: null };
-
-function DayCell({
-	date,
-	inRange,
-	onPick,
+function MonthArrow({
+	label,
+	Icon,
+	off,
+	onPress,
 }: {
-	date: Date;
-	inRange: boolean;
-	onPick: (d: Date) => void;
+	label: string;
+	Icon: typeof ChevronLeft;
+	off: boolean;
+	onPress: () => void;
 }) {
 	return (
 		<button
 			type="button"
-			onClick={() => onPick(date)}
-			aria-pressed={inRange}
-			aria-label={formatFullDate(toYMD(date)) ?? toYMD(date)}
-			className={[
-				"h-9 pointer-coarse:h-11 rounded-control text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-				inRange
-					? "bg-accent-solid font-medium text-on-accent"
-					: "text-fg hover:bg-surface-2",
-			].join(" ")}
+			// Not `disabled`: the last month is reached with this button, and it keeps the focus
+			aria-disabled={off || undefined}
+			onClick={() => {
+				if (!off) onPress();
+			}}
+			aria-label={label}
+			className="flex size-8 pointer-coarse:size-11 items-center justify-center rounded-control text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
 		>
-			{date.getDate()}
+			<Icon aria-hidden="true" className="size-4" />
 		</button>
 	);
+}
+
+/** The month on screen with an arrow to each side; only months with an offered day. */
+function MonthBar({
+	month,
+	onMonth,
+}: {
+	month: string;
+	onMonth: (month: string) => void;
+}) {
+	const first = firstDayOf(month);
+	return (
+		<div className="mb-3 flex items-center justify-between">
+			<MonthArrow
+				label={DATE_RANGE_TEXT.previousMonth}
+				Icon={ChevronLeft}
+				off={month <= monthOf(firstFullDataDay())}
+				onPress={() => onMonth(previousMonth(month))}
+			/>
+			<div className="text-sm font-semibold text-fg">
+				{/* From the calendar day's own text: no zone or browser language can shift it */}
+				{formatMonthYear(first) ?? month}
+			</div>
+			<MonthArrow
+				label={DATE_RANGE_TEXT.nextMonth}
+				Icon={ChevronRight}
+				off={month >= monthOf(utcToday())}
+				onPress={() => onMonth(nextMonth(month))}
+			/>
+		</div>
+	);
+}
+
+function DayCell({
+	day,
+	inRange,
+	onPick,
+}: {
+	day: string;
+	inRange: boolean;
+	onPick: (day: string) => void;
+}) {
+	return (
+		<button
+			type="button"
+			onClick={() => onPick(day)}
+			disabled={!offered({ from: day, to: day })}
+			aria-pressed={inRange}
+			aria-label={formatFullDate(day) ?? day}
+			className={[
+				"h-9 pointer-coarse:h-11 rounded-control text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40",
+				inRange
+					? "bg-accent-solid font-medium text-on-accent"
+					: "text-fg enabled:hover:bg-surface-2",
+			].join(" ")}
+		>
+			{Number(day.slice(8))}
+		</button>
+	);
+}
+
+function MonthDays({
+	month,
+	chosen,
+	onPick,
+}: {
+	month: string;
+	chosen: Range | null;
+	onPick: (day: string) => void;
+}) {
+	const { empty, days } = monthGrid(month);
+	return (
+		<>
+			<div className="mb-1 grid grid-cols-7 gap-1 text-center text-xs text-muted">
+				{DATE_RANGE_TEXT.weekdays.map((d) => (
+					<div key={d}>{d}</div>
+				))}
+			</div>
+			<div className="grid grid-cols-7 gap-1 text-center">
+				{DATE_RANGE_TEXT.weekdays.slice(0, empty).map((d) => (
+					<div key={d} />
+				))}
+				{days.map((day) => (
+					<DayCell
+						key={day}
+						day={day}
+						inRange={chosen !== null && day >= chosen.from && day <= chosen.to}
+						onPick={onPick}
+					/>
+				))}
+			</div>
+		</>
+	);
+}
+
+/** The open calendar. It starts from the applied range and forgets its own choice when closed. */
+function Calendar({
+	from,
+	to,
+	onApply,
+	onCancel,
+}: Range & { onApply: (range: Range) => void; onCancel: () => void }) {
+	const ref = useRef<HTMLDivElement>(null);
+	const [draft, setDraft] = useState<Range | null>({ from, to });
+	/** The first click picks the start day, the second one the end of the range. */
+	const [pickingEnd, setPickingEnd] = useState(false);
+	// Checked on each render: past UTC midnight the first day of a choice may be gone
+	const chosen = offered(draft);
+	const [month, setMonth] = useState(() => startMonth({ from, to }));
+
+	// The browser's Back changes the applied range under an open calendar
+	useEffect(() => {
+		setDraft({ from, to });
+		setPickingEnd(false);
+		setMonth(startMonth({ from, to }));
+	}, [from, to]);
+
+	// Just far enough to show «Apply» too; nothing moves when the calendar already fits
+	useLayoutEffect(() => {
+		ref.current?.scrollIntoView({ block: "nearest" });
+	}, []);
+
+	function pickDay(day: string) {
+		const start = offered(draft)?.from;
+		if (!pickingEnd || !start) {
+			setDraft({ from: day, to: day });
+			setPickingEnd(true);
+			return;
+		}
+		setDraft(day < start ? { from: day, to: start } : { from: start, to: day });
+		setPickingEnd(false);
+	}
+
+	/** Checked at the press too: the day may have changed since the calendar was drawn. */
+	function apply() {
+		const range = offered(draft);
+		if (range) onApply(range);
+		else setDraft(null);
+	}
+
+	return (
+		<div
+			ref={ref}
+			role="dialog"
+			aria-label={DATE_RANGE_TEXT.dialog}
+			tabIndex={-1}
+			// The margins keep it off the sticky page header and the screen's edge; a lower screen
+			// scrolls the calendar inside itself
+			className="absolute inset-x-0 z-20 mt-2 max-h-[calc(100dvh-4.5rem)] scroll-mt-16 scroll-mb-2 overflow-y-auto rounded-card border border-border bg-surface p-3 shadow-card sm:right-auto sm:w-80"
+		>
+			<MonthBar month={month} onMonth={setMonth} />
+			<MonthDays month={month} chosen={chosen} onPick={pickDay} />
+
+			<div className="mt-3 flex flex-wrap gap-1 border-t border-border pt-3">
+				{PRESETS.map((preset) => (
+					<button
+						key={preset.label}
+						type="button"
+						className="h-8 pointer-coarse:h-11 rounded-control px-2 text-sm text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+						onClick={() => {
+							const today = utcToday();
+							onApply({
+								from: addDays(today, preset.from),
+								to: addDays(today, preset.to),
+							});
+						}}
+					>
+						{preset.label}
+					</button>
+				))}
+			</div>
+
+			<div className="mt-3 flex justify-end gap-2">
+				<Button size="sm" onClick={onCancel}>
+					{DATE_RANGE_TEXT.cancel}
+				</Button>
+				<Button variant="primary" size="sm" disabled={!chosen} onClick={apply}>
+					{DATE_RANGE_TEXT.apply}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+/** Focus alone may leave the button behind the sticky header that opening scrolled it under. */
+function focusInView(button: HTMLButtonElement | null) {
+	button?.focus();
+	button?.scrollIntoView({ block: "nearest" });
 }
 
 export function DateRangePicker({
@@ -75,9 +274,7 @@ export function DateRangePicker({
 	to,
 	onChange,
 	describedBy,
-}: {
-	from: string;
-	to: string;
+}: Range & {
 	onChange: (f: string, t: string) => void;
 	/** Id of the line that explains the chosen range. */
 	describedBy: string;
@@ -85,40 +282,27 @@ export function DateRangePicker({
 	const rootRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const [open, setOpen] = useState(false);
-	/** The first click picks the start day, the second one the end of the range. */
-	const [picking, setPicking] = useState<"start" | "end">("start");
 	const labelId = useId();
 	const valueId = useId();
 
-	const [cursor, setCursor] = useState<Date>(() => parseYMD(from));
-	const [start, setStart] = useState<Date>(() => parseYMD(from));
-	const [end, setEnd] = useState<Date>(() => parseYMD(to));
+	/** The pressed button goes away with the calendar, and focus would fall to the body. */
+	function closeToTrigger() {
+		setOpen(false);
+		focusInView(triggerRef.current);
+	}
 
 	useEffect(() => {
-		const s = parseYMD(from);
-		const e = parseYMD(to);
-		setStart(s);
-		setEnd(e);
-		setCursor(s);
-	}, [from, to]);
-
-	// Latest `discard` for the document listeners, without re-adding them on every render
-	const discardRef = useRef(discard);
-	useEffect(() => {
-		discardRef.current = discard;
-	});
-
-	useEffect(() => {
+		if (!open) return;
+		// A click outside closes it and leaves the focus alone: it goes to what was clicked
 		function onDoc(e: MouseEvent) {
-			if (!open) return;
 			const el = rootRef.current;
 			if (el && e.target instanceof Node && !el.contains(e.target))
-				discardRef.current();
+				setOpen(false);
 		}
 		function onKey(e: KeyboardEvent) {
-			if (!open || e.key !== "Escape") return;
-			discardRef.current();
-			triggerRef.current?.focus();
+			if (e.key !== "Escape") return;
+			setOpen(false);
+			focusInView(triggerRef.current);
 		}
 		document.addEventListener("mousedown", onDoc);
 		document.addEventListener("keydown", onKey);
@@ -127,141 +311,6 @@ export function DateRangePicker({
 			document.removeEventListener("keydown", onKey);
 		};
 	}, [open]);
-
-	const grid: Cell[] = useMemo(() => {
-		const y = cursor.getFullYear();
-		const m = cursor.getMonth();
-		const first = new Date(y, m, 1);
-		const startIdx = (first.getDay() + 6) % 7;
-		const daysInMonth = new Date(y, m + 1, 0).getDate();
-		const cells: Cell[] = [];
-
-		for (let i = 0; i < startIdx; i++) {
-			const dt = new Date(y, m, 1 - (startIdx - i));
-			cells.push({ date: null, key: `lead-${dt.toDateString()}` });
-		}
-
-		for (let d = 1; d <= daysInMonth; d++) {
-			const dt = new Date(y, m, d);
-			cells.push({ date: dt, key: `day-${toYMD(dt)}` });
-		}
-
-		const tail = (7 - (cells.length % 7)) % 7;
-		for (let i = 0; i < tail; i++) {
-			const dt = new Date(y, m + 1, i + 1);
-			cells.push({ date: null, key: `tail-${dt.toDateString()}` });
-		}
-		return cells;
-	}, [cursor]);
-
-	// The app's one date format; raw days if a value is not a real day
-	const label = formatDayRange(from, to) ?? `${from} – ${to}`;
-
-	const presets: Array<{ label: string; calc: () => [Date, Date] }> = [
-		{
-			label: DATE_RANGE_TEXT.today,
-			calc: () => {
-				const d = utcTodayAsCalendarDate();
-				return [d, d];
-			},
-		},
-		{
-			label: DATE_RANGE_TEXT.yesterday,
-			calc: () => {
-				const d = utcTodayAsCalendarDate();
-				d.setDate(d.getDate() - 1);
-				return [d, d];
-			},
-		},
-		{
-			label: DATE_RANGE_TEXT.last7,
-			calc: () => {
-				const e = utcTodayAsCalendarDate();
-				const s = utcTodayAsCalendarDate();
-				s.setDate(s.getDate() - 6);
-				return [s, e];
-			},
-		},
-		{
-			label: DATE_RANGE_TEXT.last14,
-			calc: () => {
-				const e = utcTodayAsCalendarDate();
-				const s = utcTodayAsCalendarDate();
-				s.setDate(s.getDate() - 13);
-				return [s, e];
-			},
-		},
-		{
-			label: DATE_RANGE_TEXT.last30,
-			calc: () => {
-				const e = utcTodayAsCalendarDate();
-				const s = utcTodayAsCalendarDate();
-				s.setDate(s.getDate() - 29);
-				return [s, e];
-			},
-		},
-		{
-			label: DATE_RANGE_TEXT.thisMonth,
-			calc: () => {
-				const n = utcTodayAsCalendarDate();
-				const s = new Date(n.getFullYear(), n.getMonth(), 1);
-				const e = new Date(n.getFullYear(), n.getMonth() + 1, 0);
-				return [s, e];
-			},
-		},
-		{
-			label: DATE_RANGE_TEXT.lastMonth,
-			calc: () => {
-				const n = utcTodayAsCalendarDate();
-				const s = new Date(n.getFullYear(), n.getMonth() - 1, 1);
-				const e = new Date(n.getFullYear(), n.getMonth(), 0);
-				return [s, e];
-			},
-		},
-	];
-
-	function pickDay(d: Date) {
-		if (picking === "start") {
-			setStart(d);
-			setEnd(d);
-			setPicking("end");
-			return;
-		}
-		if (d < start) {
-			setEnd(start);
-			setStart(d);
-		} else {
-			setEnd(d);
-		}
-		setPicking("start");
-	}
-
-	/**
-	 * Back to the applied range: used by Cancel, Escape and a click outside. It leaves focus alone,
-	 * because a click outside gives it to what was clicked.
-	 */
-	function discard() {
-		setStart(parseYMD(from));
-		setEnd(parseYMD(to));
-		setCursor(parseYMD(from));
-		setPicking("start");
-		setOpen(false);
-	}
-
-	function applyRange(s: Date, e: Date) {
-		onChange(toYMD(s), toYMD(e));
-		setPicking("start");
-		setOpen(false);
-		// The pressed button goes away with the calendar, and focus would fall to the body
-		triggerRef.current?.focus();
-	}
-
-	function cancel() {
-		discard();
-		triggerRef.current?.focus();
-	}
-
-	const isInRange = (d: Date) => d >= start && d <= end;
 
 	return (
 		<div ref={rootRef} className="relative w-full sm:w-72">
@@ -276,8 +325,8 @@ export function DateRangePicker({
 				aria-labelledby={`${labelId} ${valueId}`}
 				aria-describedby={describedBy}
 				ref={triggerRef}
-				onClick={() => (open ? discard() : setOpen(true))}
-				// The margin keeps it below the sticky page header when focus scrolls back to it
+				onClick={() => setOpen(!open)}
+				// The margin keeps it below the sticky page header when it is scrolled back to
 				className={`${FIELD} flex scroll-mt-24 items-center gap-2 text-left tabular-nums`}
 			>
 				<CalendarDays
@@ -285,98 +334,21 @@ export function DateRangePicker({
 					className="size-4 shrink-0 text-muted"
 				/>
 				<span id={valueId} className="truncate">
-					{label}
+					{/* The app's one date format; raw days if a value is not a real day */}
+					{formatDayRange(from, to) ?? `${from} – ${to}`}
 				</span>
 			</button>
 
 			{open && (
-				<div
-					role="dialog"
-					aria-label={DATE_RANGE_TEXT.dialog}
-					tabIndex={-1}
-					className="absolute inset-x-0 z-20 mt-2 rounded-card border border-border bg-surface p-3 shadow-card sm:right-auto sm:w-80"
-				>
-					<div className="mb-3 flex items-center justify-between">
-						<button
-							type="button"
-							className={ICON_BUTTON}
-							onClick={() =>
-								setCursor(
-									new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1),
-								)
-							}
-							aria-label={DATE_RANGE_TEXT.previousMonth}
-						>
-							<ChevronLeft aria-hidden="true" className="size-4" />
-						</button>
-						<div className="text-sm font-semibold text-fg">
-							{/* From the calendar day's own text: no zone or browser language can shift it */}
-							{formatMonthYear(toYMD(cursor)) ?? toYMD(cursor)}
-						</div>
-						<button
-							type="button"
-							className={ICON_BUTTON}
-							onClick={() =>
-								setCursor(
-									new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1),
-								)
-							}
-							aria-label={DATE_RANGE_TEXT.nextMonth}
-						>
-							<ChevronRight aria-hidden="true" className="size-4" />
-						</button>
-					</div>
-
-					<div className="mb-1 grid grid-cols-7 gap-1 text-center text-xs text-muted">
-						{DATE_RANGE_TEXT.weekdays.map((d) => (
-							<div key={d}>{d}</div>
-						))}
-					</div>
-
-					<div className="grid grid-cols-7 gap-1 text-center">
-						{grid.map((cell) =>
-							cell.date ? (
-								<DayCell
-									key={cell.key}
-									date={cell.date}
-									inRange={isInRange(cell.date)}
-									onPick={pickDay}
-								/>
-							) : (
-								<div key={cell.key} />
-							),
-						)}
-					</div>
-
-					<div className="mt-3 grid grid-cols-2 gap-1 border-t border-border pt-3">
-						{presets.map((p) => (
-							<button
-								key={p.label}
-								type="button"
-								className="h-8 pointer-coarse:h-11 rounded-control px-2 text-left text-sm text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-								onClick={() => {
-									const [s, e] = p.calc();
-									applyRange(s, e);
-								}}
-							>
-								{p.label}
-							</button>
-						))}
-					</div>
-
-					<div className="mt-3 flex justify-end gap-2">
-						<Button size="sm" onClick={cancel}>
-							{DATE_RANGE_TEXT.cancel}
-						</Button>
-						<Button
-							variant="primary"
-							size="sm"
-							onClick={() => applyRange(start, end)}
-						>
-							{DATE_RANGE_TEXT.apply}
-						</Button>
-					</div>
-				</div>
+				<Calendar
+					from={from}
+					to={to}
+					onApply={(range) => {
+						onChange(range.from, range.to);
+						closeToTrigger();
+					}}
+					onCancel={closeToTrigger}
+				/>
 			)}
 		</div>
 	);

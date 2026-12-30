@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENT_RETENTION_DAYS } from "@/config/analytics";
 import { withTimeZone } from "@/test/withTimeZone";
 import {
@@ -35,6 +35,13 @@ const dayName = (day: number) =>
 const trigger = () => screen.getByRole("button", { name: /Dates \(UTC\)/ });
 
 describe("date range picker", () => {
+	// 1 to 8 December can be chosen
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-08T12:00:00Z"));
+	});
+	afterEach(() => vi.useRealTimers());
+
 	it("names the trigger with the chosen range", () => {
 		setup();
 		expect(trigger()).toHaveAccessibleName("Dates (UTC) 1 Dec – 3 Dec 2026");
@@ -82,12 +89,12 @@ describe("date range picker", () => {
 	it("picks a range with two clicks, in any order", () => {
 		const props = setup();
 		fireEvent.click(trigger());
-		fireEvent.click(screen.getByRole("button", { name: dayName(10) }));
+		fireEvent.click(screen.getByRole("button", { name: dayName(8) }));
 		fireEvent.click(screen.getByRole("button", { name: dayName(5) }));
 		fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 		expect(props.setRange).toHaveBeenCalledExactlyOnceWith(
 			"2026-12-05",
-			"2026-12-10",
+			"2026-12-08",
 		);
 	});
 
@@ -114,10 +121,10 @@ describe("date range picker", () => {
 	it("forgets a half-picked range when closed with its own button", () => {
 		setup();
 		fireEvent.click(trigger());
-		fireEvent.click(screen.getByRole("button", { name: dayName(20) }));
+		fireEvent.click(screen.getByRole("button", { name: dayName(7) }));
 		fireEvent.click(trigger());
 		fireEvent.click(trigger());
-		expect(screen.getByRole("button", { name: dayName(20) })).toHaveAttribute(
+		expect(screen.getByRole("button", { name: dayName(7) })).toHaveAttribute(
 			"aria-pressed",
 			"false",
 		);
@@ -181,7 +188,7 @@ describe("retention hint", () => {
 			"2026-12-09T12:00:00Z",
 			RETENTION_TEXT.partial("2 Dec 2026"),
 		],
-	])("treats This Month as %s", (_case, now, text) => {
+	])("says a month up to its end is %s", (_case, now, text) => {
 		setupAt(new Date(now), { from: "2026-12-01", to: "2026-12-31" });
 		expect(hint()).toHaveTextContent(text);
 	});

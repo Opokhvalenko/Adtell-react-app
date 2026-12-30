@@ -1049,7 +1049,7 @@ describe("StatsPage CSV export", () => {
 		const [, pressedAgain] = await exportSent(2);
 		expect(pressedAgain.get("from")).not.toBe(pressed.get("from"));
 		fireEvent.click(screen.getByRole("button", { name: /Dates \(UTC\)/ }));
-		fireEvent.click(screen.getByRole("button", { name: "Last 30 days" }));
+		fireEvent.click(screen.getByRole("button", { name: "Yesterday" }));
 		await second.send(csvResponse(FILE, { "X-Row-Limit-Reached": "true" }));
 		await waitFor(() => expect(download.clicked).toHaveLength(1));
 		expect(download.clicked[0].download).toBe(
@@ -1473,7 +1473,7 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 			fireEvent.click(pagerButton(PAGER_TEXT.next));
 			await rangeLabel("501–700 of 700");
 			mockFetch.mockImplementationOnce(other);
-			pickRange("Last 30 days");
+			pickRange("Yesterday");
 			await waitFor(() => expect(rowRequests()).toHaveLength(3));
 			pickRange("Last 7 days");
 			await rangeLabel("1–500 of 700");
@@ -1487,7 +1487,7 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 		await within(tableBody()).findByRole("alert");
 		const held = heldResponse();
 		mockFetch.mockReturnValueOnce(held.promise);
-		pickRange("Last 30 days");
+		pickRange("Yesterday");
 		expect(
 			await within(tableBody()).findByText(TABLE_TEXT.loading),
 		).toBeVisible();
@@ -1543,7 +1543,7 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 		mockFetch.mockImplementation(async (input) =>
 			jsonResponse(HTTP_OK, statsAnswerFor(String(input), manyRows(3))),
 		);
-		pickRange("Last 30 days");
+		pickRange("Yesterday");
 		await rangeLabel("1–3 of 3");
 		expect(events()).toHaveAttribute("aria-sort", "none");
 		expect(sort()).not.toHaveAttribute("aria-disabled");

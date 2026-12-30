@@ -60,10 +60,10 @@ const dayTexts = () =>
 		.queryAllByRole("listitem")
 		.map((li) => li.textContent);
 
-function openPage(): void {
+function openPage(path = "/stats"): void {
 	render(
 		<QueryClientProvider client={new QueryClient()}>
-			<MemoryRouter>
+			<MemoryRouter initialEntries={[path]}>
 				<StatsPage />
 			</MemoryRouter>
 		</QueryClientProvider>,
@@ -183,7 +183,7 @@ describe("StatsPage chart", () => {
 		pickRange("Today");
 		await within(chart()).findByText(STATS_ERROR_TEXT.range);
 		answerDays = () => new Promise(() => {});
-		pickRange("Last 30 days");
+		pickRange("Yesterday");
 		expect(await within(chart()).findByText(CHART_TEXT.loading)).toBeVisible();
 		expect(dayTexts()).toEqual([]);
 	});
@@ -265,10 +265,8 @@ describe("StatsPage with every date already deleted", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("«Last Month»: the chart and the table say the events are deleted, not that there were none", async () => {
-		openPage();
-		expect(await screen.findByText(TABLE_TEXT.empty)).toBeVisible();
-		pickRange("Last Month");
+	it("a link to last month: the chart and the table say the events are deleted, not that there were none", async () => {
+		openPage("/stats?from=2026-11-01&to=2026-11-30");
 		await waitFor(() =>
 			expect(screen.getAllByText(RETENTION_TEXT.deleted)).toHaveLength(2),
 		);

@@ -57,7 +57,7 @@ describe("chartDays", () => {
 		expect(names([], "2026-11-01", "2026-11-30")).toEqual([]);
 	});
 
-	it("at the start of a month «Last Month» has only its last days", () => {
+	it("at the start of a month last month has only its last days", () => {
 		const days = chartDays(
 			[row("2026-12-30")],
 			"2026-12-01",
