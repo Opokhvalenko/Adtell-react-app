@@ -49,7 +49,10 @@ export function useRetryFocus(
 		// leaves focus on the body: it moves to the h1. A retryable error keeps the button and its
 		// focus, and focus the reader has moved somewhere else stays there
 		const active = document.activeElement;
-		if (active === null || active === document.body) titleRef.current?.focus();
+		if (active === null || active === document.body) {
+			// No scroll: the reader may have scrolled on while the retry ran
+			titleRef.current?.focus({ preventScroll: true });
+		}
 		setFocusTitle(false);
 	}, [focusTitle]);
 

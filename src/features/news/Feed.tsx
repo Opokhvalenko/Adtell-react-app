@@ -17,6 +17,7 @@ import { FeedHeader } from "./FeedHeader";
 import { FeedSkeleton } from "./FeedSkeleton";
 import { FEED_TEXT } from "./feedText";
 import { LeadStory } from "./LeadStory";
+import { RefreshFailed } from "./RefreshFailed";
 import { StoryRow } from "./StoryRow";
 import { useFeed } from "./useFeed";
 
@@ -68,16 +69,17 @@ function StoryList({
 
 export default function Feed() {
 	const query = useFeed();
-	const { items, title, isPending, isError, refetch } = query;
+	const { items, title, isPending, refetch } = query;
+	const loaded = query.data !== undefined;
 	const { titleRef, showError, retrying, error, retry } = useRetryFocus(query);
 	const paused = query.fetchStatus === "paused";
 	const narrow = !useMediaQuery(SIDEBARS_QUERY);
 	// The in-feed slot mounts only after the stories arrive (after the shell's own auction)
-	const hasAd = narrow && !isPending && !isError;
+	const hasAd = narrow && loaded;
 	useAuctionForSlots(hasAd ? INLINE_SLOT_ID : "");
 
-	// isError too: a refresh that failed shows the error even with older stories in memory
-	if (showError || isError) {
+	// Only with nothing to show: a refresh that failed keeps the stories it had
+	if (showError && !loaded) {
 		return (
 			<FeedError
 				error={error}
@@ -105,6 +107,14 @@ export default function Feed() {
 				label={title}
 				count={`${storyCount(items.length)}${latest ? ` · ${FEED_TEXT.latest} ${latest}` : ""}`}
 			/>
+			{/* The error stays on the query until a refresh succeeds */}
+			{query.error && (
+				<RefreshFailed
+					fetchStatus={query.fetchStatus}
+					onRetry={retry}
+					titleRef={titleRef}
+				/>
+			)}
 
 			{isPending ? (
 				<FeedSkeleton />

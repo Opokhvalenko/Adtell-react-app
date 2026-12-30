@@ -27,8 +27,15 @@ const json = (status: number, body: unknown) =>
 		headers: { "content-type": "application/json" },
 	});
 
+const newClient = () =>
+	new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
 /** Opens story `id`; `feed: null` is a feed that fails. */
-async function openStory(id: string, feed: RawFeedItem[] | null) {
+async function openStory(
+	id: string,
+	feed: RawFeedItem[] | null,
+	client = newClient(),
+) {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (input: RequestInfo | URL) => {
@@ -42,9 +49,6 @@ async function openStory(id: string, feed: RawFeedItem[] | null) {
 			return feed ? json(200, { items: feed }) : json(500, {});
 		}),
 	);
-	const client = new QueryClient({
-		defaultOptions: { queries: { retry: false } },
-	});
 	render(
 		<QueryClientProvider client={client}>
 			<MemoryRouter initialEntries={[`/news/${id}`]}>
@@ -140,4 +144,12 @@ describe("next stories", () => {
 			1,
 		);
 	});
+});
+
+it("the story page does not refresh an old feed: «Back» finds it as it was left", async () => {
+	const client = newClient();
+	client.setQueryData(["feed"], { items: [] }, { updatedAt: 1 });
+	await openStory("a", null, client);
+	const asked = vi.mocked(fetch).mock.calls.map(([input]) => String(input));
+	expect(asked.filter((url) => url.endsWith("/feed"))).toEqual([]);
 });
