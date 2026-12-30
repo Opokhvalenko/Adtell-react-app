@@ -38,14 +38,14 @@ const PAST_SCHEDULER_SLICE_MS = 6;
 
 type Entry = string | { pathname: string; search?: string; state?: unknown };
 
-function renderHeaderAt(path: Entry) {
+function renderHeaderAt(path: Entry, header = <Header />) {
 	const router = createMemoryRouter(
 		[
 			{
 				path: "*",
 				element: (
 					<>
-						<Header />
+						{header}
 						<Link to="/elsewhere">Outside link</Link>
 					</>
 				),
@@ -195,6 +195,20 @@ describe("Header navigation", () => {
 		fireEvent.click(signIn);
 		// The router stores "no state" as null
 		expect(router.state.location.state).toBeNull();
+	});
+
+	it("on an advertiser page Sign in / Sign up lead back to it, in the bar and in the phone menu", () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderHeaderAt("/ads/mine?day=1", <Header variant="advertiser" />);
+		openMenu();
+		const places = screen.getAllByTestId("header-actions");
+		expect(places).toHaveLength(2);
+		const next = "?next=%2Fads%2Fmine%3Fday%3D1";
+		for (const place of places) {
+			const link = (name: string) => within(place).getByRole("link", { name });
+			expect(link(NAV_TEXT.signIn)).toHaveAttribute("href", `/login${next}`);
+			expect(link(NAV_TEXT.signUp)).toHaveAttribute("href", `/register${next}`);
+		}
 	});
 
 	it("gives signed-in readers a way back to the news", () => {

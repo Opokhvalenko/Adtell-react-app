@@ -25,6 +25,14 @@ async function signedInBefore(page: Page, api: ApiMock): Promise<void> {
 	api.set("GET /api/adserver/line-items", { status: 200, body: [] });
 }
 
+async function fillSignIn(page: Page): Promise<void> {
+	await main(page).getByLabel("Email").fill("user@example.com");
+	await main(page).getByLabel("Password", { exact: true }).fill("Secret-pass1");
+	await main(page)
+		.getByRole("button", { name: "Sign in", exact: true })
+		.click();
+}
+
 for (const path of ["/stats", "/ads/mine", "/ads/create", "/ads/demo"]) {
 	test(`${path}: a server that is down is not a sign-in form`, async ({
 		page,
@@ -200,13 +208,29 @@ test("«Try again» when the session is gone: sign in, then back to the page", a
 	expect(await hint(page)).toBeNull();
 
 	api.set(ME, { status: 200, body: USER });
-	await main(page).getByLabel("Email").fill("user@example.com");
-	await main(page).getByLabel("Password", { exact: true }).fill("Secret-pass1");
-	await main(page)
-		.getByRole("button", { name: "Sign in", exact: true })
-		.click();
+	await fillSignIn(page);
 	await expect(page).toHaveURL("/stats");
 	await expect(title(page, "Statistics")).toBeFocused();
+});
+
+test("«Sign in» in the header of «Server unavailable» leads back to the page", async ({
+	page,
+	api,
+}) => {
+	await signedInBefore(page, api);
+	api.set(ME, DOWN);
+	await page.goto("/ads/mine");
+	await expect(title(page, "Server unavailable")).toBeVisible();
+	await page
+		.getByRole("banner")
+		.getByRole("link", { name: "Sign in", exact: true })
+		.click();
+	await expect(title(page, "Sign in")).toBeVisible();
+
+	api.set(ME, { status: 200, body: USER });
+	await fillSignIn(page);
+	await expect(page).toHaveURL("/ads/mine");
+	await expect(title(page, "My ads")).toBeFocused();
 });
 
 for (const width of [320, 375]) {

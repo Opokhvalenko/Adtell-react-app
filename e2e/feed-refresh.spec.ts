@@ -168,3 +168,54 @@ for (const viewport of [
 		});
 	});
 }
+
+/** The feed is refreshed on the way back, and a new story comes on top. */
+for (const { opened, place } of [
+	{ opened: 0, place: "the top story becomes a row" },
+	{ opened: 5, place: "a row moves below the ad" },
+]) {
+	test(`a good refresh after «Back to feed», ${place}: the keyboard is still on the story that was read`, async ({
+		page,
+		api,
+	}) => {
+		const old = numberedStories("s", STORY_COUNT);
+		const name = `Story number ${opened}`;
+		const link = main(page).getByRole("link", {
+			name: `Read more: ${name}`,
+			exact: true,
+		});
+		api.set("GET /api/bid", ownAdAtAskedSize);
+		api.set(FEED_API, LOADED);
+		api.set(`GET /api/article/s-${opened}`, {
+			status: 200,
+			body: {
+				url: "https://news.example/s",
+				title: name,
+				html: "<p>Text.</p>",
+			},
+		});
+		await page.goto("/");
+		await link.press("Enter");
+		await expect(
+			main(page).getByRole("heading", { level: 1, name, exact: true }),
+		).toBeFocused();
+
+		await page.clock.setSystemTime(Date.now() + LATER_MS);
+		const fresh = { ...old[0], id: "fresh", title: "Fresh story" };
+		api.set(FEED_API, {
+			status: 200,
+			body: { items: [fresh, ...old], cursor: null },
+		});
+		const release = api.hold(FEED_API);
+		await main(page)
+			.getByRole("link", { name: "Back to feed", exact: true })
+			.first()
+			.press("Enter");
+		await expect(link).toBeFocused();
+		release();
+		await expect(
+			main(page).getByRole("link", { name: "Read more: Fresh story" }),
+		).toBeAttached();
+		await expect(link).toBeFocused();
+	});
+}

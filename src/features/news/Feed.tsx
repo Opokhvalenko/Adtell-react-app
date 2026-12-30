@@ -20,6 +20,7 @@ import { LeadStory } from "./LeadStory";
 import { RefreshFailed } from "./RefreshFailed";
 import { StoryRow } from "./StoryRow";
 import { useFeed } from "./useFeed";
+import { useStoryFocus } from "./useStoryFocus";
 
 /** "1 story", "20 stories". */
 export const storyCount = (n: number) =>
@@ -72,6 +73,7 @@ export default function Feed() {
 	const { items, title, isPending, refetch } = query;
 	const loaded = query.data !== undefined;
 	const { titleRef, showError, retrying, error, retry } = useRetryFocus(query);
+	const storyFocus = useStoryFocus(titleRef);
 	const paused = query.fetchStatus === "paused";
 	const narrow = !useMediaQuery(SIDEBARS_QUERY);
 	// The in-feed slot mounts only after the stories arrive (after the shell's own auction)
@@ -97,7 +99,7 @@ export default function Feed() {
 	// One section and header for loading, loaded and empty: the intro link in it stays the same
 	// element when the stories arrive, so a keyboard user who is on it keeps their place
 	return (
-		<section className="max-w-3xl">
+		<section className="max-w-3xl" {...storyFocus}>
 			<FeedHeader
 				titleRef={titleRef}
 				// isPending, not isLoading: a first load waiting offline is paused, not fetching,
@@ -134,7 +136,8 @@ export default function Feed() {
 				</div>
 			) : (
 				<>
-					<LeadStory item={lead} />
+					{/* By key: a new top story is a new card, or it would take the focus of the one before */}
+					<LeadStory key={lead.id} item={lead} />
 					<StoryList items={rest.slice(0, ROWS_ABOVE_AD)} className="mt-6" />
 				</>
 			)}

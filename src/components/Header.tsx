@@ -13,21 +13,17 @@ import {
 	Wrench,
 	X,
 } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useId, useRef } from "react";
+import { type Ref, useEffect, useId, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { useDemoSignIn } from "@/features/auth/useDemoSignIn";
 import { cn } from "@/lib/cn";
-import {
-	type AuthPath,
-	authLinkTo,
-	isAuthPath,
-	isOnPath,
-} from "@/lib/redirect";
+import { isAuthPath } from "@/lib/redirect";
 import { reportError } from "@/reporting/errors";
 import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
 import { Logo } from "./Logo";
+import { AuthLink } from "./nav/AuthLink";
 import { NavItem, NavItemPlaceholder, type NavLayout } from "./nav/NavItem";
 import { NAV_TEXT } from "./nav/navText";
 import { useMobileMenu } from "./nav/useMobileMenu";
@@ -168,6 +164,7 @@ function HeaderActions({
 	showDemo,
 	onSelect,
 	signOutRef,
+	returnHere,
 	stacked = false,
 }: {
 	isLoggedIn: boolean;
@@ -182,6 +179,8 @@ function HeaderActions({
 	onSelect?: () => void;
 	/** The bar's Sign out: where focus goes after a demo sign-in from the bar */
 	signOutRef?: Ref<HTMLButtonElement>;
+	/** Signing in from here leads back to this page */
+	returnHere: boolean;
 	stacked?: boolean;
 }) {
 	return (
@@ -221,6 +220,7 @@ function HeaderActions({
 				<span className="flex flex-wrap items-center justify-end gap-2">
 					<AuthLink
 						to="/register"
+						returnHere={returnHere}
 						onSelect={onSelect}
 						className={SECONDARY_ACTION_CLASSES}
 					>
@@ -228,6 +228,7 @@ function HeaderActions({
 					</AuthLink>
 					<AuthLink
 						to="/login"
+						returnHere={returnHere}
 						onSelect={onSelect}
 						className={SECONDARY_ACTION_CLASSES}
 					>
@@ -248,35 +249,6 @@ function HeaderActions({
 				</span>
 			)}
 		</div>
-	);
-}
-
-/**
- * «Sign in» / «Sign up» in the header. Shown on the auth pages too, so the visitor can switch
- * forms; there it keeps `?next=` and the saved page, and marks the page that is open.
- */
-function AuthLink({
-	to,
-	onSelect,
-	className,
-	children,
-}: {
-	to: AuthPath;
-	onSelect?: () => void;
-	className: string;
-	children: ReactNode;
-}) {
-	const location = useLocation();
-	const isCurrent = isOnPath(location.pathname, to);
-	return (
-		<Link
-			{...authLinkTo(to, location)}
-			onClick={onSelect}
-			aria-current={isCurrent ? "page" : undefined}
-			className={className}
-		>
-			{children}
-		</Link>
 	);
 }
 
@@ -343,6 +315,9 @@ export default function Header({
 	const demo = useDemoSignIn();
 	const { clearError: clearDemoError } = demo;
 	const showDemo = !isAuthPath(pathname);
+	// All these pages need sign-in, so a guest sees this header only while the server does not say
+	// who is signed in («Server unavailable»)
+	const returnHere = variant === "advertiser";
 	const signOutRef = useRef<HTMLButtonElement>(null);
 	const demoRetryRef = useRef<HTMLButtonElement>(null);
 	// A demo start made with focus on a control: "requested" at the press, "running" once this
@@ -455,6 +430,7 @@ export default function Header({
 						isStartingDemo={demo.pending}
 						onDemo={handleDemo}
 						showDemo={showDemo}
+						returnHere={returnHere}
 						signOutRef={signOutRef}
 					/>
 				</div>
@@ -498,6 +474,7 @@ export default function Header({
 						isStartingDemo={demo.pending}
 						onDemo={handleDemo}
 						showDemo={showDemo}
+						returnHere={returnHere}
 						onSelect={menu.closeAndFocus}
 						stacked
 					/>
