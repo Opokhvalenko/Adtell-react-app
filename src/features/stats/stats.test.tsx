@@ -78,6 +78,7 @@ describe("fetchStats", () => {
 			totalRows: 1,
 			totals: { count: 2, wins: 0, cpmAvg: null },
 			groupBy: "day,event",
+			filters: query.filters,
 			block: 3,
 		});
 	});

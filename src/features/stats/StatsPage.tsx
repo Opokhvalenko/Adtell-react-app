@@ -14,11 +14,17 @@ import { StatsTable } from "./components/StatsTable";
 import { ValueFilters } from "./components/ValueFilters";
 import { METRICS } from "./constants/metrics";
 import { useColumns } from "./hooks/useColumns";
+import { useFiltersReset } from "./hooks/useFiltersReset";
 import { useStatsExport } from "./hooks/useStatsExport";
 import { useStatsRows } from "./hooks/useStatsRows";
 import { useStatsView } from "./hooks/useStatsView";
 import type { SavedView } from "./savedViewsApi";
-import { METRIC_KEYS, type MetricKey, type StatsTotals } from "./types";
+import {
+	countFilters,
+	METRIC_KEYS,
+	type MetricKey,
+	type StatsTotals,
+} from "./types";
 import { rowsToCsv } from "./utils/csv";
 import { firstFullDataDay } from "./utils/dates";
 import { groupByParam, parseGroupBy } from "./utils/groupBy";
@@ -68,6 +74,8 @@ export default function StatsPage() {
 	useDocumentTitle(pageTitle(PAGE_TEXT.title));
 	const { view, applied, changeView } = useStatsView();
 	const { from, to, groupBy, filters, metrics: selectedMetrics } = view;
+	const { resetCount, firstFilterRef, phoneButtonRef, resetFilters } =
+		useFiltersReset(changeView);
 	// One polite line for the copy and export messages; the latest one wins
 	const [notice, setNotice] = useState<Notice>(NO_NOTICE);
 
@@ -104,6 +112,7 @@ export default function StatsPage() {
 	// Columns follow the grouping the shown rows have, not the one still on its way
 	const rowsGroupBy = data?.groupBy ?? applied.groupBy;
 	const rowGroupKeys = useMemo(() => parseGroupBy(rowsGroupBy), [rowsGroupBy]);
+	const rowsFiltered = countFilters(data?.filters ?? {}) > 0;
 	const { columns } = useColumns(rowGroupKeys, selectedMetrics);
 	// The filters on screen with the shown metrics, which are always in `METRIC_KEYS` order
 	// (`toggleMetricKey`, saved views), so equal choices give equal keys
@@ -248,6 +257,7 @@ export default function StatsPage() {
 				isLoading={isLoading}
 				isError={Boolean(error) || retrying}
 				allDeleted={allDeleted}
+				filtered={rowsFiltered}
 			/>
 
 			<section className="space-y-3">
@@ -268,10 +278,13 @@ export default function StatsPage() {
 						/>
 					}
 					filters={
-						<PhoneFilters filters={filters}>
+						<PhoneFilters filters={filters} buttonRef={phoneButtonRef}>
 							<ValueFilters
 								filters={filters}
 								onChange={(changed) => changeView({ filters: changed })}
+								onReset={resetFilters}
+								resetCount={resetCount}
+								firstRef={firstFilterRef}
 							/>
 						</PhoneFilters>
 					}
@@ -296,6 +309,7 @@ export default function StatsPage() {
 					error={error ?? retryingAfter}
 					allDeleted={allDeleted}
 					onRetry={() => void retryStats()}
+					onResetFilters={rowsFiltered ? resetFilters : undefined}
 					retrying={retrying}
 					refreshing={refreshing}
 					waiting={waiting}

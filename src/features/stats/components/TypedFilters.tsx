@@ -1,6 +1,13 @@
-import { type KeyboardEvent, useId, useState } from "react";
+import {
+	type FocusEvent,
+	type KeyboardEvent,
+	type Ref,
+	useId,
+	useRef,
+	useState,
+} from "react";
 import { cn } from "@/lib/cn";
-import type { StatsFilters } from "../types";
+import { countFilters, type StatsFilters } from "../types";
 import {
 	CPM_FIELD_LABELS,
 	CPM_FILTER_TEXT,
@@ -10,6 +17,7 @@ import {
 import { MAX_CREATIVE_ID_CHARS } from "../utils/statsView";
 import { FIELD, FIELD_LABEL } from "./fieldStyles";
 import { FILTER_TEXT } from "./filterText";
+import { ResetFilters } from "./ResetFilters";
 
 const CPM_FIELDS: readonly CpmField[] = ["from", "to"];
 
@@ -19,6 +27,8 @@ type TextFilterProps = {
 	onType: (text: string) => void;
 	/** Enter, or leaving the field: a request per letter would hit the rate limit. */
 	onApply: () => void;
+	/** Before `onApply` when the field is left. */
+	onLeave: (e: FocusEvent) => void;
 	inputMode?: "decimal";
 	invalid?: boolean;
 	describedBy?: string;
@@ -28,6 +38,10 @@ function TextFilter(props: TextFilterProps) {
 	const { label, value, onType, onApply, invalid = false } = props;
 	function applyOnEnter(e: KeyboardEvent) {
 		if (e.key === "Enter") onApply();
+	}
+	function applyOnLeave(e: FocusEvent) {
+		props.onLeave(e);
+		onApply();
 	}
 	return (
 		<label className="block min-w-0">
@@ -43,7 +57,7 @@ function TextFilter(props: TextFilterProps) {
 				aria-describedby={props.describedBy}
 				onChange={(e) => onType(e.target.value)}
 				onKeyDown={applyOnEnter}
-				onBlur={onApply}
+				onBlur={applyOnLeave}
 			/>
 		</label>
 	);
@@ -51,10 +65,10 @@ function TextFilter(props: TextFilterProps) {
 
 /**
  * The text of a field: the applied filter until the reader types. When the filter changes, by this
- * field or from outside (Back, a link), the text follows it.
+ * field or from outside (Back, a link), or is reset, the text follows it.
  */
-function useFieldText<T>(applied: T) {
-	const appliedKey = JSON.stringify(applied);
+function useFieldText<T>(applied: T, resetCount: number) {
+	const appliedKey = JSON.stringify([applied, resetCount]);
 	const [text, setText] = useState(applied);
 	const [seenKey, setSeenKey] = useState(appliedKey);
 	// Set while rendering, so the old text is never painted beside the new filter
@@ -72,21 +86,97 @@ type CpmText = {
 	problem?: { error: string; wrong: CpmField[] };
 };
 
-type TypedFiltersProps = {
+/** Prices are compared, not letters: «2.0» for an applied 2 is applied. */
+function isCpmApplied({ from, to }: CpmText, filters: StatsFilters): boolean {
+	const range = readCpmRange(from, to);
+	return (
+		"filter" in range &&
+		range.filter.cpmMin === filters.cpmMin &&
+		range.filter.cpmMax === filters.cpmMax
+	);
+}
+
+type FiltersLineProps = {
+	id: string;
+	/** «Press Enter» or an error. */
+	message?: string;
+	isError: boolean;
+	/** Missing when there is nothing to reset. */
+	onReset?: () => void;
+	resetRef: Ref<HTMLButtonElement>;
+	onResetBlur: (e: FocusEvent) => void;
+};
+
+/** The line under the fields. It keeps its height, so no text or button moves the table. */
+function FiltersLine(props: FiltersLineProps) {
+	const { id, message, isError, onReset } = props;
+	return (
+		// Three lines on a phone, where the longest message wraps beside the button
+		<div className="col-span-full -mt-2 flex min-h-13 items-start justify-between gap-3 text-xs md:min-h-6 md:flex-row-reverse pointer-coarse:mt-0 md:pointer-coarse:min-h-8">
+			<p
+				id={id}
+				className={cn(
+					"min-w-0 pt-1 pointer-coarse:pt-0 md:text-right",
+					isError ? "text-danger" : "text-muted",
+				)}
+			>
+				{/* The usual words are not read out each time a message goes away */}
+				<span aria-live="polite">{message}</span>
+				{!message && CPM_FILTER_TEXT.hint}
+			</p>
+			{/* A finger's 44 px reach up to the fields, so the words stand level with the text */}
+			{onReset && (
+				<ResetFilters
+					ref={props.resetRef}
+					onReset={onReset}
+					onBlur={props.onResetBlur}
+					className="pointer-coarse:-mt-3"
+				/>
+			)}
+		</div>
+	);
+}
+
+export type TypedFiltersProps = {
 	filters: StatsFilters;
 	/** Only the changed filters; `undefined` takes one away. */
 	onChange: (changed: StatsFilters) => void;
+	onReset: () => void;
+	/** Another number: the typed text goes away too. */
+	resetCount: number;
 };
 
 /** The filters that are typed: creative ID and the two prices, cells of the grid around them. */
-export function TypedFilters({ filters, onChange }: TypedFiltersProps) {
-	const [creativeId, setCreativeId] = useFieldText(filters.creativeId ?? "");
-	const [cpm, setCpm] = useFieldText<CpmText>({
-		from: `${filters.cpmMin ?? ""}`,
-		to: `${filters.cpmMax ?? ""}`,
-	});
+export function TypedFilters(props: TypedFiltersProps) {
+	const { filters, onChange, onReset, resetCount } = props;
+	const [creativeId, setCreativeId] = useFieldText(
+		filters.creativeId ?? "",
+		resetCount,
+	);
+	const [cpm, setCpm] = useFieldText<CpmText>(
+		{ from: `${filters.cpmMin ?? ""}`, to: `${filters.cpmMax ?? ""}` },
+		resetCount,
+	);
 	const { problem } = cpm;
-	const cpmLineId = useId();
+	const lineId = useId();
+	const newCreativeId = creativeId.trim() || undefined;
+	const idWaits = newCreativeId !== filters.creativeId;
+	const cpmWaits = !isCpmApplied(cpm, filters);
+	const hint = idWaits || cpmWaits ? FILTER_TEXT.pressEnter : undefined;
+
+	const resetRef = useRef<HTMLButtonElement>(null);
+	const [resetFocused, setResetFocused] = useState(false);
+	const canReset =
+		idWaits || cpmWaits || countFilters(filters) > 0 || resetFocused;
+	/** Tab from the last field may take the last filter away: the button it goes to must stay. */
+	const keepReset = (e: FocusEvent) =>
+		setResetFocused(
+			e.relatedTarget !== null && e.relatedTarget === resetRef.current,
+		);
+	function leaveReset(e: FocusEvent) {
+		// Another window or tab is a blur too, but the focus comes back to the button
+		if (document.activeElement !== e.currentTarget) setResetFocused(false);
+	}
 
 	function applyCpm() {
 		const range = readCpmRange(cpm.from, cpm.to);
@@ -95,6 +185,9 @@ export function TypedFilters({ filters, onChange }: TypedFiltersProps) {
 	}
 
 	const isWrong = (field: CpmField) => problem?.wrong.includes(field) ?? false;
+	/** An error is only about the wrong fields, «Press Enter» only about the typed ones. */
+	const isLineAbout = (field: CpmField) =>
+		problem ? isWrong(field) : cpmWaits || !idWaits;
 
 	return (
 		<>
@@ -102,15 +195,15 @@ export function TypedFilters({ filters, onChange }: TypedFiltersProps) {
 				<TextFilter
 					label={FILTER_TEXT.creativeId}
 					value={creativeId}
+					describedBy={idWaits && !problem ? lineId : undefined}
 					// Not `maxLength`: it counts an emoji as two and would cut a stored ID
 					onType={(text) =>
 						setCreativeId(
 							Array.from(text).slice(0, MAX_CREATIVE_ID_CHARS).join(""),
 						)
 					}
-					onApply={() =>
-						onChange({ creativeId: creativeId.trim() || undefined })
-					}
+					onApply={() => onChange({ creativeId: newCreativeId })}
+					onLeave={keepReset}
 				/>
 			</div>
 			{CPM_FIELDS.map((field) => (
@@ -120,26 +213,22 @@ export function TypedFilters({ filters, onChange }: TypedFiltersProps) {
 					value={cpm[field]}
 					inputMode="decimal"
 					invalid={isWrong(field)}
-					// The hint is about both fields, an error only about the wrong ones
-					describedBy={!problem || isWrong(field) ? cpmLineId : undefined}
+					describedBy={isLineAbout(field) ? lineId : undefined}
 					onType={(text) =>
 						setCpm({ ...cpm, [field]: text, problem: undefined })
 					}
 					onApply={applyCpm}
+					onLeave={keepReset}
 				/>
 			))}
-			{/* Two lines kept on a phone, where the longest message wraps, so it never moves the
-			    table. The margin leaves 4 px of the grid's gap */}
-			<p
-				id={cpmLineId}
-				aria-live="polite"
-				className={cn(
-					"col-span-full -mt-2 min-h-8 text-xs md:min-h-4 md:text-right",
-					problem ? "text-danger" : "text-muted",
-				)}
-			>
-				{problem?.error ?? CPM_FILTER_TEXT.hint}
-			</p>
+			<FiltersLine
+				id={lineId}
+				message={problem?.error ?? hint}
+				isError={Boolean(problem)}
+				onReset={canReset ? onReset : undefined}
+				resetRef={resetRef}
+				onResetBlur={leaveReset}
+			/>
 		</>
 	);
 }

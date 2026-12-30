@@ -142,6 +142,91 @@ test.describe("Stats view in the address", () => {
 		await expect.poll(() => scrollY(page)).toBe(place);
 	});
 
+	for (const [device, size] of [
+		["a desktop", { width: 1280, height: 900 }],
+		["a phone", { width: 320, height: 640 }],
+	] as const)
+		test(`on ${device} the hint and «Reset filters» move nothing, and a press does not apply the text first`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await openStats(page, api);
+			const filters = page.getByRole("button", { name: /^Filters/ });
+			if (await filters.isVisible()) await filters.click();
+			const top = () =>
+				group(page, "Day").evaluate(
+					(el) => el.getBoundingClientRect().top + window.scrollY,
+				);
+			const start = await top();
+			await adapter(page).selectOption("adtell");
+			const to = page.getByRole("textbox", { name: "CPM to" });
+			await cpmFrom(page).fill("abc");
+			await to.fill("x");
+			await to.press("Enter");
+			await expect(page.getByText(/^Not applied: .* and /)).toBeVisible();
+			expect(await top()).toBe(start);
+			await cpmFrom(page).fill("");
+			await to.fill("3");
+			await expect(page.getByText("Press Enter to apply.")).toBeVisible();
+			expect(await top()).toBe(start);
+
+			// The right price is still being typed: a real press must not send it
+			await expect(to).toBeFocused();
+			await page.getByRole("button", { name: "Reset filters" }).click();
+			await expect(page).toHaveURL("/stats");
+			await expect(to).toHaveValue("");
+			await expect(page.getByRole("combobox", { name: "Event" })).toBeFocused();
+			expect(await top()).toBe(start);
+			await page.goBack();
+			await expect(adapter(page)).toHaveValue("adtell");
+			await expect(to).toHaveValue("");
+		});
+
+	test("Tab from the emptied last filter goes to «Reset filters», which goes away after it", async ({
+		page,
+		api,
+	}) => {
+		await openStats(page, api, "/stats?cpmMax=3");
+		const to = page.getByRole("textbox", { name: "CPM to" });
+		const reset = page.getByRole("button", { name: "Reset filters" });
+		await to.fill("");
+		await page.keyboard.press("Tab");
+		await expect(page).toHaveURL("/stats");
+		await expect(reset).toBeFocused();
+		await page.keyboard.press("Tab");
+		await expect(group(page, "Day")).toBeFocused();
+		await expect(reset).toHaveCount(0);
+
+		await to.fill("3");
+		await to.press("Enter");
+		await to.fill("");
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("combobox", { name: "Event" })).toBeFocused();
+		await expect(reset).toHaveCount(0);
+	});
+
+	test("on a phone with closed filters the empty table resets them and the focus goes to «Filters»", async ({
+		page,
+		api,
+	}) => {
+		await page.setViewportSize(PHONE);
+		await signIn(page, api);
+		api.set(STATS, { status: 200, body: statsAnswer([]) });
+		await page.goto("/stats?creativeId=nothing");
+		const table = page.getByRole("region", { name: "Statistics table" });
+		await expect(
+			table.getByText("No events match these filters."),
+		).toBeVisible();
+		await table.getByRole("button", { name: "Reset filters" }).click();
+		await expect(
+			page.getByRole("button", { name: "Filters", exact: true }),
+		).toBeFocused();
+		await expect(page).toHaveURL("/stats");
+		await expect(table.getByText("No data")).toBeVisible();
+	});
+
 	test("a guest who opens a link signs in and sees its view", async ({
 		page,
 		api,

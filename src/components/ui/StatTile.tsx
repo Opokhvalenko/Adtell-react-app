@@ -28,7 +28,7 @@ export function StatTileText({ label, value, hint }: StatTileTextProps) {
 			</span>
 			{hint && (
 				// Wraps on a 375 px phone instead of cutting the explanation off
-				<span className="mt-1 line-clamp-2 text-xs text-muted">{hint}</span>
+				<span className="mt-1 line-clamp-3 text-xs text-muted">{hint}</span>
 			)}
 		</>
 	);

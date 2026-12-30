@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import { STAT_TILE_FRAME, StatTileText } from "@/components/ui/StatTile";
 import { cn } from "@/lib/cn";
 import { METRIC_KEYS, type MetricKey, type StatsTotals } from "../types";
+import { FILTER_TEXT } from "./filterText";
 
 export const TILE_TEXT = {
 	group: "Metrics in the table",
@@ -17,10 +18,12 @@ export const TILE_TEXT = {
 export function emptyHint(
 	key: MetricKey,
 	summary: StatsTotals,
-	allDeleted = false,
+	{ allDeleted = false, filtered = false } = {},
 ): string | null {
-	if (summary.count === 0)
-		return allDeleted ? TILE_TEXT.deleted : TILE_TEXT.noEvents;
+	if (summary.count === 0) {
+		if (allDeleted) return TILE_TEXT.deleted;
+		return filtered ? FILTER_TEXT.noMatch : TILE_TEXT.noEvents;
+	}
 	if (key !== "count" && summary.wins === 0) return TILE_TEXT.noWins;
 	return null;
 }
@@ -35,6 +38,8 @@ type Props = {
 	isError?: boolean;
 	/** The whole range is older than the events the backend keeps. */
 	allDeleted?: boolean;
+	/** The totals are of some of the events only. */
+	filtered?: boolean;
 };
 
 /** Totals for the range (always shown); each tile is also the switch for its table column (Plausible-style). */
@@ -46,6 +51,7 @@ export function MetricTiles({
 	isLoading,
 	isError,
 	allDeleted,
+	filtered,
 }: Props) {
 	return (
 		<fieldset className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
@@ -54,7 +60,9 @@ export function MetricTiles({
 				const active = selected.includes(key);
 				const value = summary[key];
 				const unknown = isLoading || isError;
-				const hint = unknown ? null : emptyHint(key, summary, allDeleted);
+				const hint = unknown
+					? null
+					: emptyHint(key, summary, { allDeleted, filtered });
 				return (
 					<button
 						key={key}

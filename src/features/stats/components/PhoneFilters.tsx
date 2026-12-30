@@ -1,8 +1,8 @@
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, type Ref, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
-import type { StatsFilters } from "../types";
+import { countFilters, type StatsFilters } from "../types";
 
 const PHONE_FILTERS_TEXT = {
 	button: "Filters",
@@ -12,20 +12,26 @@ const PHONE_FILTERS_TEXT = {
 
 type PhoneFiltersProps = {
 	filters: StatsFilters;
+	/** Takes the focus after a reset while the fields are closed. */
+	buttonRef?: Ref<HTMLButtonElement>;
 	/** The filter fields. */
 	children: ReactNode;
 };
 
 /** On a phone the filter fields stand behind one button; from `sm` they are always shown. */
-export function PhoneFilters({ filters, children }: PhoneFiltersProps) {
+export function PhoneFilters({
+	filters,
+	buttonRef,
+	children,
+}: PhoneFiltersProps) {
 	const [isOpen, setIsOpen] = useState(false);
 	const fieldsId = useId();
-	// A removed filter stays as an `undefined` key, and a price of 0 is a filter
-	const count = Object.values(filters).filter((v) => v !== undefined).length;
+	const count = countFilters(filters);
 
 	return (
 		<div>
 			<Button
+				ref={buttonRef}
 				size="sm"
 				className="sm:hidden"
 				aria-expanded={isOpen}

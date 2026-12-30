@@ -48,6 +48,8 @@ type Props = {
 	allDeleted?: boolean;
 	/** Asks for the rows again after an error. */
 	onRetry?: () => void;
+	/** Given when the shown rows are filtered. */
+	onResetFilters?: () => void;
 	/** «Try again» is on its way: the error row stays (with its focused button) and says so. */
 	retrying?: boolean;
 	/** The shown rows are being replaced: new filters, another page or a background refetch. */
@@ -87,6 +89,7 @@ export function StatsTable({
 	error,
 	allDeleted = false,
 	onRetry,
+	onResetFilters,
 	retrying = false,
 	refreshing = false,
 	waiting = false,
@@ -156,6 +159,7 @@ export function StatsTable({
 				isLoading={isLoading}
 				allDeleted={allDeleted}
 				onRetry={onRetry}
+				onResetFilters={onResetFilters}
 				retrying={retrying}
 			/>
 		) : null;

@@ -15,6 +15,8 @@ function Page() {
 			<ValueFilters
 				filters={filters}
 				onChange={(changed) => setFilters((old) => ({ ...old, ...changed }))}
+				onReset={() => {}}
+				resetCount={0}
 			/>
 		</PhoneFilters>
 	);

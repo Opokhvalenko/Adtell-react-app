@@ -54,6 +54,10 @@ export interface StatsFilters {
 	cpmMax?: number;
 }
 
+/** How many filters are on. One taken away stays as an `undefined` key, and a price of 0 is a filter. */
+export const countFilters = (filters: StatsFilters): number =>
+	Object.values(filters).filter((value) => value !== undefined).length;
+
 /** The metrics over all rows the filters match, not only the loaded ones. */
 export type StatsTotals = Pick<StatRow, MetricKey>;
 
@@ -64,6 +68,7 @@ export interface StatsBlock {
 	totals: StatsTotals;
 	/** The grouping of the rows, as `groupByParam` writes it. */
 	groupBy: string;
+	filters: StatsFilters;
 	/** Which thousand of the rows, from 1. */
 	block: number;
 }

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
-import { GROUP_TEXT } from "./components/Controls";
+import { GROUP_TEXT, RETENTION_TEXT } from "./components/Controls";
 import { FILTER_TEXT } from "./components/filterText";
 import { TILE_TEXT } from "./components/MetricTiles";
 import StatsPage from "./StatsPage";
@@ -169,6 +169,96 @@ describe("StatsPage view in the address", () => {
 		});
 		await goBack(router);
 		expect(router.state.location.search).toBe("");
+	});
+
+	it("«Reset filters» is one entry and one request; dates and grouping stay", async () => {
+		const router = await openPage(
+			"?from=2026-12-10&to=2026-12-11&groupBy=hour&event=bidWon&adapter=adtell&creativeId=x1&cpmMin=1&cpmMax=2",
+		);
+		typeAndLeave(CPM_FIELD_LABELS.to, "0");
+		fireEvent.click(button(FILTER_TEXT.reset));
+		expect(paramsOf(router)).toEqual({
+			from: "2026-12-10",
+			to: "2026-12-11",
+			groupBy: "hour",
+		});
+		expect(field(CPM_FIELD_LABELS.to)).toHaveValue("");
+		expect(screen.queryByText(CPM_FILTER_TEXT.fromAboveTo)).toBeNull();
+		expect(list(FILTER_TEXT.event)).toHaveFocus();
+		expect(
+			screen.queryByRole("button", { name: FILTER_TEXT.reset }),
+		).toBeNull();
+		await settle();
+		expect(rowRequests()).toHaveLength(2);
+		await goBack(router);
+		expect(field(FILTER_TEXT.creativeId)).toHaveValue("x1");
+		expect(field(CPM_FIELD_LABELS.to)).toHaveValue("2");
+	});
+
+	it("«Reset filters» over typed text alone clears it without an entry or a request", async () => {
+		const router = await openPage();
+		const { key } = router.state.location;
+		const id = field(FILTER_TEXT.creativeId);
+		id.focus();
+		fireEvent.change(id, { target: { value: "ab" } });
+		// The focus is still in the field: it leaves it during the reset
+		fireEvent.click(button(FILTER_TEXT.reset));
+		expect(id).toHaveValue("");
+		expect(list(FILTER_TEXT.event)).toHaveFocus();
+		expect(router.state.location.key).toBe(key);
+		await settle();
+		expect(rowRequests()).toHaveLength(1);
+	});
+
+	it.each([
+		[FILTER_TEXT.creativeId, "x1"],
+		[CPM_FIELD_LABELS.from, "2.0"],
+	])(
+		"%s: Enter applies the text and takes «Press Enter» away",
+		async (name, text) => {
+			await openPage();
+			fireEvent.change(field(name), { target: { value: text } });
+			// Only the messages are live, not the usual words
+			expect(screen.getByText(FILTER_TEXT.pressEnter)).toHaveAttribute(
+				"aria-live",
+				"polite",
+			);
+			fireEvent.keyDown(field(name), { key: "Enter" });
+			expect(screen.queryByText(FILTER_TEXT.pressEnter)).toBeNull();
+			expect(screen.getByText(CPM_FILTER_TEXT.hint)).not.toHaveAttribute(
+				"aria-live",
+			);
+		},
+	);
+
+	it("«Reset filters» stays while it has the focus, also when the window loses it", async () => {
+		const router = await openPage("?cpmMax=3");
+		const to = field(CPM_FIELD_LABELS.to);
+		const reset = button(FILTER_TEXT.reset);
+		act(() => to.focus());
+		fireEvent.change(to, { target: { value: "" } });
+		act(() => reset.focus());
+		expect(router.state.location.search).toBe("");
+		expect(reset).toBeInTheDocument();
+		// Another window: a blur, but the button is still the active element
+		fireEvent.blur(reset);
+		expect(reset).toHaveFocus();
+		act(() => list(FILTER_TEXT.event).focus());
+		expect(reset).not.toBeInTheDocument();
+	});
+
+	it("deleted days with a filter are called deleted, not filtered out", async () => {
+		await openPage("?from=2020-01-01&to=2020-01-02&event=bidWon");
+		// The table and the chart
+		await waitFor(() =>
+			expect(screen.getAllByText(RETENTION_TEXT.deleted)).toHaveLength(2),
+		);
+		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(3);
+		expect(screen.queryByText(FILTER_TEXT.noMatch)).toBeNull();
+		// The one under the fields
+		expect(
+			screen.getAllByRole("button", { name: FILTER_TEXT.reset }),
+		).toHaveLength(1);
 	});
 
 	it("choosing the start view again leaves nothing after the address", async () => {

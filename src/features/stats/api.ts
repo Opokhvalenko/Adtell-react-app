@@ -143,7 +143,8 @@ export async function fetchStats(
 	const data: unknown = await res.json().catch(() => null);
 	if (!isStatsAnswer(data, q.metrics)) throw badShape("fetchStats");
 	const { rows, totalRows, totals } = data;
-	return { rows, totalRows, totals, groupBy: q.groupBy, block };
+	const { groupBy, filters } = q;
+	return { rows, totalRows, totals, groupBy, filters, block };
 }
 
 /** The rows of a range by day, with the range they were asked for. */

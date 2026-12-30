@@ -1,12 +1,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { StatsFilters } from "../types";
 import { CPM_FIELD_LABELS, CPM_FILTER_TEXT } from "../utils/cpmFilter";
 import { FILTER_TEXT } from "./filterText";
 import { ValueFilters } from "./ValueFilters";
 
-function setup() {
+const RESET = { onReset: () => {}, resetCount: 0 };
+
+function setup(filters: StatsFilters = {}) {
 	const onChange = vi.fn();
-	render(<ValueFilters filters={{}} onChange={onChange} />);
+	render(<ValueFilters filters={filters} onChange={onChange} {...RESET} />);
 	return onChange;
 }
 
@@ -44,8 +47,7 @@ describe("ValueFilters", () => {
 	});
 
 	it("All takes the filter away", () => {
-		const onChange = vi.fn();
-		render(<ValueFilters filters={{ event: "bidWon" }} onChange={onChange} />);
+		const onChange = setup({ event: "bidWon" });
 		expect(list(FILTER_TEXT.event)).toHaveValue("bidWon");
 		fireEvent.change(list(FILTER_TEXT.event), { target: { value: "" } });
 		expect(onChange).toHaveBeenLastCalledWith({ event: undefined });
@@ -108,14 +110,60 @@ describe("ValueFilters", () => {
 		expect(field(CPM_FIELD_LABELS.to)).toBeValid();
 		expect(field(CPM_FIELD_LABELS.to)).not.toHaveAccessibleDescription();
 
-		// Typing takes the mark away; the hint is back
+		// Typing takes the mark away
 		type(CPM_FIELD_LABELS.from, "1");
 		expect(from).toBeValid();
-		expect(screen.getByText(CPM_FILTER_TEXT.hint)).toBeVisible();
+		expect(screen.getByText(FILTER_TEXT.pressEnter)).toBeVisible();
 		fireEvent.blur(from);
 		expect(onChange).toHaveBeenLastCalledWith({
 			cpmMin: 1,
 			cpmMax: undefined,
 		});
+	});
+
+	it.each([
+		["2.0 for 2", CPM_FIELD_LABELS.from, "2.0", false],
+		["an emptied price", CPM_FIELD_LABELS.from, "", true],
+		["another price", CPM_FIELD_LABELS.to, "3", true],
+		["a wrong price not sent yet", CPM_FIELD_LABELS.to, "abc", true],
+		["spaces around the same ID", FILTER_TEXT.creativeId, " x1 ", false],
+		["another ID", FILTER_TEXT.creativeId, "x12", true],
+		["an emptied ID", FILTER_TEXT.creativeId, "", true],
+	])("«Press Enter»: %s", (_case, name, text, waits) => {
+		setup({ cpmMin: 2, creativeId: "x1" });
+		expect(screen.queryByText(FILTER_TEXT.pressEnter)).toBeNull();
+		const input = type(name, text);
+		expect(screen.queryAllByText(FILTER_TEXT.pressEnter)).toHaveLength(
+			waits ? 1 : 0,
+		);
+		if (waits)
+			expect(input).toHaveAccessibleDescription(FILTER_TEXT.pressEnter);
+	});
+
+	it("«Press Enter» describes only the kind of field that waits", () => {
+		setup();
+		const id = type(FILTER_TEXT.creativeId, "x");
+		const from = field(CPM_FIELD_LABELS.from);
+		expect(from).not.toHaveAccessibleDescription();
+		type(FILTER_TEXT.creativeId, "");
+		fireEvent.blur(type(CPM_FIELD_LABELS.from, "abc"));
+		type(FILTER_TEXT.creativeId, "x");
+		// One line: the error stays the one that is said
+		expect(screen.queryByText(FILTER_TEXT.pressEnter)).toBeNull();
+		expect(id).not.toHaveAccessibleDescription();
+	});
+
+	it.each([
+		["nothing", {}, "", false],
+		["a filter taken away", { event: undefined }, "", false],
+		["a price of 0", { cpmMin: 0 }, "", true],
+		["an event", { event: "bidWon" }, "", true],
+		["typed text only", {}, "x", true],
+	])("«Reset filters» with %s", (_case, filters, text, shown) => {
+		setup(filters);
+		if (text) type(FILTER_TEXT.creativeId, text);
+		expect(
+			screen.queryAllByRole("button", { name: FILTER_TEXT.reset }),
+		).toHaveLength(shown ? 1 : 0);
 	});
 });

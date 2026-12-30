@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { METRICS } from "../constants/metrics";
+import { FILTER_TEXT } from "./filterText";
 import { emptyHint, MetricTiles, TILE_TEXT } from "./MetricTiles";
 
 const SUMMARY = { count: 1234, wins: 56, cpmAvg: 1.5 };
@@ -116,6 +117,16 @@ describe("emptyHint", () => {
 		["wins", {}, null],
 	] as const)("%s with %o → %s", (key, summary, hint) => {
 		expect(emptyHint(key, summary)).toBe(hint);
+	});
+
+	it("no events: deleted days first, then the filters", () => {
+		const none = { count: 0, wins: 0, cpmAvg: null };
+		expect(emptyHint("count", none, { filtered: true })).toBe(
+			FILTER_TEXT.noMatch,
+		);
+		expect(emptyHint("count", none, { filtered: true, allDeleted: true })).toBe(
+			TILE_TEXT.deleted,
+		);
 	});
 });
 

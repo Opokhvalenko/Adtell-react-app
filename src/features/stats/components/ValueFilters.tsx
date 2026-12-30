@@ -1,13 +1,13 @@
+import type { Ref } from "react";
 import {
 	adapterLabel,
 	eventLabel,
 	LABELLED_ADAPTERS,
 	LABELLED_EVENTS,
 } from "../constants/eventNames";
-import type { StatsFilters } from "../types";
 import { FIELD, FIELD_LABEL } from "./fieldStyles";
 import { FILTER_TEXT } from "./filterText";
-import { TypedFilters } from "./TypedFilters";
+import { TypedFilters, type TypedFiltersProps } from "./TypedFilters";
 
 type ListFilterProps = {
 	label: string;
@@ -15,6 +15,7 @@ type ListFilterProps = {
 	names: readonly string[];
 	toLabel: (raw: string) => string;
 	onChange: (value: string | undefined) => void;
+	selectRef?: Ref<HTMLSelectElement>;
 };
 
 /** One known value, or All. */
@@ -24,6 +25,7 @@ function ListFilter(props: ListFilterProps) {
 		<label className="block min-w-0">
 			<span className={FIELD_LABEL}>{label}</span>
 			<select
+				ref={props.selectRef}
 				className={`${FIELD} pr-8`}
 				value={value ?? ""}
 				onChange={(e) => onChange(e.target.value || undefined)}
@@ -39,17 +41,18 @@ function ListFilter(props: ListFilterProps) {
 	);
 }
 
-type ValueFiltersProps = {
-	filters: StatsFilters;
-	/** Only the changed filters; `undefined` takes one away. */
-	onChange: (changed: StatsFilters) => void;
+type ValueFiltersProps = TypedFiltersProps & {
+	/** The first filter: it takes the focus after a reset. */
+	firstRef?: Ref<HTMLSelectElement>;
 };
 
 /** Filters by value: the backend applies them, so they count all rows and go into the file too. */
-export function ValueFilters({ filters, onChange }: ValueFiltersProps) {
+export function ValueFilters({ firstRef, ...typed }: ValueFiltersProps) {
+	const { filters, onChange } = typed;
 	return (
 		<div className="grid grid-cols-2 gap-3 md:grid-cols-5">
 			<ListFilter
+				selectRef={firstRef}
 				label={FILTER_TEXT.event}
 				value={filters.event}
 				names={LABELLED_EVENTS}
@@ -63,7 +66,7 @@ export function ValueFilters({ filters, onChange }: ValueFiltersProps) {
 				toLabel={adapterLabel}
 				onChange={(adapter) => onChange({ adapter })}
 			/>
-			<TypedFilters filters={filters} onChange={onChange} />
+			<TypedFilters {...typed} />
 		</div>
 	);
 }

@@ -13,6 +13,7 @@ import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
 import { csvBytes, csvResponse, stubDownload } from "@/test/stubDownload";
 import { FILTER_TEXT } from "./components/filterText";
+import { TILE_TEXT } from "./components/MetricTiles";
 import { PAGER_TEXT } from "./components/TablePager";
 import { TABLE_TEXT } from "./components/tableText";
 import StatsPage, { EXPORT_NOTICE } from "./StatsPage";
@@ -58,6 +59,7 @@ function typeAndLeave(label: string, value: string): void {
 	fireEvent.change(input, { target: { value } });
 	fireEvent.blur(input);
 }
+const textbox = (name: string) => screen.getByRole("textbox", { name });
 const csvButton = () => screen.getByRole("button", { name: "CSV" });
 const settle = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 
@@ -156,14 +158,38 @@ describe("StatsPage filters by value", () => {
 		expect(csvButton()).toBeEnabled();
 	});
 
-	it("no matching rows: «No data» and zeros in the tiles", async () => {
+	it("no matching rows: the table, tiles and chart say why; the table resets the filters", async () => {
 		await openPage();
 		typeAndLeave(FILTER_TEXT.creativeId, "nothing");
-		expect(await screen.findByText(TABLE_TEXT.empty)).toBeVisible();
+		const table = screen.getByRole("region", { name: TABLE_TEXT.frame });
+		expect(
+			await within(table).findByText(FILTER_TEXT.noMatch, { exact: false }),
+		).toBeVisible();
+		expect(screen.queryByText(TABLE_TEXT.empty)).toBeNull();
+		// The table, three tiles and the chart
+		await waitFor(() =>
+			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(5),
+		);
 		const events = screen.getByRole("button", {
 			name: /^Events/,
 			pressed: true,
 		});
 		expect(within(events).getByText("0")).toBeVisible();
+
+		// A wrong price typed meanwhile is not in the view, and goes too
+		typeAndLeave(CPM_FIELD_LABELS.from, "abc");
+		fireEvent.click(
+			within(table).getByRole("button", { name: FILTER_TEXT.reset }),
+		);
+		expect(textbox(FILTER_TEXT.creativeId)).toHaveValue("");
+		expect(textbox(CPM_FIELD_LABELS.from)).toHaveValue("");
+		expect(textbox(CPM_FIELD_LABELS.from)).toBeValid();
+		expect(
+			screen.getByRole("combobox", { name: FILTER_TEXT.event }),
+		).toHaveFocus();
+		// Until the new rows come the old answer keeps its true words
+		expect(screen.queryByText(TABLE_TEXT.empty)).toBeNull();
+		expect(screen.queryByText(TILE_TEXT.noEvents)).toBeNull();
+		await screen.findByText("1–25 of 40");
 	});
 });
