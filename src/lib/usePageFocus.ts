@@ -1,17 +1,12 @@
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
+import { historyIndex } from "./historyIndex";
 
 /** The page is already where it should be: a new one at its top, Back at the place it was left. */
 const KEEP_PLACE = { preventScroll: true } as const;
 
 /** A link in the page: where it leads, and which one it is of those that lead there. */
 type UsedLink = { readonly path: string; readonly position: number };
-
-/** This entry's place in the tab's history, as the router numbers it; `null` when it is missing. */
-function historyIndex(): number | null {
-	const idx: unknown = window.history.state?.idx;
-	return typeof idx === "number" ? idx : null;
-}
 
 /** False for a missing element and for one that cannot take focus (hidden while a page loads). */
 function tryFocus(element: HTMLElement | null | undefined): boolean {

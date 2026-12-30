@@ -1,13 +1,15 @@
 import { ArrowLeft, ExternalLink, LoaderCircle } from "lucide-react";
-import type { Ref } from "react";
-import { Link } from "react-router-dom";
+import { type MouseEvent, type Ref, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { articleErrorMessage } from "@/lib/api";
 import { sourceName } from "@/lib/format";
+import { historyIndex } from "@/lib/historyIndex";
 import type { FeedItem } from "@/types/feed";
 import { ArticleMeta } from "./ArticleMeta";
 import { ARTICLE_TEXT } from "./articleText";
+import { readFeedEntry, stepsToFeed } from "./feedSteps";
 import type { ArticleBody } from "./renderSafeHtml";
 
 export function ArticleSkeleton({ paused }: { paused: boolean }) {
@@ -155,10 +157,42 @@ export function StoryBody({
 	);
 }
 
+const opensElsewhere = (event: MouseEvent) =>
+	event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
+/**
+ * Goes back in the tab's history, as the browser's own button does, so the feed opens where it was
+ * left. A plain link when the story was not opened from the feed, or for a new tab.
+ */
 export function BackLink() {
+	const { state } = useLocation();
+	const navigate = useNavigate();
+	/** Pressed, and the browser has not gone back yet: it does so a moment later. */
+	const leaving = useRef(false);
+
+	const goBack = (event: MouseEvent) => {
+		if (opensElsewhere(event)) return;
+		const steps = stepsToFeed(readFeedEntry(state), historyIndex());
+		if (steps === null) return;
+		event.preventDefault();
+		// 0: the feed is already opening. A second press must not go past it
+		if (steps === 0 || leaving.current) return;
+		leaving.current = true;
+		// Until the feed's code comes the story stays on screen, and Forward returns to this same link
+		window.addEventListener(
+			"popstate",
+			() => {
+				leaving.current = false;
+			},
+			{ once: true },
+		);
+		navigate(-steps);
+	};
+
 	return (
 		<Link
 			to="/"
+			onClick={goBack}
 			className="mb-6 inline-flex items-center gap-1.5 rounded-control text-sm pointer-coarse:min-h-11 text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 		>
 			<ArrowLeft aria-hidden="true" className="size-4" />
