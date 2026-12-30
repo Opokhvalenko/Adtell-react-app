@@ -15,8 +15,8 @@ import { ValueFilters } from "./components/ValueFilters";
 import { METRICS } from "./constants/metrics";
 import { useColumns } from "./hooks/useColumns";
 import { useStatsExport } from "./hooks/useStatsExport";
-import { useStatsFilters } from "./hooks/useStatsFilters";
 import { useStatsRows } from "./hooks/useStatsRows";
+import { useStatsView } from "./hooks/useStatsView";
 import type { SavedView } from "./savedViewsApi";
 import { METRIC_KEYS, type MetricKey, type StatsTotals } from "./types";
 import { rowsToCsv } from "./utils/csv";
@@ -66,24 +66,10 @@ export const EXPORT_NOTICE = {
 
 export default function StatsPage() {
 	useDocumentTitle(pageTitle(PAGE_TEXT.title));
-	const {
-		from,
-		to,
-		groupBy,
-		filters,
-		applied,
-		setFrom,
-		setTo,
-		setGroupBy,
-		changeFilters,
-	} = useStatsFilters();
+	const { view, applied, changeView } = useStatsView();
+	const { from, to, groupBy, filters, metrics: selectedMetrics } = view;
 	// One polite line for the copy and export messages; the latest one wins
 	const [notice, setNotice] = useState<Notice>(NO_NOTICE);
-	const [selectedMetrics, setSelectedMetrics] = useState<MetricKey[]>([
-		"count",
-		"wins",
-		"cpmAvg",
-	]);
 
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	/**
@@ -107,18 +93,12 @@ export default function StatsPage() {
 		turningPage,
 		goToPage,
 		setPageSize,
-	} = useStatsRows({
-		from,
-		to,
-		groupBy: applied.groupBy,
-		filters: applied.filters,
-		metrics: ALL_METRICS,
-	});
+	} = useStatsRows({ ...applied, metrics: ALL_METRICS });
 	const rows = data?.rows ?? [];
 	const totalRows = data?.totalRows ?? 0;
 
 	// `YYYY-MM-DD` strings compare as dates
-	const allDeleted = to < firstFullDataDay();
+	const allDeleted = applied.to < firstFullDataDay();
 
 	const retrying = retryingAfter !== null;
 	// Columns follow the grouping the shown rows have, not the one still on its way
@@ -127,16 +107,11 @@ export default function StatsPage() {
 	const { columns } = useColumns(rowGroupKeys, selectedMetrics);
 	// The filters on screen with the shown metrics, which are always in `METRIC_KEYS` order
 	// (`toggleMetricKey`, saved views), so equal choices give equal keys
-	const shownQuery: StatsQuery = {
-		from,
-		to,
-		groupBy,
-		filters,
-		metrics: selectedMetrics,
-	};
+	const shownQuery: StatsQuery = view;
 	const filtersKey = statsQueryKey(shownQuery);
 	// Quick choices are sent together, a moment after the last one
-	const settling = filtersKey !== statsQueryKey({ ...shownQuery, ...applied });
+	const settling =
+		filtersKey !== statsQueryKey({ ...applied, metrics: selectedMetrics });
 	// While new rows are on their way, the shown ones are not of the filters on screen
 	const nothingToExport =
 		isLoading ||
@@ -202,11 +177,10 @@ export default function StatsPage() {
 	});
 
 	function toggleMetric(m: MetricKey) {
-		setSelectedMetrics((prev) => toggleMetricKey(prev, m));
+		changeView({ metrics: toggleMetricKey(selectedMetrics, m) });
 	}
 	function applyView(v: SavedView) {
-		setSelectedMetrics(v.metrics);
-		setGroupBy(groupByParam(v.groupBy));
+		changeView({ metrics: v.metrics, groupBy: groupByParam(v.groupBy) });
 	}
 
 	const noMetrics = selectedMetrics.length === 0;
@@ -281,9 +255,10 @@ export default function StatsPage() {
 					from={from}
 					to={to}
 					groupBy={groupBy}
-					setFrom={setFrom}
-					setTo={setTo}
-					setGroupBy={setGroupBy}
+					setRange={(newFrom, newTo) =>
+						changeView({ from: newFrom, to: newTo })
+					}
+					setGroupBy={(keys) => changeView({ groupBy: keys })}
 					updating={refreshing && !turningPage}
 					savedViews={
 						<SavedViewsControls
@@ -294,14 +269,17 @@ export default function StatsPage() {
 					}
 					filters={
 						<PhoneFilters filters={filters}>
-							<ValueFilters filters={filters} onChange={changeFilters} />
+							<ValueFilters
+								filters={filters}
+								onChange={(changed) => changeView({ filters: changed })}
+							/>
 						</PhoneFilters>
 					}
 				/>
 
 				<StatsChart
-					from={from}
-					to={to}
+					from={applied.from}
+					to={applied.to}
 					filters={applied.filters}
 					allDeleted={allDeleted}
 				/>

@@ -6,6 +6,7 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
@@ -42,7 +43,9 @@ async function openPage(rows: StatRow[], range: string): Promise<void> {
 	});
 	render(
 		<QueryClientProvider client={new QueryClient()}>
-			<StatsPage />
+			<MemoryRouter>
+				<StatsPage />
+			</MemoryRouter>
 		</QueryClientProvider>,
 	);
 	await screen.findByText(range);

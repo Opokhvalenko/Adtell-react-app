@@ -22,6 +22,14 @@ export function formatUtcHour(raw: string): string | null {
 	return day ? `${day}, ${match[2]}` : null;
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `YYYY-MM-DD` of a day that exists: not 31 February. */
+export function isRealDay(text: string): boolean {
+	const ms = DAY.test(text) ? Date.parse(`${text}T00:00:00Z`) : Number.NaN;
+	return !Number.isNaN(ms) && utcToday(new Date(ms)) === text;
+}
+
 /** Moves a `YYYY-MM-DD` day by whole days. */
 export function addDays(ymd: string, days: number): string {
 	return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY_MS)

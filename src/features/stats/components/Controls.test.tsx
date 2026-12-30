@@ -18,8 +18,7 @@ function setup(
 		from: "2026-12-01",
 		to: "2026-12-03",
 		groupBy: "day",
-		setFrom: vi.fn(),
-		setTo: vi.fn(),
+		setRange: vi.fn(),
 		setGroupBy: vi.fn(),
 		savedViews: null,
 		filters: null,
@@ -86,8 +85,10 @@ describe("date range picker", () => {
 		fireEvent.click(screen.getByRole("button", { name: dayName(10) }));
 		fireEvent.click(screen.getByRole("button", { name: dayName(5) }));
 		fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-		expect(props.setFrom).toHaveBeenCalledWith("2026-12-05");
-		expect(props.setTo).toHaveBeenCalledWith("2026-12-10");
+		expect(props.setRange).toHaveBeenCalledExactlyOnceWith(
+			"2026-12-05",
+			"2026-12-10",
+		);
 	});
 
 	it("closes on Escape without applying and returns focus", () => {
@@ -97,7 +98,7 @@ describe("date range picker", () => {
 		fireEvent.keyDown(document, { key: "Escape" });
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 		expect(trigger()).toHaveFocus();
-		expect(props.setFrom).not.toHaveBeenCalled();
+		expect(props.setRange).not.toHaveBeenCalled();
 	});
 
 	it("closes on a click outside without applying", () => {
@@ -107,7 +108,7 @@ describe("date range picker", () => {
 		fireEvent.mouseDown(document.body);
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 		expect(trigger()).toHaveAttribute("aria-expanded", "false");
-		expect(props.setFrom).not.toHaveBeenCalled();
+		expect(props.setRange).not.toHaveBeenCalled();
 	});
 
 	it("forgets a half-picked range when closed with its own button", () => {

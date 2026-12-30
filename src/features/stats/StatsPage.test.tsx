@@ -11,6 +11,7 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
@@ -63,7 +64,9 @@ function renderPage(client = new QueryClient()) {
 	// The page's own query keeps its retry rule; a 401 is never retried, so no timers are needed
 	return render(
 		<QueryClientProvider client={client}>
-			<StatsPage />
+			<MemoryRouter>
+				<StatsPage />
+			</MemoryRouter>
 		</QueryClientProvider>,
 	);
 }

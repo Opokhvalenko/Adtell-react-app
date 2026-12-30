@@ -6,15 +6,16 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
 import { STATS_ERROR_TEXT } from "./api";
 import { RETENTION_TEXT } from "./components/Controls";
 import { CHART_TEXT } from "./components/chartText";
+import { FILTER_TEXT } from "./components/filterText";
 import { TILE_TEXT } from "./components/MetricTiles";
 import { TABLE_TEXT } from "./components/tableText";
-import { FILTER_TEXT } from "./components/ValueFilters";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
 import { addDays, utcToday } from "./utils/dates";
@@ -62,7 +63,9 @@ const dayTexts = () =>
 function openPage(): void {
 	render(
 		<QueryClientProvider client={new QueryClient()}>
-			<StatsPage />
+			<MemoryRouter>
+				<StatsPage />
+			</MemoryRouter>
 		</QueryClientProvider>,
 	);
 }

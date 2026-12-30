@@ -6,6 +6,17 @@ function isGroupKey(value: string): value is GroupKey {
 	return (GROUP_KEYS as readonly string[]).includes(value);
 }
 
+/** The known keys of comma text, each once, in `GROUP_KEYS` order; may be none. */
+export function knownGroupKeys(text: string): GroupKey[] {
+	const picked = new Set(
+		text
+			.split(",")
+			.map((part) => part.trim())
+			.filter(isGroupKey),
+	);
+	return GROUP_KEYS.filter((key) => picked.has(key));
+}
+
 /**
  * Group keys from comma text (a link, a saved view): trimmed, case-sensitive, unknown and
  * repeated keys dropped, nothing left → `day`. Dropping is this app's own rule: the backend
@@ -13,13 +24,7 @@ function isGroupKey(value: string): value is GroupKey {
  * choice gives the same request whatever order it was clicked or saved in.
  */
 export function parseGroupBy(text: string): GroupKey[] {
-	const picked = new Set(
-		text
-			.split(",")
-			.map((part) => part.trim())
-			.filter(isGroupKey),
-	);
-	const keys = GROUP_KEYS.filter((key) => picked.has(key));
+	const keys = knownGroupKeys(text);
 	return keys.length > 0 ? keys : [...DEFAULT_GROUP];
 }
 

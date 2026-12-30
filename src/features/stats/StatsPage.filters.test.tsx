@@ -6,14 +6,15 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYTICS_STATS, ANALYTICS_STATS_EXPORT } from "@/config/analytics";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
 import { csvBytes, csvResponse, stubDownload } from "@/test/stubDownload";
+import { FILTER_TEXT } from "./components/filterText";
 import { PAGER_TEXT } from "./components/TablePager";
 import { TABLE_TEXT } from "./components/tableText";
-import { FILTER_TEXT } from "./components/ValueFilters";
 import StatsPage, { EXPORT_NOTICE } from "./StatsPage";
 import type { StatRow } from "./types";
 import { CPM_FIELD_LABELS, CPM_FILTER_TEXT } from "./utils/cpmFilter";
@@ -63,7 +64,9 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 async function openPage(): Promise<void> {
 	render(
 		<QueryClientProvider client={new QueryClient()}>
-			<StatsPage />
+			<MemoryRouter>
+				<StatsPage />
+			</MemoryRouter>
 		</QueryClientProvider>,
 	);
 	await screen.findByText("1–25 of 40");

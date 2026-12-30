@@ -15,8 +15,8 @@ export type ControlsProps = {
 	from: string;
 	to: string;
 	groupBy: string;
-	setFrom: (v: string) => void;
-	setTo: (v: string) => void;
+	/** Both dates at once: one choice of the reader. */
+	setRange: (from: string, to: string) => void;
 	setGroupBy: (v: string) => void;
 	/** New rows for these filters are on their way: said right under Group by. */
 	updating?: boolean;
@@ -108,7 +108,7 @@ function GroupByChoice({
 }
 
 export function Controls(props: ControlsProps) {
-	const { from, to, groupBy, setFrom, setTo, setGroupBy } = props;
+	const { from, to, groupBy, setRange, setGroupBy } = props;
 	const { updating, savedViews, filters } = props;
 	const retentionId = useId();
 	// Read on each render: a page left open past UTC midnight catches up on the next change
@@ -125,10 +125,7 @@ export function Controls(props: ControlsProps) {
 					<DateRangePicker
 						from={from}
 						to={to}
-						onChange={(f, t) => {
-							setFrom(f);
-							setTo(t);
-						}}
+						onChange={setRange}
 						describedBy={retentionId}
 					/>
 					<p

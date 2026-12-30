@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CPM_FIELD_LABELS, CPM_FILTER_TEXT } from "../utils/cpmFilter";
-import { FILTER_TEXT, ValueFilters } from "./ValueFilters";
+import { FILTER_TEXT } from "./filterText";
+import { ValueFilters } from "./ValueFilters";
 
 function setup() {
 	const onChange = vi.fn();
