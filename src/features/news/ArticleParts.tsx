@@ -160,6 +160,30 @@ export function StoryBody({
 const opensElsewhere = (event: MouseEvent) =>
 	event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
+/** The longest pause inside a double click: the usual setting of a computer. */
+const DOUBLE_PRESS_MS = 500;
+
+/** `mousedown` moves the focus, `click` opens. */
+const PRESS_EVENTS = ["mousedown", "click"] as const;
+
+/**
+ * The feed comes back at once, so the second press of a double click would focus and open whatever
+ * story is now under the pointer. By the time of the presses, not by a timer: a busy page gets the
+ * second one late.
+ */
+function ignoreDoublePress(firstPress: number) {
+	const onPress = (event: Event) => {
+		if (event.timeStamp - firstPress > DOUBLE_PRESS_MS) {
+			for (const type of PRESS_EVENTS)
+				window.removeEventListener(type, onPress, true);
+			return;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+	};
+	for (const type of PRESS_EVENTS) window.addEventListener(type, onPress, true);
+}
+
 /**
  * Goes back in the tab's history, as the browser's own button does, so the feed opens where it was
  * left. A plain link when the story was not opened from the feed, or for a new tab.
@@ -167,15 +191,16 @@ const opensElsewhere = (event: MouseEvent) =>
 export function BackLink() {
 	const { state } = useLocation();
 	const navigate = useNavigate();
-	/** Pressed, and the browser has not gone back yet: it does so a moment later. */
+	/** Pressed, and the browser has not gone back yet: on a busy page that takes a while. */
 	const leaving = useRef(false);
 
 	const goBack = (event: MouseEvent) => {
 		if (opensElsewhere(event)) return;
+		ignoreDoublePress(event.timeStamp);
 		const steps = stepsToFeed(readFeedEntry(state), historyIndex());
 		if (steps === null) return;
 		event.preventDefault();
-		// 0: the feed is already opening. A second press must not go past it
+		// 0: the feed is already opening. One more press must not go past it
 		if (steps === 0 || leaving.current) return;
 		leaving.current = true;
 		// Until the feed's code comes the story stays on screen, and Forward returns to this same link

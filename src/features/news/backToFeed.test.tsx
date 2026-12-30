@@ -1,5 +1,6 @@
 import {
 	act,
+	createEvent,
 	fireEvent,
 	render,
 	screen,
@@ -34,8 +35,21 @@ const path = () => router.state.location.pathname;
 const entry = () => router.state.location.key;
 const back = () => screen.getByRole("link", { name: "Back to feed" });
 
+/** Later than any double click after the press before it. */
+const LATER_MS = 1000;
+/** When the last press was made, on the tests' own clock. */
+let pressedAt = 0;
+
+/** A press `after` ms after the last one; `false`: the page has handled it itself. */
+function press(target: HTMLElement, after = LATER_MS, keys?: MouseEventInit) {
+	pressedAt += after;
+	const click = createEvent.click(target, keys);
+	Object.defineProperty(click, "timeStamp", { value: pressedAt });
+	return fireEvent(target, click);
+}
+
 async function openStory(id: string) {
-	fireEvent.click(screen.getByRole("link", { name: `Read more: Story ${id}` }));
+	press(screen.getByRole("link", { name: `Read more: Story ${id}` }));
 	await waitFor(() => expect(path()).toBe(`/news/${id}`));
 }
 
@@ -106,7 +120,7 @@ describe("«Back to feed»", () => {
 		const feed = entry();
 		await openStory("a");
 		await openStory("b");
-		fireEvent.click(back());
+		press(back());
 		await waitFor(() => expect(path()).toBe("/"));
 		expect(entry()).toBe(feed);
 	});
@@ -118,19 +132,48 @@ describe("«Back to feed»", () => {
 		const later = entry();
 		expect(later).not.toBe(first);
 		await openStory("a");
-		fireEvent.click(back());
+		press(back());
 		await waitFor(() => expect(path()).toBe("/"));
 		expect(entry()).toBe(later);
 	});
 
-	it("a second press before the browser has gone back does nothing", async () => {
-		open("/", { idx: 0 });
-		await openStory("a");
-		fireEvent.click(back());
-		fireEvent.click(back());
-		expect(window.history.go).toHaveBeenCalledTimes(1);
-		await waitFor(() => expect(path()).toBe("/"));
-	});
+	it.each([
+		["double click", 100],
+		["later press, on a busy page", LATER_MS],
+	])(
+		"a %s before the browser has gone back does nothing",
+		async (_name, after) => {
+			open("/", { idx: 0 });
+			await openStory("a");
+			press(back());
+			press(back(), after);
+			expect(window.history.go).toHaveBeenCalledTimes(1);
+			await waitFor(() => expect(path()).toBe("/"));
+		},
+	);
+
+	it.each([
+		["from the feed", { idx: 1, usr: { feedEntry: 0 } }],
+		["by its address", { idx: 0 }],
+	])(
+		"a double click in a story opened %s does not press what comes under the pointer",
+		async (_name, state) => {
+			open("/news/a", state);
+			// No feed before the story in this browser's history, so the way back is played
+			vi.mocked(window.history.go).mockImplementation(() => {
+				void router.navigate("/", { replace: true });
+			});
+			press(back());
+			await waitFor(() => expect(path()).toBe("/"));
+			const link = screen.getByRole("link", { name: "Read more: Story a" });
+			expect(press(link, 500)).toBe(false);
+			await act(async () => {});
+			expect(path()).toBe("/");
+
+			press(link, 1);
+			await waitFor(() => expect(path()).toBe("/news/a"));
+		},
+	);
 
 	it("the feed drawn again while the story's code loads, and the story pressed twice", async () => {
 		const storyPage = latePage(BackLink);
@@ -140,11 +183,11 @@ describe("«Back to feed»", () => {
 		]);
 		const feed = entry();
 		await openStory("a");
-		fireEvent.click(screen.getByRole("button", { name: "Draw again" }));
+		press(screen.getByRole("button", { name: "Draw again" }));
 		await openStory("a");
 		expect(window.history.state.idx).toBe(2);
 		await act(async () => storyPage.load());
-		fireEvent.click(back());
+		press(back());
 		await waitFor(() => expect(path()).toBe("/"));
 		expect(entry()).toBe(feed);
 	});
@@ -163,16 +206,16 @@ describe("«Back to feed»", () => {
 				window.dispatchEvent(new PopStateEvent("popstate"));
 			});
 		vi.mocked(window.history.go).mockImplementation(() => {});
-		fireEvent.click(back());
+		press(back());
 		await browserMovesTo("/", { key: "feed", idx: 0 });
-		fireEvent.click(back());
+		press(back());
 		expect(window.history.go).toHaveBeenCalledTimes(1);
 		await browserMovesTo("/news/a", {
 			key: "first",
 			idx: 1,
 			usr: { feedEntry: 0 },
 		});
-		fireEvent.click(back());
+		press(back());
 		expect(window.history.go).toHaveBeenCalledTimes(2);
 	});
 
@@ -180,18 +223,18 @@ describe("«Back to feed»", () => {
 		open("/", { idx: 0 });
 		const feed = entry();
 		await openStory("a");
-		fireEvent.click(back());
+		press(back());
 		await waitFor(() => expect(entry()).toBe(feed));
 		await act(() => router.navigate(1));
 		await waitFor(() => expect(path()).toBe("/news/a"));
-		fireEvent.click(back());
+		press(back());
 		await waitFor(() => expect(entry()).toBe(feed));
 	});
 
 	it("pressed once more while the feed is already opening: stays there", () => {
 		open("/news/a", { idx: 2, usr: { feedEntry: 2 } });
 		const here = entry();
-		const notPrevented = fireEvent.click(back());
+		const notPrevented = press(back());
 		expect(notPrevented).toBe(false);
 		expect(window.history.go).not.toHaveBeenCalled();
 		expect(entry()).toBe(here);
@@ -203,7 +246,7 @@ describe("«Back to feed»", () => {
 		["with a feed after this entry", { feedEntry: 9 }],
 	])("a story %s: a plain link to the feed", async (_name, usr) => {
 		open("/news/a", { idx: 1, usr });
-		fireEvent.click(back());
+		press(back());
 		await waitFor(() => expect(path()).toBe("/"));
 		expect(window.history.go).not.toHaveBeenCalled();
 	});
@@ -213,15 +256,17 @@ describe("«Back to feed»", () => {
 		async (key) => {
 			open("/", { idx: 0 });
 			await openStory("a");
-			let left = false;
+			let left = 0;
 			// Seen after the app; then stopped, as jsdom cannot open a page
 			const onClick = (event: MouseEvent) => {
-				left = !event.defaultPrevented;
+				if (!event.defaultPrevented) left++;
 				event.preventDefault();
 			};
-			window.addEventListener("click", onClick, { once: true });
-			fireEvent.click(back(), { [key]: true });
-			expect(left).toBe(true);
+			window.addEventListener("click", onClick);
+			press(back(), LATER_MS, { [key]: true });
+			press(back(), 100, { [key]: true });
+			window.removeEventListener("click", onClick);
+			expect(left).toBe(2);
 			expect(window.history.go).not.toHaveBeenCalled();
 			expect(path()).toBe("/news/a");
 		},

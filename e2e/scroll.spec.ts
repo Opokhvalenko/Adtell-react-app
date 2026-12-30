@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { numberedStories, ownAdAtAskedSize } from "./mockData";
 
@@ -10,6 +10,10 @@ const NEXT = 19;
 /** More than one screen, so «at the top» and «at the same place» cannot be mixed up. */
 const MIN_SCROLL = 1000;
 const ROUNDING_PX = 1;
+/** Between the two presses of a person's double click. */
+const DOUBLE_CLICK_PAUSE_MS = 300;
+/** Longer than a story takes to open here, to see that none does. */
+const STORY_WOULD_OPEN_MS = 500;
 const SCROLL_KEY = "react-router-scroll-positions";
 /** The story page's own file: held back, the page opens while its code is still loading. */
 const STORY_CHUNK = /\/assets\/ArticlePage-[^/]+\.js$/;
@@ -61,6 +65,29 @@ async function holdStoryCode(page: Page) {
 		await route.fallback();
 	});
 	return { release, wasAsked: () => asked };
+}
+
+/**
+ * Presses of the mouse in the middle of `target`, `ms` after the first one by the event's own time,
+ * so a slow computer does not turn a double click into two single ones.
+ */
+async function presses(page: Page, target: Locator) {
+	const box = await target.boundingBox();
+	if (!box) throw new Error("Nothing to press");
+	const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+	const browser = await page.context().newCDPSession(page);
+	const start = Date.now();
+	return async (ms: number, clickCount: number) => {
+		for (const type of ["mousePressed", "mouseReleased"] as const) {
+			await browser.send("Input.dispatchMouseEvent", {
+				...point,
+				type,
+				button: "left",
+				clickCount,
+				timestamp: (start + ms) / 1000,
+			});
+		}
+	};
 }
 
 async function expectBackAt(
@@ -190,6 +217,22 @@ for (const viewport of [
 			await expectBackAt(page, place, () => backToFeed(page).dblclick());
 		});
 
+		test("nor does it open the story that comes under the pointer", async ({
+			page,
+		}) => {
+			const place = await openLateStory(page);
+			await expect(storyTitle(page)).toBeInViewport();
+			const pressAt = await presses(page, backToFeed(page));
+			await pressAt(0, 1);
+			await storyLink(page).waitFor();
+			// The feed is already there
+			await pressAt(DOUBLE_CLICK_PAUSE_MS, 2);
+			await expectBackAt(page, place, () =>
+				page.waitForTimeout(STORY_WOULD_OPEN_MS),
+			);
+			await expect(storyLink(page)).toBeFocused();
+		});
+
 		test("an address typed on a scrolled page opens at its top", async ({
 			page,
 		}) => {
@@ -231,7 +274,7 @@ test.describe("«Back to feed» as a link", () => {
 	test("after a reload of a story opened from the feed: to the feed", async ({
 		page,
 	}) => {
-		await backToFeed(page).click();
+		await page.goto("/");
 		await storyLink(page).click();
 		await expect(storyTitle(page)).toBeVisible();
 		await page.reload();
@@ -244,7 +287,7 @@ test.describe("«Back to feed» as a link", () => {
 		page,
 		context,
 	}) => {
-		await backToFeed(page).click();
+		await page.goto("/");
 		await storyLink(page).click();
 		await expect(storyTitle(page)).toBeVisible();
 		const opened = context.waitForEvent("page");
