@@ -10,6 +10,7 @@ const RENEWED_ELSEWHERE = { status: 409, body: { error: "Conflict" } };
 /** The Stats page's own file: held back, the page comes well after the session's answer. */
 const STATS_CHUNK = /\/assets\/StatsPage-[^/]+\.js$/;
 const HINT = "adtell_session";
+const RETRYING = "Trying again… This can take up to a minute.";
 
 const main = (page: Page) => page.getByRole("main");
 const title = (page: Page, name: string) =>
@@ -122,7 +123,7 @@ test("«Try again» by keyboard opens the page, with focus on its title once its
 	const releaseAnswer = api.hold(ME);
 	await tryAgain(page).focus();
 	await page.keyboard.press("Enter");
-	await expect(main(page).getByRole("alert")).toHaveText("Trying again…");
+	await expect(main(page).getByRole("alert")).toHaveText(RETRYING);
 	const asked = api.count(ME);
 	await page.keyboard.press("Enter");
 	await expect(tryAgain(page)).toBeFocused();
@@ -159,7 +160,7 @@ test("from Home, where the check had failed: Ad Demo asks again by itself and op
 		.getByRole("contentinfo")
 		.getByRole("link", { name: "Ad Demo", exact: true })
 		.click();
-	await expect(main(page).getByRole("alert")).toHaveText("Trying again…");
+	await expect(main(page).getByRole("alert")).toHaveText(RETRYING);
 	await expect(title(page, "Server unavailable")).toBeFocused();
 	await expect(headerSignIn).toHaveCount(0);
 
@@ -245,7 +246,24 @@ for (const width of [320, 375]) {
 		const before = await tryAgain(page).boundingBox();
 		api.hold(ME);
 		await tryAgain(page).click();
-		await expect(main(page).getByRole("alert")).toHaveText("Trying again…");
+		await expect(main(page).getByRole("alert")).toHaveText(RETRYING);
+		expect((await tryAgain(page).boundingBox())?.y).toBe(before?.y);
+	});
+
+	test(`with no network it says so, and the button does not move (${width} px)`, async ({
+		page,
+		api,
+		context,
+	}) => {
+		await page.setViewportSize({ width, height: 740 });
+		await signedInBefore(page, api);
+		api.set(ME, DOWN);
+		await page.goto("/stats");
+		const before = await tryAgain(page).boundingBox();
+		await context.setOffline(true);
+		await expect(main(page).getByRole("alert")).toHaveText(
+			"You are offline. Try again when the connection is back.",
+		);
 		expect((await tryAgain(page).boundingBox())?.y).toBe(before?.y);
 	});
 }

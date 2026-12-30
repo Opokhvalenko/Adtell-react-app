@@ -27,6 +27,23 @@ const retryButton = (page: Page) =>
 const placeOnScreen = async (page: Page) =>
 	(await storyLink(page).boundingBox())?.y ?? Number.NaN;
 
+/** The loaded feed, with an ad in every slot and the late story ready to open. */
+async function openFeed(page: Page, api: ApiMock): Promise<void> {
+	// Filled slots keep their height; an empty one folds up and would move the stories
+	api.set("GET /api/bid", ownAdAtAskedSize);
+	api.set(FEED_API, LOADED);
+	api.set(`GET /api/article/s-${OPENED}`, {
+		status: 200,
+		body: {
+			url: `https://news.example/s-${OPENED}`,
+			title: STORY,
+			html: "<p>A paragraph of the story.</p>".repeat(60),
+		},
+	});
+	await page.goto("/");
+	await expect(storyLink(page)).toBeAttached();
+}
+
 /** The loaded feed is too old to count as fresh, and the news server is down. */
 async function startFailing(page: Page, api: ApiMock): Promise<void> {
 	await page.clock.setSystemTime(Date.now() + LATER_MS);
@@ -64,19 +81,7 @@ for (const viewport of [
 		test.use({ viewport });
 
 		test.beforeEach(async ({ api, page }) => {
-			// Filled slots keep their height; an empty one folds up and would move the stories
-			api.set("GET /api/bid", ownAdAtAskedSize);
-			api.set(FEED_API, LOADED);
-			api.set(`GET /api/article/s-${OPENED}`, {
-				status: 200,
-				body: {
-					url: `https://news.example/s-${OPENED}`,
-					title: STORY,
-					html: "<p>A paragraph of the story.</p>".repeat(60),
-				},
-			});
-			await page.goto("/");
-			await expect(storyLink(page)).toBeAttached();
+			await openFeed(page, api);
 		});
 
 		test("the stories stay, and the one on screen does not move", async ({
@@ -166,6 +171,26 @@ for (const viewport of [
 				ROUNDING_PX,
 			);
 		});
+	});
+}
+
+for (const width of [320, 640]) {
+	test(`with no network the line says so, and the button stays in place (${width} px)`, async ({
+		page,
+		api,
+		context,
+	}) => {
+		await page.setViewportSize({ width, height: 740 });
+		await openFeed(page, api);
+		await comeBackToFailedRefresh(page, api);
+		await retryButton(page).scrollIntoViewIfNeeded();
+		const button = await retryButton(page).boundingBox();
+		await context.setOffline(true);
+		await retryButton(page).click();
+		await expect(main(page).getByRole("alert")).toHaveText(
+			"You are offline. The news refreshes when the connection is back.",
+		);
+		expect(await retryButton(page).boundingBox()).toEqual(button);
 	});
 }
 

@@ -28,7 +28,7 @@ vi.mock("@/features/stats/StatsPage", () => ({
 }));
 
 const ME = { id: "u1", email: "user@example.com" };
-const RETRYING = "Trying again…";
+const RETRYING = "Trying again… This can take up to a minute.";
 
 /** What `/me` answers; the rest of the backend never does. The refresh is refused. */
 let answerMe: () => Promise<Response>;
@@ -80,6 +80,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	cleanup();
+	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	localStorage.clear();
 	document.title = "";
@@ -171,6 +172,33 @@ describe("a page that needs sign-in, when the server does not say who is signed 
 		expect(tryAgain()).toHaveFocus();
 		fireEvent.click(tryAgain());
 		await waitFor(() => expect(askMe).toHaveBeenCalledTimes(3));
+	});
+
+	it("with no network the text says so, and changes back when the network returns", async () => {
+		const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+		renderAt("/stats");
+		await title("Server unavailable");
+		const text = screen.getByRole("alert");
+		await waitFor(() =>
+			expect(text).toHaveTextContent(
+				/^You are offline\. Try again when the connection is back\.$/,
+			),
+		);
+		const answer = holdMe();
+		fireEvent.click(tryAgain());
+		expect(text).toHaveTextContent(RETRYING);
+		expect(text.querySelector(".animate-spin")).not.toBeNull();
+		await answer(await status(503));
+		await waitFor(() => expect(text).toHaveTextContent(/^You are offline\./));
+		expect(text.querySelector(".animate-spin")).toBeNull();
+
+		onLine.mockReturnValue(true);
+		act(() => {
+			window.dispatchEvent(new Event("online"));
+		});
+		expect(text).toHaveTextContent(
+			/^Could not check your session\. The server may be asleep, or you are offline\.$/,
+		);
 	});
 
 	it("focus the reader moved during the retry stays there", async () => {

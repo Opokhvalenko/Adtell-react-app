@@ -1,14 +1,13 @@
 import type { FetchStatus } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { LoaderCircle, RefreshCw } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
-import { OFFLINE_TEXT } from "@/components/wakeUpText";
 import { FEED_TEXT } from "./feedText";
 
 const STATUS_TEXT: Record<FetchStatus, string> = {
 	idle: FEED_TEXT.refreshFailed,
 	fetching: FEED_TEXT.retrying,
-	paused: OFFLINE_TEXT,
+	paused: FEED_TEXT.refreshOffline,
 };
 
 type Props = {
@@ -41,7 +40,16 @@ export function RefreshFailed({ fetchStatus, onRetry, titleRef }: Props) {
 		>
 			{/* Two lines on a phone, the free width from sm: the button and the stories stay in place when
 			    the text changes */}
-			<p role="alert" className="min-h-10 text-muted sm:min-h-5 sm:flex-1">
+			<p
+				role="alert"
+				className="flex min-h-10 items-start gap-2 text-muted sm:min-h-5 sm:flex-1"
+			>
+				{fetchStatus === "fetching" && (
+					<LoaderCircle
+						aria-hidden="true"
+						className="mt-0.5 size-4 shrink-0 animate-spin"
+					/>
+				)}
 				{STATUS_TEXT[fetchStatus]}
 			</p>
 			<Button

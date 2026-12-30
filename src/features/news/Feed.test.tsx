@@ -318,6 +318,8 @@ describe("Feed after a failed refresh", () => {
 	const retryButton = () =>
 		screen.getByRole("button", { name: FEED_TEXT.retry });
 	const title = () => screen.getByRole("heading", { level: 1 });
+	const spinner = () =>
+		screen.getByRole("alert").querySelector(".animate-spin");
 
 	/** A loaded feed whose next refresh failed. */
 	async function openFailed(feed: unknown = FEED) {
@@ -361,6 +363,7 @@ describe("Feed after a failed refresh", () => {
 		fireEvent.click(button);
 
 		expect(await screen.findByText(FEED_TEXT.retrying)).toBeInTheDocument();
+		expect(spinner()).not.toBeNull();
 		expect(story()).toBeInTheDocument();
 		expect(retryButton()).toBe(button);
 		expect(button).toHaveAttribute("aria-disabled", "true");
@@ -396,7 +399,11 @@ describe("Feed after a failed refresh", () => {
 		act(() => onlineManager.setOnline(false));
 		fireEvent.click(retryButton());
 
-		expect(await screen.findByText(OFFLINE_TEXT)).toBeInTheDocument();
+		expect(
+			await screen.findByText(FEED_TEXT.refreshOffline),
+		).toBeInTheDocument();
+		expect(screen.queryByText(OFFLINE_TEXT)).toBeNull();
+		expect(spinner()).toBeNull();
 		expect(story()).toBeInTheDocument();
 		expect(retryButton()).toHaveAttribute("aria-disabled", "true");
 		expect(mockFetch).not.toHaveBeenCalled();
