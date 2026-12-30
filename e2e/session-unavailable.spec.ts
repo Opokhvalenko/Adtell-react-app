@@ -6,6 +6,7 @@ const ME = "GET /api/auth/me";
 const REFRESH = "POST /api/auth/refresh";
 const DOWN = { status: 503, body: { error: "Busy", statusCode: 503 } };
 const REFUSED = { status: 401, body: { error: "Unauthorized" } };
+const RENEWED_ELSEWHERE = { status: 409, body: { error: "Conflict" } };
 /** The Stats page's own file: held back, the page comes well after the session's answer. */
 const STATS_CHUNK = /\/assets\/StatsPage-[^/]+\.js$/;
 const HINT = "adtell_session";
@@ -54,6 +55,43 @@ for (const status of [429, 503]) {
 		expect(await hint(page)).toBe("1");
 	});
 }
+
+test("another tab has just renewed the session (refresh 409): the page opens by itself", async ({
+	page,
+	api,
+}) => {
+	await signedInBefore(page, api);
+	api.set(ME, REFUSED);
+	api.set(REFRESH, RENEWED_ELSEWHERE);
+	const release = api.hold(REFRESH);
+	const refreshAsked = page.waitForRequest("**/api/auth/refresh");
+	await page.goto("/stats");
+	await refreshAsked;
+	api.set(ME, { status: 200, body: USER });
+	release();
+	await expect(title(page, "Statistics")).toBeVisible();
+	await expect(page).toHaveURL("/stats");
+	expect(api.count(ME)).toBe(2);
+	expect(api.count(REFRESH)).toBe(1);
+});
+
+test("refresh 409 and the repeat still refused: «Try again», not the sign-in form", async ({
+	page,
+	api,
+}) => {
+	await signedInBefore(page, api);
+	api.set(ME, REFUSED);
+	api.set(REFRESH, RENEWED_ELSEWHERE);
+	await page.goto("/stats");
+	await expect(title(page, "Server unavailable")).toBeVisible();
+	await expect(page).toHaveURL("/stats");
+	expect(api.count(ME)).toBe(2);
+	expect(await hint(page)).toBe("1");
+
+	api.set(ME, { status: 200, body: USER });
+	await tryAgain(page).click();
+	await expect(title(page, "Statistics")).toBeVisible();
+});
 
 test("«Try again» by keyboard opens the page, with focus on its title once its code is there", async ({
 	page,

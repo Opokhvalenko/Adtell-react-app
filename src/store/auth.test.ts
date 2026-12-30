@@ -294,6 +294,50 @@ describe("auth store", () => {
 			expect(localStorage.getItem(SESSION_HINT_KEY)).toBe("1");
 		});
 
+		describe("another tab has just renewed the session (refresh 409)", () => {
+			beforeEach(() => {
+				vi.useFakeTimers();
+				mockFetch
+					.mockReturnValueOnce(response(401))
+					.mockReturnValueOnce(response(409));
+			});
+
+			afterEach(() => {
+				vi.useRealTimers();
+			});
+
+			it("the repeated /me brings the user: signed in", async () => {
+				mockFetch.mockReturnValueOnce(response(200, ME));
+				const check = useAuth.getState().hydrate();
+				await vi.runAllTimersAsync();
+				await expect(check).resolves.toBe(true);
+				expect(unknown()).toBe(false);
+			});
+
+			it("the repeated /me is still 401: unknown, and the hint stays", async () => {
+				mockFetch.mockReturnValueOnce(response(401));
+				const check = useAuth.getState().hydrate();
+				await vi.runAllTimersAsync();
+				await expect(check).resolves.toBe(false);
+				expect(mockFetch).toHaveBeenCalledTimes(3);
+				expect(unknown()).toBe(true);
+				expect(localStorage.getItem(SESSION_HINT_KEY)).toBe("1");
+			});
+
+			it("that tab signed out during the wait: a guest, not «unknown»", async () => {
+				mockFetch.mockReturnValueOnce(response(401));
+				const check = useAuth.getState().hydrate();
+				await vi.advanceTimersByTimeAsync(1);
+				expect(mockFetch).toHaveBeenCalledTimes(2);
+				signOutElsewhere();
+				await vi.runAllTimersAsync();
+				await expect(check).resolves.toBe(false);
+				expect(mockFetch).toHaveBeenCalledTimes(3);
+				expect(unknown()).toBe(false);
+				expect(useAuth.getState().isLoggedIn).toBe(false);
+			});
+		});
+
 		it("401 from /me and from the refresh: known, signed out", async () => {
 			useAuth.setState({ sessionUnknown: true });
 			mockFetch.mockImplementation(() => response(401));
