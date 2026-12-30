@@ -39,9 +39,3 @@ export const safeLocalStorage: StorageLike =
 
 export const safeSessionStorage: StorageLike =
 	probe("session") ?? createMemoryStorage();
-
-export function getSafeStorage(
-	kind: "local" | "session" = "local",
-): StorageLike {
-	return kind === "local" ? safeLocalStorage : safeSessionStorage;
-}

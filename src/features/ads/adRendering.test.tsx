@@ -79,6 +79,18 @@ describe("createAdFrame (third-party bid markup)", () => {
 		expect(frame.getAttribute("sandbox")).not.toContain("allow-same-origin");
 	});
 
+	it.each([
+		["markup", { ad: MARKUP }],
+		["an ad URL", { adUrl: "https://ads.example.test/creative" }],
+	])(
+		"a frame with %s does not tell the bidder which page it is on",
+		(_name, bid) => {
+			expect(createAdFrame(bid, 300, 250).getAttribute("referrerpolicy")).toBe(
+				"no-referrer",
+			);
+		},
+	);
+
 	it("lets a click open the advertiser in a new tab, never move this tab", () => {
 		const frame = createAdFrame({ ad: MARKUP }, 300, 250);
 		expect(frame.getAttribute("sandbox")?.split(" ").sort()).toEqual([

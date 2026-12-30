@@ -32,7 +32,6 @@ async function run() {
 			text.includes("auction") ||
 			text.includes("adtelligent") ||
 			text.includes("bidmatic") ||
-			text.includes("beautiful") ||
 			text.includes("pokhvalenko") ||
 			text.includes("[Ad")
 		) {
@@ -59,11 +58,7 @@ async function run() {
 	console.log("[OK] Feed with ads screenshot");
 
 	// Check ad slots content
-	const slots = [
-		"ad-top-adtelligent",
-		"ad-right-bidmatic",
-		"ad-right-beautiful",
-	];
+	const slots = ["ad-top-adtelligent", "ad-right-bidmatic"];
 	for (const slotId of slots) {
 		const el = page.locator(`#${slotId}`);
 		const exists = await el.count();
@@ -92,13 +87,7 @@ async function run() {
 	const debugText = await page.locator("body").textContent();
 
 	// Check for adapter names in debug output
-	const adapters = [
-		"adtelligent",
-		"bidmatic",
-		"beautiful",
-		"pokhvalenko",
-		"demo",
-	];
+	const adapters = ["adtelligent", "bidmatic", "pokhvalenko", "demo"];
 	for (const adapter of adapters) {
 		const count = (
 			debugText?.toLowerCase().match(new RegExp(adapter, "g")) || []

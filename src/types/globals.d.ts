@@ -5,11 +5,6 @@ declare global {
 	type SizeTuple = readonly [number, number];
 	type SizeStr = `${number}x${number}`;
 
-	interface AdsRegistryItem {
-		sizes: SizeTuple[];
-		type?: AdSlotType;
-	}
-
 	type AdsEvt = {
 		ts?: number;
 		id?: string;
@@ -27,7 +22,6 @@ declare global {
 
 	interface AdsModule {
 		uid?: string;
-		registry?: Record<string, AdsRegistryItem>;
 
 		initAds?: () => void | Promise<void>;
 		requestAndDisplay?: (adUnits?: unknown) => void | Promise<void>;

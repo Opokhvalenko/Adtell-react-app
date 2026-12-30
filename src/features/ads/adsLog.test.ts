@@ -137,12 +137,7 @@ describe("the log of one auction", () => {
 		);
 		Object.assign(window, { pbjs });
 		// Every slot a desktop page can have
-		const slots = [
-			TOP_SLOT_ID,
-			LEFT_SLOT_ID,
-			RIGHT_SLOT_ID,
-			"ad-right-beautiful",
-		];
+		const slots = [TOP_SLOT_ID, LEFT_SLOT_ID, RIGHT_SLOT_ID];
 		for (const id of slots) mountSlot(id);
 
 		const { initAds } = await loadModule();

@@ -31,6 +31,9 @@ const OTHER_ID = "6b20416016db8ddaf771b950";
 const SETTLE_MS = 50;
 const UPSTREAM_TEXT = "getaddrinfo ENOTFOUND news.example";
 
+/** A request the server has not answered yet. */
+const NEVER = new Promise<Response>(() => {});
+
 const mockFetch = vi.fn();
 const reply = (status: number, body: unknown) =>
 	Promise.resolve(
@@ -747,6 +750,39 @@ describe("article errors", () => {
 		fireEvent.click(screen.getByText("next"));
 		expect(await screen.findByText("Second story")).toBeTruthy();
 		expect(screen.queryByText(ARTICLE_ERROR_TEXT.source)).toBeNull();
+	});
+
+	it("opening another story during a retry shows that one loading, not the first one's retry", async () => {
+		let asked = 0;
+		mockFetch.mockImplementation((input: RequestInfo | URL) => {
+			const target = String(input);
+			if (!target.includes("/article")) return reply(200, { items: [] });
+			if (!target.endsWith(`/article/${STORY_ID}`)) return NEVER;
+			asked += 1;
+			return asked === 1 ? reply(502, { error: "Bad Gateway" }) : NEVER;
+		});
+		render(
+			<QueryClientProvider
+				client={
+					new QueryClient({ defaultOptions: { queries: { retry: false } } })
+				}
+			>
+				<MemoryRouter initialEntries={[`/news/${STORY_ID}`]}>
+					<Link to={`/news/${OTHER_ID}`}>next</Link>
+					<Routes>
+						<Route path="/news/:id" element={<ArticlePage />} />
+					</Routes>
+				</MemoryRouter>
+			</QueryClientProvider>,
+		);
+		fireEvent.click(
+			await screen.findByRole("button", { name: ARTICLE_TEXT.retry }),
+		);
+		expect(await screen.findByText(ARTICLE_TEXT.retrying)).toBeTruthy();
+
+		fireEvent.click(screen.getByText("next"));
+		expect(await screen.findByText(ARTICLE_TEXT.loading)).toBeTruthy();
+		expect(screen.queryByText(ARTICLE_TEXT.retrying)).toBeNull();
 	});
 
 	it("a late answer for the story left behind never shows", async () => {

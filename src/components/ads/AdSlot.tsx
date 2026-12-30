@@ -15,11 +15,6 @@ export type AdSlotProps = {
 	disableBadge?: boolean;
 };
 
-function toTuple(s: SizeStr): SizeTuple {
-	const [w, h] = s.split("x").map(Number);
-	return [w, h] as SizeTuple;
-}
-
 /** A module constant: `sizes` is an effect dependency, so a fresh default array would re-mount. */
 const DEFAULT_SIZES: SizeStr[] = ["300x250"];
 
@@ -116,15 +111,6 @@ export default function AdSlot({
 			try {
 				const maybe = ensureAdsModule();
 				if (maybe instanceof Promise) await maybe;
-
-				const adsModule = getAdsModule();
-				if (adsModule) {
-					adsModule.registry ??= {};
-					adsModule.registry[domId] = {
-						sizes: sizes.map(toTuple),
-						type,
-					};
-				}
 			} catch (e) {
 				reportError(e, { where: "AdSlot:mount", domId });
 			}
