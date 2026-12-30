@@ -77,9 +77,8 @@ Response mapping (`interpretResponse`), one Prebid bid per array item:
 
 - **Compiled in, not requested.** The live demo's ad units ask `adtelligent`, and the 300×250
   slots `ad-right-bidmatic` and `ad-mobile-bidmatic` also `bidmatic` (`biddersForUnit` in [`modules/prebid.auction.js`](../../modules/prebid.auction.js)).
-  `pokhvalenko_local` appears in that file only as the `POKH_ALIAS` constant, as a preferred-bidder
-  name and in the `userSync` filter. None of these registers a bidder or
-  alias, so it never gets a request.
+  `pokhvalenko_local` appears in that file only as the `POKH_ALIAS` constant, for the `userSync`
+  filter. That does not register a bidder or alias, so it never gets a request.
 - **No server behind it.** `prebid.pokhvalenko.ua` is a placeholder host (it does not resolve).
   Adding the bidder to an ad unit would only produce a `bidderError`. Making it real needs an
   endpoint that answers with the response shape above.

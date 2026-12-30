@@ -1,13 +1,15 @@
 import { ArrowLeft, ExternalLink, LoaderCircle } from "lucide-react";
-import type { Ref } from "react";
-import { Link } from "react-router-dom";
+import { type MouseEvent, type Ref, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { articleErrorMessage } from "@/lib/api";
 import { sourceName } from "@/lib/format";
+import { historyIndex } from "@/lib/historyIndex";
 import type { FeedItem } from "@/types/feed";
 import { ArticleMeta } from "./ArticleMeta";
 import { ARTICLE_TEXT } from "./articleText";
+import { readFeedEntry, stepsToFeed } from "./feedSteps";
 import type { ArticleBody } from "./renderSafeHtml";
 
 export function ArticleSkeleton({ paused }: { paused: boolean }) {
@@ -155,10 +157,67 @@ export function StoryBody({
 	);
 }
 
+const opensElsewhere = (event: MouseEvent) =>
+	event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
+/** The longest pause inside a double click: the usual setting of a computer. */
+const DOUBLE_PRESS_MS = 500;
+
+/** `mousedown` moves the focus, `click` opens. */
+const PRESS_EVENTS = ["mousedown", "click"] as const;
+
+/**
+ * The feed comes back at once, so the second press of a double click would focus and open whatever
+ * story is now under the pointer. By the time of the presses, not by a timer: a busy page gets the
+ * second one late.
+ */
+function ignoreDoublePress(firstPress: number) {
+	const onPress = (event: Event) => {
+		if (event.timeStamp - firstPress > DOUBLE_PRESS_MS) {
+			for (const type of PRESS_EVENTS)
+				window.removeEventListener(type, onPress, true);
+			return;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+	};
+	for (const type of PRESS_EVENTS) window.addEventListener(type, onPress, true);
+}
+
+/**
+ * Goes back in the tab's history, as the browser's own button does, so the feed opens where it was
+ * left. A plain link when the story was not opened from the feed, or for a new tab.
+ */
 export function BackLink() {
+	const { state } = useLocation();
+	const navigate = useNavigate();
+	/** Pressed, and the browser has not gone back yet: on a busy page that takes a while. */
+	const leaving = useRef(false);
+
+	const goBack = (event: MouseEvent) => {
+		if (opensElsewhere(event)) return;
+		ignoreDoublePress(event.timeStamp);
+		const steps = stepsToFeed(readFeedEntry(state), historyIndex());
+		if (steps === null) return;
+		event.preventDefault();
+		// 0: the feed is already opening. One more press must not go past it
+		if (steps === 0 || leaving.current) return;
+		leaving.current = true;
+		// Until the feed's code comes the story stays on screen, and Forward returns to this same link
+		window.addEventListener(
+			"popstate",
+			() => {
+				leaving.current = false;
+			},
+			{ once: true },
+		);
+		navigate(-steps);
+	};
+
 	return (
 		<Link
 			to="/"
+			onClick={goBack}
 			className="mb-6 inline-flex items-center gap-1.5 rounded-control text-sm pointer-coarse:min-h-11 text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
 		>
 			<ArrowLeft aria-hidden="true" className="size-4" />

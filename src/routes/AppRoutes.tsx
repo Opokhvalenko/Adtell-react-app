@@ -1,5 +1,13 @@
 import { ADS_DEBUG } from "virtual:ads-config";
-import { lazy, type ReactElement, Suspense, useEffect, useState } from "react";
+import {
+	lazy,
+	type ReactElement,
+	Suspense,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	createBrowserRouter,
 	Navigate,
@@ -16,13 +24,16 @@ import { ErrorScreen } from "@/components/ErrorScreen";
 import Loader from "@/components/Loader";
 import ReaderLayout from "@/components/ReaderLayout";
 import WakeUpNotice from "@/components/WakeUpNotice";
+import { isSignInRunning } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { justLeftFor, leavePage } from "@/lib/leavePage";
 import { hasPendingRedirect, nextTargetFrom } from "@/lib/redirect";
 import { markHistoryEntry, SCROLL_POSITIONS_KEY } from "@/lib/scrollPositions";
+import { focusPageTitle, usePageFocus } from "@/lib/usePageFocus";
 import { reportError } from "@/reporting/errors";
 import { useAuth } from "@/store/auth";
 import NotFound from "./NotFound";
+import { SessionUnavailable } from "./SessionUnavailable";
 
 const Feed = lazy(() => import("@/features/news/Feed"));
 const ArticlePage = lazy(() => import("@/features/news/ArticlePage"));
@@ -52,9 +63,47 @@ function SessionCheck() {
 	);
 }
 
+/**
+ * A repeated check opened the page at the same address, so `usePageFocus` sees no page change and
+ * the focused element is gone: focus goes to the page's title. Runs once the page is on screen.
+ */
+function useFocusAfterUnavailable(
+	unavailable: boolean,
+	isLoggedIn: boolean,
+): void {
+	const wasUnavailable = useRef(false);
+	useEffect(() => {
+		// Never cleared: StrictMode runs the effect twice, and the second run must see it too
+		if (unavailable) wasUnavailable.current = true;
+		const opened = wasUnavailable.current && isLoggedIn;
+		// Focus the reader has moved somewhere else meanwhile stays there
+		if (opened && document.activeElement === document.body) {
+			return focusPageTitle();
+		}
+	}, [unavailable, isLoggedIn]);
+}
+
+/**
+ * The page is opened from one where the check had failed before: that answer is old, so ask again,
+ * once per opening. On mount only: a check that fails while the page is open is not repeated.
+ * Not while a sign-in runs: that one checks the session itself when it succeeds.
+ * Before paint, so the old error and the header's sign-in never show.
+ */
+function useRecheckOnOpen(): void {
+	useLayoutEffect(() => {
+		const { sessionUnknown, isLoading, recheck } = useAuth.getState();
+		if (sessionUnknown && !isLoading && !isSignInRunning()) recheck();
+	}, []);
+}
+
 function RequireAuth({ children }: { children: ReactElement }) {
-	const { isLoggedIn, isLoading } = useAuth();
+	const { isLoggedIn, isLoading, sessionUnknown } = useAuth();
 	const location = useLocation();
+	useRecheckOnOpen();
+	useFocusAfterUnavailable(sessionUnknown, isLoggedIn);
+	// Not the sign-in form: the reader may well be signed in. Before `isLoading`: the screen, with
+	// its focused button, stays while it asks again
+	if (sessionUnknown) return <SessionUnavailable />;
 	if (isLoading) return <SessionCheck />;
 	return isLoggedIn ? (
 		children
@@ -106,6 +155,7 @@ function AuthBootstrap() {
 	useEffect(() => {
 		void hydrate();
 	}, [hydrate]);
+	usePageFocus();
 	return (
 		<>
 			{/* A new page opens at its top; Back returns to the place it was left at */}

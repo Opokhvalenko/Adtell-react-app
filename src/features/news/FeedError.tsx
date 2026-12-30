@@ -28,7 +28,10 @@ export function FeedError({ onRetry, ...status }: Props) {
 				aria-hidden="true"
 				className="mx-auto mb-3 size-8 text-muted"
 			/>
-			<h1 className="mb-1 text-lg font-semibold text-fg">
+			<h1
+				tabIndex={-1}
+				className="mb-1 text-lg font-semibold text-fg focus:outline-none"
+			>
 				{FEED_TEXT.errorTitle}
 			</h1>
 			{/* One live element for the error and the retry status, so both are announced. Two lines

@@ -16,7 +16,7 @@ export function PageHeader({ title, description, actions, titleRef }: Props) {
 			<div className="min-w-0">
 				<h1
 					ref={titleRef}
-					tabIndex={titleRef ? -1 : undefined}
+					tabIndex={-1}
 					className="text-2xl font-semibold tracking-tight text-fg outline-none sm:text-3xl"
 				>
 					{title}

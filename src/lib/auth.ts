@@ -14,6 +14,17 @@ export class AuthRequestError extends Error {
 	}
 }
 
+/** Sign-in requests on their way: two at once are possible (the form's and the demo's). */
+let signInsRunning = 0;
+
+/**
+ * True while a sign-in runs. A check of the old session must not start then: its late 401 makes
+ * the server clear the cookies, also those just set.
+ */
+export function isSignInRunning(): boolean {
+	return signInsRunning > 0;
+}
+
 /**
  * Always a JSON body: the server refuses others, which a form on another site could send.
  * The answer's body is not read: the caller asks `/me` next, the one check of the session, so
@@ -23,15 +34,20 @@ async function postAuth(
 	path: "login" | "register" | "demo",
 	body: { email: string; password: string } | Record<string, never>,
 ): Promise<void> {
-	const res = await fetch(`${API_BASE}/auth/${path}`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		credentials: "include",
-		body: JSON.stringify(body),
-	});
-	if (!res.ok) throw new AuthRequestError(res.status);
-	// The cookies are set at this point
-	setSessionHint();
+	signInsRunning++;
+	try {
+		const res = await fetch(`${API_BASE}/auth/${path}`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(body),
+		});
+		if (!res.ok) throw new AuthRequestError(res.status);
+		// The cookies are set at this point
+		setSessionHint();
+	} finally {
+		signInsRunning--;
+	}
 }
 
 /** The session lives in httpOnly cookies set by the backend. */

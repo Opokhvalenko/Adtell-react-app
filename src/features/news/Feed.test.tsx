@@ -309,30 +309,159 @@ describe("Feed «Try again»", () => {
 		);
 		expect(mockFetch).toHaveBeenCalledTimes(3);
 	});
+});
 
-	it("after a failed refresh of a loaded feed the retry is shown the same way", async () => {
-		mockFetch.mockReturnValueOnce(reply(200, FEED));
+describe("Feed after a failed refresh", () => {
+	const failure = () => reply(503, { error: "unavailable" });
+	const story = () => screen.queryByText("First story");
+	const line = () => screen.queryByText(FEED_TEXT.refreshFailed);
+	const retryButton = () =>
+		screen.getByRole("button", { name: FEED_TEXT.retry });
+	const title = () => screen.getByRole("heading", { level: 1 });
+	const spinner = () =>
+		screen.getByRole("alert").querySelector(".animate-spin");
+
+	/** A loaded feed whose next refresh failed. */
+	async function openFailed(feed: unknown = FEED) {
+		mockFetch.mockImplementation(() => reply(200, feed));
 		const view = renderFeed();
-		await screen.findByText("First story");
-		failTwice();
+		await screen.findByTestId("feed-count");
+		mockFetch.mockImplementation(failure);
 		await act(() => view.client.refetchQueries());
-		const button = await retryButton();
-		const answer = holdNext();
+		await screen.findByText(FEED_TEXT.refreshFailed);
+		mockFetch.mockClear();
+		return view;
+	}
+	/** Every request from now on waits for the returned function. */
+	function hold(): (answer: Promise<Response>) => void {
+		let answer: (r: Promise<Response>) => void = () => {};
+		const held = new Promise<Response>((resolve) => {
+			answer = resolve;
+		});
+		mockFetch.mockImplementation(() => held);
+		return answer;
+	}
+
+	it("keeps the stories and says they may be out of date, without the error screen", async () => {
+		await openFailed();
+
+		expect(story()).toBeInTheDocument();
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"Could not refresh the news. These stories may be out of date.",
+		);
+		expect(title()).toHaveTextContent(FEED_TEXT.title);
+		expect(screen.queryByText(FEED_TEXT.errorTitle)).toBeNull();
+	});
+
+	it("«Try again» keeps the stories while it runs, ignores a second press, then the line goes and focus moves to the title without a scroll", async () => {
+		await openFailed();
+		const answer = hold();
+		const focus = vi.spyOn(title(), "focus");
+		const button = retryButton();
 		button.focus();
+		fireEvent.click(button);
 		fireEvent.click(button);
 
 		expect(await screen.findByText(FEED_TEXT.retrying)).toBeInTheDocument();
+		expect(spinner()).not.toBeNull();
+		expect(story()).toBeInTheDocument();
+		expect(retryButton()).toBe(button);
+		expect(button).toHaveAttribute("aria-disabled", "true");
 		expect(button).toHaveFocus();
-		// With stories in memory a second request would cancel the first and start again
 		fireEvent.click(button);
-		await settle();
-		expect(mockFetch).toHaveBeenCalledTimes(4);
 
 		answer(reply(200, FEED));
-		expect(await screen.findByText("First story")).toBeInTheDocument();
-		await waitFor(() =>
-			expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
-		);
+		await waitFor(() => expect(title()).toHaveFocus());
+		expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+		expect(screen.queryByRole("alert")).toBeNull();
+		expect(button).not.toBeInTheDocument();
+		expect(story()).toBeInTheDocument();
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("a retry that fails too brings the line back, with the same button active and focused", async () => {
+		await openFailed();
+		const button = retryButton();
+		button.focus();
+		fireEvent.click(button);
+		expect(await screen.findByText(FEED_TEXT.retrying)).toBeInTheDocument();
+
+		await waitFor(() => expect(line()).toBeInTheDocument());
+		expect(story()).toBeInTheDocument();
+		expect(retryButton()).toBe(button);
+		expect(button).not.toHaveAttribute("aria-disabled");
+		expect(button).toHaveFocus();
+	});
+
+	it("offline: the line says so, sends nothing, and asks once when the network is back", async () => {
+		await openFailed();
+		mockFetch.mockImplementation(() => reply(200, FEED));
+		act(() => onlineManager.setOnline(false));
+		fireEvent.click(retryButton());
+
+		expect(
+			await screen.findByText(FEED_TEXT.refreshOffline),
+		).toBeInTheDocument();
+		expect(screen.queryByText(OFFLINE_TEXT)).toBeNull();
+		expect(spinner()).toBeNull();
+		expect(story()).toBeInTheDocument();
+		expect(retryButton()).toHaveAttribute("aria-disabled", "true");
+		expect(mockFetch).not.toHaveBeenCalled();
+
+		act(() => onlineManager.setOnline(true));
+		await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("a refresh that starts by itself after a failed one shows as running, and a press does not start it again", async () => {
+		const { client } = await openFailed();
+		const answer = hold();
+		act(() => void client.refetchQueries());
+
+		expect(await screen.findByText(FEED_TEXT.retrying)).toBeInTheDocument();
+		fireEvent.click(retryButton());
+		answer(reply(200, FEED));
+		await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("a refresh that started by itself succeeds: focus on the button moves to the title without a scroll", async () => {
+		const { client } = await openFailed();
+		const focus = vi.spyOn(title(), "focus");
+		retryButton().focus();
+		mockFetch.mockImplementation(() => reply(200, FEED));
+		await act(() => client.refetchQueries());
+
+		await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+		expect(title()).toHaveFocus();
+		expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+	});
+
+	it("a refresh that started by itself succeeds: with no focus on the button, the title does not take it", async () => {
+		const { client } = await openFailed();
+		mockFetch.mockImplementation(() => reply(200, FEED));
+		await act(() => client.refetchQueries());
+
+		await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+		expect(document.body).toHaveFocus();
+	});
+
+	it("«Try again» pressed without focus on it, as by a mouse in Safari: the title takes focus without a scroll", async () => {
+		await openFailed();
+		const focus = vi.spyOn(title(), "focus");
+		mockFetch.mockImplementation(() => reply(200, FEED));
+		fireEvent.click(retryButton());
+
+		await waitFor(() => expect(title()).toHaveFocus());
+		expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+	});
+
+	it("an empty feed keeps its empty state under the line", async () => {
+		await openFailed({ ...FEED, items: [] });
+
+		expect(screen.getByText(FEED_TEXT.emptyTitle)).toBeInTheDocument();
+		expect(line()).toBeInTheDocument();
+		expect(screen.queryByText(FEED_TEXT.errorTitle)).toBeNull();
 	});
 });
 
@@ -739,6 +868,27 @@ describe("Feed layout", () => {
 				expect(initAds).toHaveBeenCalledTimes(1);
 			},
 		);
+
+		it("a failed refresh and a good retry keep the same slot, with no new request", async () => {
+			mockFetch.mockImplementation(() => reply(200, feedOf(20)));
+			const { client } = renderFeed();
+			await waitFor(() => expect(slots()).toHaveLength(1));
+			const slot = slots()[0];
+			const wasMoved = watchSlot(slot);
+
+			mockFetch.mockImplementation(() => reply(503, { error: "unavailable" }));
+			await act(() => client.refetchQueries());
+			await screen.findByText(FEED_TEXT.refreshFailed);
+			expect(slots()[0]).toBe(slot);
+
+			mockFetch.mockImplementation(() => reply(200, feedOf(20)));
+			fireEvent.click(screen.getByRole("button", { name: FEED_TEXT.retry }));
+			await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+			expect(slots()).toHaveLength(1);
+			expect(slots()[0]).toBe(slot);
+			expect(wasMoved()).toBe(false);
+			expect(initAds).toHaveBeenCalledTimes(1);
+		});
 
 		it.each([
 			{ what: "another story in sixth place", swap: [5, 6] },

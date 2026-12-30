@@ -241,6 +241,24 @@ describe("MyAdsPage — states", () => {
 		expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
 	});
 
+	it("401, then a refresh the server could not do (503): unavailable with Try again, not Sign in", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (url: string) =>
+				json(url.endsWith("/auth/refresh") ? 503 : HTTP_UNAUTHORIZED, {}),
+			),
+		);
+		renderPage();
+		expect(
+			await screen.findByRole("heading", {
+				name: MY_ADS_ERROR_TEXT.loadFailed,
+			}),
+		).toBeVisible();
+		expect(button(MY_ADS_TEXT.retry)).toBeEnabled();
+		expect(screen.queryByRole("button", { name: NAV_TEXT.signIn })).toBeNull();
+		expect(localStorage.getItem(SESSION_HINT_KEY)).toBe("1");
+	});
+
 	it("success: each row shows its creative's preview before the name", async () => {
 		await renderWith(ADS);
 		const [first] = within(rowOf(UNICODE)).getAllByRole("cell");

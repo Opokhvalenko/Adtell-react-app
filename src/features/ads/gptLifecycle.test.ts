@@ -19,7 +19,7 @@ vi.mock("virtual:ads-config", async () => ({
 const TOP = "ad-top-adtelligent";
 const LEFT = "ad-left-adtelligent";
 /** Filled by Prebid only: the module defines no GPT slot for it. */
-const PREBID_ONLY = "ad-right-beautiful";
+const PREBID_ONLY = "ad-mobile-bidmatic";
 
 type FakeSlot = {
 	id: string;
@@ -204,8 +204,10 @@ describe("GPT slots in a single-page app (GAM on)", () => {
 
 		// A Prebid-only slot (no GPT slot is defined for it)
 		mountSlot(PREBID_ONLY);
-		await start(refreshAds([PREBID_ONLY]));
+		await start(initAds());
 		await answerAuction(pbjs, 2);
+		await start(refreshAds([PREBID_ONLY]));
+		await answerAuction(pbjs, 3);
 		expect(gt.pubadsMock.refresh).toHaveBeenCalledTimes(refreshes);
 		expect(gt.defineSlot).not.toHaveBeenCalledWith(
 			expect.anything(),

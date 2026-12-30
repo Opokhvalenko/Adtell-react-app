@@ -175,7 +175,9 @@ export default function AdsDebugPage() {
 	return (
 		<div className="max-w-6xl mx-auto space-y-5">
 			<header className="flex items-center justify-between gap-3">
-				<h1 className="text-2xl font-semibold">{T.title}</h1>
+				<h1 tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
+					{T.title}
+				</h1>
 				<div className="flex items-center gap-2 text-xs">
 					<span className="rounded-full px-2 py-1 bg-accent-solid text-on-accent">
 						{T.total(counts.total)}

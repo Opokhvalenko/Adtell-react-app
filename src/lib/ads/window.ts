@@ -3,14 +3,8 @@ export type AdSlotType = "inline" | "banner" | "sidebar";
 export type SizeTuple = readonly [number, number];
 export type SizeStr = `${number}x${number}`;
 
-export interface AdsRegistryItem {
-	sizes: SizeTuple[];
-	type?: AdSlotType;
-}
-
 export interface AdsModule {
 	uid?: string;
-	registry?: Record<string, AdsRegistryItem>;
 
 	initAds?: () => void | Promise<void>;
 	requestAndDisplay?: (adUnits?: unknown) => void | Promise<void>;
@@ -35,11 +29,6 @@ export function getAdsModule(): AdsModule | undefined {
 	return window.__ads;
 }
 
-export function setAdsModule(mod: AdsModule | undefined): void {
-	if (typeof window === "undefined") return;
-	window.__ads = mod;
-}
-
 export async function ensureAdsModule(): Promise<AdsModule | undefined> {
 	if (typeof window === "undefined") return undefined;
 	if (window.__ads) return window.__ads;
@@ -53,7 +42,7 @@ export async function ensureAdsModule(): Promise<AdsModule | undefined> {
 	}
 
 	if (!window.__ads) {
-		window.__ads = { registry: {} };
+		window.__ads = {};
 	}
 	return window.__ads;
 }

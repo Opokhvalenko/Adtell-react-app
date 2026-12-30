@@ -62,7 +62,6 @@ describe("house slot ids", () => {
 	it("differ from every auction id, so the Prebid module never sees them", () => {
 		for (const id of HOUSE_SLOT_IDS) {
 			expect(AD_SLOT_IDS).not.toContain(id);
-			expect(id).not.toBe("ad-right-beautiful");
 		}
 	});
 });

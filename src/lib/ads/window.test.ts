@@ -12,13 +12,13 @@ describe("ensureAdsModule", () => {
 		vi.mocked(reportError).mockClear();
 	});
 
-	it("reports a module that fails to start and still gives the page an empty registry", async () => {
+	it("reports a module that fails to start and still gives the page an empty module", async () => {
 		window.__ads = undefined;
 		const { ensureAdsModule } = await import("./window");
 
 		const mod = await ensureAdsModule();
 
-		expect(mod).toEqual({ registry: {} });
+		expect(mod).toEqual({});
 		expect(reportError).toHaveBeenCalledWith(expect.any(Error), {
 			where: "ads:load",
 		});

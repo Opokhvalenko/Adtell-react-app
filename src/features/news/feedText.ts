@@ -10,6 +10,10 @@ export const FEED_TEXT = {
 	errorBody: "The news server did not answer. It may still be waking up.",
 	malformedBody:
 		"The news server sent an answer we could not read. Try again in a moment.",
+	refreshFailed:
+		"Could not refresh the news. These stories may be out of date.",
+	refreshOffline:
+		"You are offline. The news refreshes when the connection is back.",
 	retry: "Try again",
 	retrying: "Trying again…",
 	emptyTitle: "Nothing here yet",

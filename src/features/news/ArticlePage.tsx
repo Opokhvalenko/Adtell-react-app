@@ -29,7 +29,7 @@ export default function ArticlePage() {
 	// The route is `news/:id`, so the id is always there
 	const { id = "" } = useParams<{ id: string }>();
 	const state = readLinkState(useLocation().state);
-	const { items } = useFeed();
+	const { items } = useFeed({ refresh: false });
 
 	const item = useMemo(() => items.find((i) => i.id === id), [items, id]);
 	// The server loads the story by its id. The link only names the source and opens the original,

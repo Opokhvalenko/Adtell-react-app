@@ -82,7 +82,6 @@ w.__ads = w.__ads || {};
 w.__adslog = w.__adslog || [];
 w.__ads.rendered = w.__ads.rendered || {};
 w.__ads.renderedByAdId = w.__ads.renderedByAdId || new Set();
-w.__ads.alias = w.__ads.alias || {};
 
 const loadedScripts = new Set();
 function loadScript(src, id) {
@@ -350,7 +349,6 @@ function ensureContainers() {
 	const topAdtelligent = grab(TOP_SLOT_ID);
 	const leftAdtelligent = grab("ad-left-adtelligent");
 	const rightBidmatic = grab("ad-right-bidmatic");
-	const rightBeautiful = grab("ad-right-beautiful");
 	const mobileBidmatic = grab("ad-mobile-bidmatic");
 
 	if (ADS_DEBUG) {
@@ -358,7 +356,6 @@ function ensureContainers() {
 			topAdtelligent: !!topAdtelligent,
 			leftAdtelligent: !!leftAdtelligent,
 			rightBidmatic: !!rightBidmatic,
-			rightBeautiful: !!rightBeautiful,
 			mobileBidmatic: !!mobileBidmatic,
 		});
 	}
@@ -366,7 +363,6 @@ function ensureContainers() {
 		topAdtelligent,
 		leftAdtelligent,
 		rightBidmatic,
-		rightBeautiful,
 		mobileBidmatic,
 	};
 }
@@ -741,7 +737,6 @@ function makeAdUnits({
 	topAdtelligent,
 	leftAdtelligent,
 	rightBidmatic,
-	rightBeautiful,
 	mobileBidmatic,
 }) {
 	const units = [];
@@ -765,7 +760,6 @@ function makeAdUnits({
 	push(topAdtelligent, topBannerSizes(window.innerWidth));
 	push(leftAdtelligent, SIDE_SIZES);
 	push(rightBidmatic, SIDE_SIZES);
-	push(rightBeautiful, [[300, 250]]);
 	push(mobileBidmatic, [[300, 250]]);
 	return units;
 }
@@ -786,7 +780,6 @@ function biddersForUnit(sizes, unitId) {
 function preferredBidderFor(code) {
 	if (code.includes("top-adtelligent")) return "adtelligent";
 	if (BIDMATIC_SLOT_IDS.includes(code)) return BIDMATIC;
-	if (code.includes("right-beautiful")) return POKH_ALIAS;
 	return null;
 }
 
@@ -1115,7 +1108,6 @@ function hasAny(s) {
 		s.topAdtelligent ||
 		s.leftAdtelligent ||
 		s.rightBidmatic ||
-		s.rightBeautiful ||
 		s.mobileBidmatic
 	);
 }

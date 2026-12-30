@@ -56,7 +56,7 @@ class VisibleObserver {
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.stubGlobal("IntersectionObserver", VisibleObserver);
-	window.__ads = { registry: {} };
+	window.__ads = {};
 });
 afterEach(() => {
 	vi.useRealTimers();
@@ -78,7 +78,7 @@ describe("AdSlot leaving the page", () => {
 	])(
 		"an unmount that %s is reported, not swallowed",
 		async (_case, unmount) => {
-			window.__ads = { registry: {}, unmount };
+			window.__ads = { unmount };
 			const { unmount: leave } = render(
 				<AdSlot id={SLOT_ID} sizes={["300x250"]} />,
 			);

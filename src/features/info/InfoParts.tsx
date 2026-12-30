@@ -19,7 +19,12 @@ export function InfoArticle({
 	useDocumentTitle(documentTitle);
 	return (
 		<article className="max-w-2xl space-y-6 py-4 text-fg">
-			<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+			<h1
+				tabIndex={-1}
+				className="text-2xl font-semibold tracking-tight focus:outline-none"
+			>
+				{title}
+			</h1>
 			{children}
 		</article>
 	);
