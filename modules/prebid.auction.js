@@ -82,7 +82,6 @@ w.__ads = w.__ads || {};
 w.__adslog = w.__adslog || [];
 w.__ads.rendered = w.__ads.rendered || {};
 w.__ads.renderedByAdId = w.__ads.renderedByAdId || new Set();
-w.__ads.alias = w.__ads.alias || {};
 
 const loadedScripts = new Set();
 function loadScript(src, id) {
