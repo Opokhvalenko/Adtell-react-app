@@ -28,7 +28,7 @@ export type MockResponse = {
 	/** For a `Buffer` body, e.g. `image/png`. */
 	contentType?: string;
 	/**
-	 * Extra response headers, e.g. `X-Row-Limit-Reached` on the stats export. Not for the type:
+	 * Extra response headers. Not for the type:
 	 * `contentType` (or the body's own) wins over a `content-type` given here.
 	 */
 	headers?: Record<string, string>;
@@ -110,6 +110,8 @@ function defaultMocks(): Map<string, MockEntry> {
 		["POST /api/analytics/events", { status: 204 }],
 		// The Stats chart: no events unless a test sets some
 		[STATS_BY_DAY, { status: 200, body: [] }],
+		// Stats asks for it to name the reader's own ads
+		["GET /api/adserver/line-items", { status: 200, body: { items: [] } }],
 		["GET /api/analytics/summary", { status: 200, body: AUDIENCE_SUMMARY }],
 	]);
 }

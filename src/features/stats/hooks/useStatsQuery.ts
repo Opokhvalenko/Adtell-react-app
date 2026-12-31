@@ -24,10 +24,14 @@ export function useAfterError(query: ShownAnswer): boolean {
 	return failed;
 }
 
+/** Where one block of rows is kept; the CSV file takes the first one from there. */
+export const statsBlockKey = (q: StatsQuery, block: number) =>
+	["stats", q, block] as const;
+
 /** One block of rows. The previous rows stay (`waiting`) until the asked ones come. */
 export function useStatsQuery(q: StatsQuery, block: number) {
 	const query = useQuery({
-		queryKey: ["stats", q, block],
+		queryKey: statsBlockKey(q, block),
 		queryFn: async ({ client }) => {
 			const answer = await fetchStats(q, block);
 			// Rows disappeared since the other blocks were loaded: they count rows that are gone

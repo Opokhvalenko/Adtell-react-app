@@ -91,6 +91,12 @@ describe("useMyAds", () => {
 		expect(queryClient.getQueryData(myAdsKey(USER_A))).toEqual([AD_1]);
 	});
 
+	it("a list loaded a moment ago (Stats reads it too) is asked for again", async () => {
+		queryClient.setQueryData(myAdsKey(USER_A), [AD_1]);
+		const { result } = await renderLoaded([AD_2, AD_1]);
+		expect(result.current.query.data).toEqual([AD_2, AD_1]);
+	});
+
 	it("pause: one request for a double press, only that row waits, then the server's answer is shown", async () => {
 		const { result } = await renderLoaded([AD_1, AD_2]);
 		const url = `${MY_ADS_URL}/${AD_1.id}`;

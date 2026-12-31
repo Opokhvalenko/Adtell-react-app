@@ -156,8 +156,8 @@ describe("StatsTable", () => {
 				.map((c) => c.textContent),
 		);
 		expect(cells).toEqual([
-			["none", "0", "—"],
-			["some", "3", "1.50"],
+			["none", "0", "—", "—"],
+			["some", "3", "1.50", "—"],
 		]);
 	});
 
@@ -178,7 +178,7 @@ describe("StatsTable", () => {
 		const [row] = bodyRows();
 		const counts = within(row)
 			.getAllByRole("cell")
-			.slice(ADAPTER_COLUMN + 1)
+			.slice(ADAPTER_COLUMN + 1, -1)
 			.map((c) => c.textContent);
 		expect(counts).toEqual(["1,234", "1,500,000"]);
 	});
@@ -194,10 +194,7 @@ describe("StatsTable", () => {
 	it("shows the empty state with no rows and a disabled pager", () => {
 		render(<Table data={[]} />);
 		expect(within(bodyRows()[0]).getByText("No data")).toBeVisible();
-		expect(
-			screen.getByRole("button", { name: "Previous page" }),
-		).toBeDisabled();
-		expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+		expectNoPage();
 	});
 
 	it("shows a message and a Try again button on an error", () => {
@@ -293,7 +290,6 @@ function nextButton(): HTMLElement {
 /** Footer says «0 of 0» and neither button moves through rows nobody sees. */
 function expectNoPage(): void {
 	expect(screen.getByText(NO_PAGE, { exact: true })).toBeVisible();
-	// Not `disabled` on a button that was pressed before the error: it keeps the focus
 	expect(previousButton()).toHaveAttribute("aria-disabled", "true");
 	expect(nextButton()).toHaveAttribute("aria-disabled", "true");
 }
@@ -334,8 +330,8 @@ describe("StatsTable footer under the error row", () => {
 		);
 		rerender(<Table data={MANY_ROWS} />);
 		expect(screen.getByText(FIRST_PAGE, { exact: true })).toBeVisible();
-		expect(previousButton()).toBeDisabled();
-		expect(nextButton()).toBeEnabled();
+		expect(previousButton()).toHaveAttribute("aria-disabled", "true");
+		expect(nextButton()).not.toHaveAttribute("aria-disabled");
 	});
 
 	it("page 2, an error, then the same rows: back on page 2", () => {
@@ -346,7 +342,7 @@ describe("StatsTable footer under the error row", () => {
 		expectNoPage();
 		rerender(<Table data={MANY_ROWS} />);
 		expect(screen.getByText(SECOND_PAGE, { exact: true })).toBeVisible();
-		expect(previousButton()).toBeEnabled();
+		expect(previousButton()).not.toHaveAttribute("aria-disabled");
 	});
 
 	it("a first-load error with no rows: «0 of 0», both off", () => {
@@ -415,7 +411,9 @@ describe("StatsTable names and dates", () => {
 		expect(screen.getByText("Bid won")).toHaveAttribute("title", "bidWon");
 		// The same text needs no tooltip; neither does a dash
 		expect(screen.getByText("futureEvent")).not.toHaveAttribute("title");
-		expect(screen.getByText("—")).not.toHaveAttribute("title");
+		const [, , pageView] = bodyRows();
+		const dash = within(pageView).getAllByRole("cell")[ADAPTER_COLUMN];
+		expect(within(dash).getByText("—")).not.toHaveAttribute("title");
 	});
 
 	it("shows days as 13 Dec 2026, a day that does not exist as it is, an empty day as a dash", () => {
@@ -444,7 +442,7 @@ describe("StatsTable names and dates", () => {
 			/>,
 		);
 		const names = screen.getAllByRole("columnheader").map((h) => h.textContent);
-		expect(names).toEqual(["Event", "Events", "Wins"]);
+		expect(names).toEqual(["Event", "Events", "Wins", "Revenue, USD"]);
 		expect(columnText(0)).toEqual(["Bidder finished"]);
 	});
 

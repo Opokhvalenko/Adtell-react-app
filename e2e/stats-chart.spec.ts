@@ -44,7 +44,7 @@ const price = (page: Page) => chart(page).getByLabel("eCPM, USD by day");
 const tableFrame = (page: Page) =>
 	page.getByRole("region", { name: "Statistics table" });
 
-async function open(page: Page, api: ApiMock): Promise<void> {
+async function open(page: Page, api: ApiMock, path = "/stats"): Promise<void> {
 	await signIn(page, api);
 	api.set("GET /api/analytics/stats", {
 		status: HTTP_OK,
@@ -63,15 +63,10 @@ async function open(page: Page, api: ApiMock): Promise<void> {
 		const from = new URL(request.url()).searchParams.get("from") ?? "";
 		return { status: HTTP_OK, body: DAYS.filter((d) => d.day >= from) };
 	});
-	await page.goto("/stats");
+	await page.goto(path);
 	await expect(
 		tableFrame(page).getByText("Bid won", { exact: true }),
 	).toBeVisible();
-}
-
-async function pick(page: Page, range: string): Promise<void> {
-	await page.getByRole("button", { name: /Dates \(UTC\)/ }).click();
-	await page.getByRole("button", { name: range }).click();
 }
 
 test.describe("Stats chart", () => {
@@ -81,8 +76,8 @@ test.describe("Stats chart", () => {
 			api,
 		}) => {
 			await page.setViewportSize(size);
-			await open(page, api);
-			await pick(page, "Last 30 days");
+			// Only a link has so many days: the calendar offers the kept ones
+			await open(page, api, `/stats?from=${dayAgo(29)}&to=${dayAgo(0)}`);
 			// Nine days with events and wins, but no wins today
 			await expect(
 				counts(page).locator(".recharts-bar-rectangle path"),

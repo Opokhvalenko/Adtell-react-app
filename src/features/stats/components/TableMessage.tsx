@@ -5,6 +5,8 @@ import { isSessionExpired } from "@/lib/requestError";
 import { useAuth } from "@/store/auth";
 import { statsErrorMessage } from "../api";
 import { RETENTION_TEXT } from "./Controls";
+import { FILTER_TEXT } from "./filterText";
+import { ResetFilters } from "./ResetFilters";
 import { TABLE_TEXT } from "./tableText";
 
 type Props = {
@@ -16,18 +18,28 @@ type Props = {
 	allDeleted: boolean;
 	onRetry?: () => void;
 	retrying: boolean;
+	/** There when the rows are filtered: no rows then means that nothing matches. */
+	onResetFilters?: () => void;
 };
 
 /** What stands in place of the rows: loading, an error with its button, or no data. */
 export function TableMessage(props: Props) {
-	const { failed, isLoading, allDeleted } = props;
+	const { failed, isLoading, allDeleted, onResetFilters } = props;
 	// The error first: a refetch with no data is «loading» too, and must not swap the focused
 	// button away
 	if (failed) return <ErrorMessage {...props} />;
-	const empty = allDeleted ? RETENTION_TEXT.deleted : TABLE_TEXT.empty;
+	if (isLoading)
+		return <div className="table-message text-muted">{TABLE_TEXT.loading}</div>;
+	if (!allDeleted && onResetFilters)
+		return (
+			<div className="table-message flex flex-wrap items-center gap-x-3 text-muted">
+				{FILTER_TEXT.noMatch}
+				<ResetFilters onReset={onResetFilters} />
+			</div>
+		);
 	return (
 		<div className="table-message text-muted">
-			{isLoading ? TABLE_TEXT.loading : empty}
+			{allDeleted ? RETENTION_TEXT.deleted : TABLE_TEXT.empty}
 		</div>
 	);
 }

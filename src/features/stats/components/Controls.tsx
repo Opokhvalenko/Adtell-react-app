@@ -15,8 +15,8 @@ export type ControlsProps = {
 	from: string;
 	to: string;
 	groupBy: string;
-	setFrom: (v: string) => void;
-	setTo: (v: string) => void;
+	/** Both dates at once: one choice of the reader. */
+	setRange: (from: string, to: string) => void;
 	setGroupBy: (v: string) => void;
 	/** New rows for these filters are on their way: said right under Group by. */
 	updating?: boolean;
@@ -24,10 +24,6 @@ export type ControlsProps = {
 	savedViews: ReactNode;
 	filters: ReactNode;
 };
-
-export const EXPORT_TEXT = {
-	needsMetric: "Show at least one metric to export.",
-} as const;
 
 export const GROUP_TEXT = {
 	legend: "Group by",
@@ -45,8 +41,6 @@ export const RETENTION_TEXT = {
 type ExportActionsProps = {
 	/** Nothing to export yet (loading, error or no rows). */
 	disabled?: boolean;
-	/** No metric tile is on: the file would get a column the table does not show. */
-	noMetrics?: boolean;
 	/** The CSV file is being prepared: the button stays focusable and ignores presses. */
 	exporting?: boolean;
 	onExportCSV: () => void;
@@ -108,7 +102,7 @@ function GroupByChoice({
 }
 
 export function Controls(props: ControlsProps) {
-	const { from, to, groupBy, setFrom, setTo, setGroupBy } = props;
+	const { from, to, groupBy, setRange, setGroupBy } = props;
 	const { updating, savedViews, filters } = props;
 	const retentionId = useId();
 	// Read on each render: a page left open past UTC midnight catches up on the next change
@@ -125,10 +119,7 @@ export function Controls(props: ControlsProps) {
 					<DateRangePicker
 						from={from}
 						to={to}
-						onChange={(f, t) => {
-							setFrom(f);
-							setTo(t);
-						}}
+						onChange={setRange}
 						describedBy={retentionId}
 					/>
 					<p
@@ -157,17 +148,11 @@ export function Controls(props: ControlsProps) {
 /** Page-level actions; they sit in the page header next to the title. */
 export function ExportActions({
 	disabled,
-	noMetrics,
 	exporting,
 	onExportCSV,
 	onCopyCSV,
 	notice,
 }: ExportActionsProps) {
-	const reasonId = useId();
-	// Kept focusable with the reason attached, so keyboard and screen-reader users get it too
-	const exportBlocked = !disabled && Boolean(noMetrics);
-	// Busy keeps focus on the button (a disabled one would drop it); the press is ignored here
-	const csvBlocked = exportBlocked || Boolean(exporting);
 	return (
 		// A fixed width beside the title, so a message does not squeeze the title's text
 		<div className="flex w-full flex-col sm:w-72 sm:items-end">
@@ -178,11 +163,11 @@ export function ExportActions({
 					// are still gone when it ends, the button is disabled then and focus may fall to the
 					// page; the notice line announces the result. Accepted: rare, nothing is lost
 					disabled={disabled && !exporting}
-					aria-disabled={csvBlocked || undefined}
+					// Busy keeps focus on the button (a disabled one would drop it); the press is ignored here
+					aria-disabled={exporting || undefined}
 					aria-busy={exporting || undefined}
-					aria-describedby={exportBlocked ? reasonId : undefined}
 					onClick={() => {
-						if (!csvBlocked) onExportCSV();
+						if (!exporting) onExportCSV();
 					}}
 					title="Download CSV"
 				>
@@ -196,11 +181,7 @@ export function ExportActions({
 				<Button
 					size="icon"
 					disabled={disabled}
-					aria-disabled={exportBlocked || undefined}
-					aria-describedby={exportBlocked ? reasonId : undefined}
-					onClick={() => {
-						if (!exportBlocked) onCopyCSV();
-					}}
+					onClick={onCopyCSV}
 					title="Copy CSV to clipboard"
 					aria-label="Copy CSV to clipboard"
 				>
@@ -209,7 +190,6 @@ export function ExportActions({
 			</div>
 			{/* Visible on touch too. Room for two lines, the longest message: the page never jumps */}
 			<div className="mt-1 min-h-8 text-xs text-muted sm:text-right">
-				<p id={reasonId}>{exportBlocked ? EXPORT_TEXT.needsMetric : ""}</p>
 				{notice}
 			</div>
 		</div>

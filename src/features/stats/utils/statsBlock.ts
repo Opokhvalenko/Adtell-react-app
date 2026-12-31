@@ -4,7 +4,7 @@
  * at 0 and count over all rows; block numbers start at 1, as the backend's `page` does.
  */
 
-/** Rows of one request; also the backend's maximum for `pageSize` and for the CSV `limit`. */
+/** Rows of one request and of the CSV file; also the backend's maximum for `pageSize`. */
 export const BLOCK_ROWS = 1000;
 
 /** «Rows» choices. Each divides `BLOCK_ROWS`, so a table page never lies in two blocks. */

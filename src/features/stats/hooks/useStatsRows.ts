@@ -35,11 +35,14 @@ export function useStatsRows(q: StatsQuery) {
 	const [rowsKey, setRowsKey] = useState(requestKey);
 	if (!waiting && rowsKey !== requestKey) setRowsKey(requestKey);
 
+	let shownIndex = page.index;
 	if (data && !waiting) {
 		// Rows may have been deleted since the last page was counted: show the last one there is
 		const index = Math.min(wanted, lastPageIndex(data.totalRows, pageSize));
 		// Set while rendering, so a page past the end is never painted
 		if (!sameFilters || index !== page.index) setPage({ filtersKey, index });
+		// The caller must not see the old page beside the new rows, even in this render
+		shownIndex = index;
 	} else if (!sameFilters && page.filtersKey !== null) {
 		// Even if the reader comes back to those filters, they start at page 1
 		setPage({ filtersKey: null, index: page.index });
@@ -66,7 +69,7 @@ export function useStatsRows(q: StatsQuery) {
 		rowsKey,
 		pageSize,
 		/** The page the loaded rows show, over all rows. */
-		pageIndex: data ? clampToBlock(page.index, pageSize, data.block) : wanted,
+		pageIndex: data ? clampToBlock(shownIndex, pageSize, data.block) : wanted,
 		/** The next rows were asked for with Next or Previous, not by new filters. */
 		turningPage: Boolean(data) && waiting && sameFilters,
 		goToPage(index: number): void {

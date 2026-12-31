@@ -84,10 +84,10 @@ export function StatsCards({
 									return (
 										<div
 											key={id}
-											// Numbers share a line; one too long for its part goes to the next (no `min-w-0`)
+											// Numbers stand two in a line, on a wide phone all in one; one too long for its part goes to the next (no `min-w-0`)
 											className={
 												isMetric
-													? "flex-1 basis-16"
+													? "flex-1 basis-2/5 @md:basis-16"
 													: "flex min-w-0 basis-full items-baseline justify-between gap-4"
 											}
 										>

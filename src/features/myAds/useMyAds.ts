@@ -1,5 +1,6 @@
 import {
 	type QueryKey,
+	queryOptions,
 	useMutation,
 	useMutationState,
 	useQuery,
@@ -44,6 +45,15 @@ function shouldRetry(failures: number, error: unknown): boolean {
 	return !isBadShape(error) && retryUnlessClientError(failures, error);
 }
 
+/** The list as a query: every place that reads it shares one cached list and one retry rule. */
+export function myAdsQuery(userId: string | null) {
+	return queryOptions<MyAd[]>({
+		queryKey: myAdsKey(userId ?? ""),
+		queryFn: () => fetchMyAds(),
+		retry: shouldRetry,
+	});
+}
+
 /**
  * The signed-in account's ads plus Pause / Resume / Delete. Every change waits for the server
  * (no optimistic guess); a second press on the same row while its request runs sends nothing.
@@ -59,11 +69,9 @@ export function useMyAds() {
 	const toggleKey = [...key, TOGGLE];
 	const deleteKey = [...key, DELETE];
 
-	const query = useQuery<MyAd[]>({
-		queryKey: key,
-		queryFn: () => fetchMyAds(),
+	const query = useQuery({
+		...myAdsQuery(userId),
 		enabled: userId !== null,
-		retry: shouldRetry,
 		// Coming back from «Create ad» must show the new ad
 		staleTime: 0,
 	});

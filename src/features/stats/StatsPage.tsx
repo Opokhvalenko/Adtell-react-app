@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SignInAgain } from "@/features/auth/SignInAgain";
-import { formatFullCount } from "@/lib/format";
 import { isSessionExpired } from "@/lib/requestError";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
-import { type StatsQuery, statsErrorMessage, statsQueryKey } from "./api";
+import { statsErrorMessage, statsQueryKey } from "./api";
 import { Controls, ExportActions } from "./components/Controls";
+import {
+	COPY_FAILED,
+	copiedText,
+	EXPORT_NOTICE,
+} from "./components/exportText";
 import { MetricTiles } from "./components/MetricTiles";
 import { PhoneFilters } from "./components/PhoneFilters";
 import { SavedViewsControls } from "./components/SavedViewsControls";
@@ -13,17 +17,24 @@ import { StatsChart } from "./components/StatsChart";
 import { StatsTable } from "./components/StatsTable";
 import { ValueFilters } from "./components/ValueFilters";
 import { METRICS } from "./constants/metrics";
+import { useAdNames } from "./hooks/useAdNames";
 import { useColumns } from "./hooks/useColumns";
+import { useFiltersReset } from "./hooks/useFiltersReset";
+import { useRowsStatus } from "./hooks/useRowsStatus";
 import { useStatsExport } from "./hooks/useStatsExport";
-import { useStatsFilters } from "./hooks/useStatsFilters";
 import { useStatsRows } from "./hooks/useStatsRows";
+import { useStatsView } from "./hooks/useStatsView";
 import type { SavedView } from "./savedViewsApi";
-import { METRIC_KEYS, type MetricKey, type StatsTotals } from "./types";
-import { rowsToCsv } from "./utils/csv";
+import {
+	countFilters,
+	METRIC_KEYS,
+	type MetricKey,
+	type StatsTotals,
+} from "./types";
 import { firstFullDataDay } from "./utils/dates";
 import { groupByParam, parseGroupBy } from "./utils/groupBy";
-import { BLOCK_ROWS } from "./utils/statsBlock";
-import { toggleMetricKey, visibleRows } from "./utils/summary";
+import { statsCsv } from "./utils/statsCsv";
+import { toggleMetricKey } from "./utils/summary";
 
 const PAGE_TEXT = {
 	title: "Statistics",
@@ -39,51 +50,14 @@ const NO_NOTICE: Notice = { text: "" };
 /** All metrics are requested once, so the tiles always have totals and a toggle does not refetch. */
 const ALL_METRICS = [...METRIC_KEYS];
 
-const COPY_TEXT = {
-	done: "CSV copied to the clipboard.",
-	part: (first: number, last: number, total: number) =>
-		`Copied rows ${formatFullCount(first)}–${formatFullCount(last)} of ${formatFullCount(total)}.`,
-	failed: "The clipboard is not available here.",
-} as const;
-
-/** Names the rows when the copy is not all of them: only the loaded block can be copied. */
-function copiedText(copied: number, totalRows: number, block = 1): string {
-	if (copied >= totalRows) return COPY_TEXT.done;
-	const first = (block - 1) * BLOCK_ROWS + 1;
-	return COPY_TEXT.part(first, first + copied - 1, totalRows);
-}
-
-/** The CSV export's lines; a failure reuses the page's one message per situation. */
-export const EXPORT_NOTICE = {
-	preparing: "Preparing the CSV…",
-	done: "CSV downloaded.",
-	mayBeMore: `CSV has the first ${formatFullCount(BLOCK_ROWS)} rows; there may be more.`,
-	// The reason is a sentence of its own elsewhere; after the colon it goes on in lower case.
-	// Every reason starts with an ordinary word (`STATS_ERROR_TEXT`), never a name
-	failed: (reason: string) =>
-		`CSV not downloaded: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`,
-} as const;
-
 export default function StatsPage() {
 	useDocumentTitle(pageTitle(PAGE_TEXT.title));
-	const {
-		from,
-		to,
-		groupBy,
-		filters,
-		applied,
-		setFrom,
-		setTo,
-		setGroupBy,
-		changeFilters,
-	} = useStatsFilters();
+	const { view, applied, changeView } = useStatsView();
+	const { from, to, groupBy, filters, metrics: selectedMetrics } = view;
+	const { resetCount, firstFilterRef, phoneButtonRef, resetFilters } =
+		useFiltersReset(changeView);
 	// One polite line for the copy and export messages; the latest one wins
 	const [notice, setNotice] = useState<Notice>(NO_NOTICE);
-	const [selectedMetrics, setSelectedMetrics] = useState<MetricKey[]>([
-		"count",
-		"wins",
-		"cpmAvg",
-	]);
 
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	/**
@@ -107,47 +81,36 @@ export default function StatsPage() {
 		turningPage,
 		goToPage,
 		setPageSize,
-	} = useStatsRows({
-		from,
-		to,
-		groupBy: applied.groupBy,
-		filters: applied.filters,
-		metrics: ALL_METRICS,
-	});
+	} = useStatsRows({ ...applied, metrics: ALL_METRICS });
 	const rows = data?.rows ?? [];
 	const totalRows = data?.totalRows ?? 0;
 
 	// `YYYY-MM-DD` strings compare as dates
-	const allDeleted = to < firstFullDataDay();
+	const allDeleted = applied.to < firstFullDataDay();
 
 	const retrying = retryingAfter !== null;
 	// Columns follow the grouping the shown rows have, not the one still on its way
 	const rowsGroupBy = data?.groupBy ?? applied.groupBy;
 	const rowGroupKeys = useMemo(() => parseGroupBy(rowsGroupBy), [rowsGroupBy]);
-	const { columns } = useColumns(rowGroupKeys, selectedMetrics);
+	const rowsFiltered = countFilters(data?.filters ?? {}) > 0;
+	const adNames = useAdNames(applied.groupBy.includes("creativeId"));
+	const { columns } = useColumns(rowGroupKeys, selectedMetrics, adNames);
 	// The filters on screen with the shown metrics, which are always in `METRIC_KEYS` order
 	// (`toggleMetricKey`, saved views), so equal choices give equal keys
-	const shownQuery: StatsQuery = {
-		from,
-		to,
-		groupBy,
-		filters,
-		metrics: selectedMetrics,
-	};
-	const filtersKey = statsQueryKey(shownQuery);
+	const filtersKey = statsQueryKey(view);
 	// Quick choices are sent together, a moment after the last one
-	const settling = filtersKey !== statsQueryKey({ ...shownQuery, ...applied });
+	const settling =
+		filtersKey !== statsQueryKey({ ...applied, metrics: selectedMetrics });
+	const failed = retrying || Boolean(error);
 	// While new rows are on their way, the shown ones are not of the filters on screen
-	const nothingToExport =
-		isLoading ||
-		retrying ||
-		Boolean(error) ||
-		rows.length === 0 ||
-		waiting ||
-		settling;
+	const ready = !(isLoading || failed || waiting || settling);
+	const nothingToExport = !ready || rows.length === 0;
+	const rowsStatus = useRowsStatus(
+		{ settling, failed, ready, isFetching },
+		{ totalRows, pageIndex, pageSize },
+	);
 	// Only over rows already shown: the loading and error rows say their state themselves
-	const refreshing =
-		!isLoading && !error && !retrying && (settling || isFetching);
+	const refreshing = !isLoading && !failed && (settling || isFetching);
 
 	// The request a retry belongs to; a new range, grouping, filter or block is a new request
 	const requestKeyRef = useRef(requestKey);
@@ -189,10 +152,13 @@ export default function StatsPage() {
 	const filtersKeyRef = useRef(filtersKey);
 	filtersKeyRef.current = filtersKey;
 	const { exportStats, exporting } = useStatsExport({
-		isCurrent: (q) => filtersKeyRef.current === statsQueryKey(q),
-		onDone: ({ rowLimitReached }) =>
+		isCurrent: (key) => filtersKeyRef.current === key,
+		onDone: ({ rows: saved, totalRows: total }) =>
 			setNotice({
-				text: rowLimitReached ? EXPORT_NOTICE.mayBeMore : EXPORT_NOTICE.done,
+				text:
+					saved.length < total
+						? EXPORT_NOTICE.part(saved.length, total)
+						: EXPORT_NOTICE.done,
 			}),
 		onFailed: (e) =>
 			setNotice({
@@ -202,20 +168,27 @@ export default function StatsPage() {
 	});
 
 	function toggleMetric(m: MetricKey) {
-		setSelectedMetrics((prev) => toggleMetricKey(prev, m));
+		changeView({ metrics: toggleMetricKey(selectedMetrics, m) });
 	}
 	function applyView(v: SavedView) {
-		setSelectedMetrics(v.metrics);
-		setGroupBy(groupByParam(v.groupBy));
+		changeView({ metrics: v.metrics, groupBy: groupByParam(v.groupBy) });
 	}
 
-	const noMetrics = selectedMetrics.length === 0;
+	// The columns of the table, for the file and for Copy
+	const csvView = {
+		groupKeys: rowGroupKeys,
+		metrics: selectedMetrics,
+		adNames,
+	};
 	const exportCSV = () => {
 		// The aria-disabled button already ignores these presses (tested there); this guard protects
 		// any other caller, as `retryStats` does. A running export is the hook's to refuse
-		if (nothingToExport || noMetrics) return;
+		if (nothingToExport) return;
 		// The rows shown: the filters on screen are the applied ones here (`nothingToExport`)
-		if (exportStats(shownQuery)) setNotice({ text: EXPORT_NOTICE.preparing });
+		const query = { ...applied, metrics: ALL_METRICS };
+		const shown = { view: csvView, totalRows, shownKey: filtersKey };
+		if (exportStats({ query, ...shown }))
+			setNotice({ text: EXPORT_NOTICE.preparing });
 	};
 	const copyCSV = async () => {
 		// Clear first, so the same message is announced again on a second copy
@@ -223,9 +196,7 @@ export default function StatsPage() {
 		const pressedKey = filtersKey;
 		let copied = true;
 		try {
-			await navigator.clipboard.writeText(
-				rowsToCsv(visibleRows(rows, selectedMetrics)),
-			);
+			await navigator.clipboard.writeText(statsCsv(rows, csvView));
 		} catch {
 			copied = false;
 		}
@@ -233,7 +204,7 @@ export default function StatsPage() {
 		setNotice({
 			text: copied
 				? copiedText(rows.length, totalRows, data?.block)
-				: COPY_TEXT.failed,
+				: COPY_FAILED,
 		});
 	};
 
@@ -246,7 +217,6 @@ export default function StatsPage() {
 				actions={
 					<ExportActions
 						disabled={nothingToExport}
-						noMetrics={noMetrics}
 						exporting={exporting}
 						onExportCSV={exportCSV}
 						onCopyCSV={copyCSV}
@@ -272,8 +242,9 @@ export default function StatsPage() {
 				selected={selectedMetrics}
 				toggle={toggleMetric}
 				isLoading={isLoading}
-				isError={Boolean(error) || retrying}
+				isError={failed}
 				allDeleted={allDeleted}
+				filtered={rowsFiltered}
 			/>
 
 			<section className="space-y-3">
@@ -281,9 +252,10 @@ export default function StatsPage() {
 					from={from}
 					to={to}
 					groupBy={groupBy}
-					setFrom={setFrom}
-					setTo={setTo}
-					setGroupBy={setGroupBy}
+					setRange={(newFrom, newTo) =>
+						changeView({ from: newFrom, to: newTo })
+					}
+					setGroupBy={(keys) => changeView({ groupBy: keys })}
 					updating={refreshing && !turningPage}
 					savedViews={
 						<SavedViewsControls
@@ -293,19 +265,29 @@ export default function StatsPage() {
 						/>
 					}
 					filters={
-						<PhoneFilters filters={filters}>
-							<ValueFilters filters={filters} onChange={changeFilters} />
+						<PhoneFilters filters={filters} buttonRef={phoneButtonRef}>
+							<ValueFilters
+								filters={filters}
+								onChange={(changed) => changeView({ filters: changed })}
+								onReset={resetFilters}
+								resetCount={resetCount}
+								firstRef={firstFilterRef}
+							/>
 						</PhoneFilters>
 					}
 				/>
 
 				<StatsChart
-					from={from}
-					to={to}
+					from={applied.from}
+					to={applied.to}
 					filters={applied.filters}
 					allDeleted={allDeleted}
 				/>
 
+				{/* Outside the table: a line built anew with it would not be read out */}
+				<p role="status" className="sr-only">
+					{rowsStatus}
+				</p>
 				{/* A new grouping remounts the table: old sorting would not fit it */}
 				<StatsTable
 					key={rowsGroupBy}
@@ -318,6 +300,7 @@ export default function StatsPage() {
 					error={error ?? retryingAfter}
 					allDeleted={allDeleted}
 					onRetry={() => void retryStats()}
+					onResetFilters={rowsFiltered ? resetFilters : undefined}
 					retrying={retrying}
 					refreshing={refreshing}
 					waiting={waiting}

@@ -8,11 +8,12 @@ import { useRetryFocus } from "@/lib/useRetryFocus";
 import { daysQuery, statsErrorMessage, statsQueryKey } from "../api";
 import { METRICS } from "../constants/metrics";
 import { useStatsDays } from "../hooks/useStatsDays";
-import { METRIC_KEYS, type StatsFilters } from "../types";
+import { countFilters, METRIC_KEYS, type StatsFilters } from "../types";
 import { type ChartDay, chartDays } from "../utils/chartDays";
 import { utcToday } from "../utils/dates";
 import { RETENTION_TEXT } from "./Controls";
 import { CHART_TEXT, SERIES_COLORS } from "./chartText";
+import { FILTER_TEXT } from "./filterText";
 
 /** The same height in every state, so the table below never moves. */
 const BOX =
@@ -94,6 +95,10 @@ export function StatsChart({ from, to, filters, allDeleted }: Props) {
 		[data],
 	);
 
+	const noEvents =
+		countFilters(filters) > 0 ? FILTER_TEXT.noMatch : CHART_TEXT.empty;
+	const emptyText = allDeleted ? RETENTION_TEXT.deleted : noEvents;
+
 	function body() {
 		if (showError)
 			return (
@@ -108,11 +113,7 @@ export function StatsChart({ from, to, filters, allDeleted }: Props) {
 		if (!data || (waiting && days.length === 0))
 			return <p className="text-sm text-muted">{CHART_TEXT.loading}</p>;
 		if (!DayBars || days.length === 0)
-			return (
-				<p className="text-sm text-muted">
-					{allDeleted ? RETENTION_TEXT.deleted : CHART_TEXT.empty}
-				</p>
-			);
+			return <p className="text-sm text-muted">{emptyText}</p>;
 		return (
 			<>
 				<div className={cn("min-h-0 flex-1", waiting && "opacity-60")}>

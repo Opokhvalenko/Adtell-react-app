@@ -3,8 +3,9 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { StatsFilters } from "../types";
 import { CPM_FIELD_LABELS, CPM_FILTER_TEXT } from "../utils/cpmFilter";
+import { FILTER_TEXT } from "./filterText";
 import { PhoneFilters } from "./PhoneFilters";
-import { FILTER_TEXT, ValueFilters } from "./ValueFilters";
+import { ValueFilters } from "./ValueFilters";
 
 /** The two together, as on the page. */
 function Page() {
@@ -14,6 +15,8 @@ function Page() {
 			<ValueFilters
 				filters={filters}
 				onChange={(changed) => setFilters((old) => ({ ...old, ...changed }))}
+				onReset={() => {}}
+				resetCount={0}
 			/>
 		</PhoneFilters>
 	);

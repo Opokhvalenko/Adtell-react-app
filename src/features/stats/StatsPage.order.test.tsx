@@ -6,6 +6,7 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
@@ -42,7 +43,9 @@ async function openPage(rows: StatRow[], range: string): Promise<void> {
 	});
 	render(
 		<QueryClientProvider client={new QueryClient()}>
-			<StatsPage />
+			<MemoryRouter>
+				<StatsPage />
+			</MemoryRouter>
 		</QueryClientProvider>,
 	);
 	await screen.findByText(range);
@@ -108,7 +111,7 @@ describe("StatsPage order of rows", () => {
 		},
 	);
 
-	it("Copy keeps the order of the API, as the CSV file does", async () => {
+	it("Copy keeps the order of the API, not the newest first of the table", async () => {
 		const writeText = vi.fn((_text: string) => Promise.resolve());
 		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
 		await openPage(rowsByDay(1), "1–3 of 3");

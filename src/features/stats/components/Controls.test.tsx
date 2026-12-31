@@ -1,11 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENT_RETENTION_DAYS } from "@/config/analytics";
 import { withTimeZone } from "@/test/withTimeZone";
 import {
 	Controls,
 	type ControlsProps,
-	EXPORT_TEXT,
 	ExportActions,
 	GROUP_TEXT,
 	RETENTION_TEXT,
@@ -18,8 +17,7 @@ function setup(
 		from: "2026-12-01",
 		to: "2026-12-03",
 		groupBy: "day",
-		setFrom: vi.fn(),
-		setTo: vi.fn(),
+		setRange: vi.fn(),
 		setGroupBy: vi.fn(),
 		savedViews: null,
 		filters: null,
@@ -36,6 +34,13 @@ const dayName = (day: number) =>
 const trigger = () => screen.getByRole("button", { name: /Dates \(UTC\)/ });
 
 describe("date range picker", () => {
+	// 1 to 8 December can be chosen
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-08T12:00:00Z"));
+	});
+	afterEach(() => vi.useRealTimers());
+
 	it("names the trigger with the chosen range", () => {
 		setup();
 		expect(trigger()).toHaveAccessibleName("Dates (UTC) 1 Dec – 3 Dec 2026");
@@ -83,11 +88,13 @@ describe("date range picker", () => {
 	it("picks a range with two clicks, in any order", () => {
 		const props = setup();
 		fireEvent.click(trigger());
-		fireEvent.click(screen.getByRole("button", { name: dayName(10) }));
+		fireEvent.click(screen.getByRole("button", { name: dayName(8) }));
 		fireEvent.click(screen.getByRole("button", { name: dayName(5) }));
 		fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-		expect(props.setFrom).toHaveBeenCalledWith("2026-12-05");
-		expect(props.setTo).toHaveBeenCalledWith("2026-12-10");
+		expect(props.setRange).toHaveBeenCalledExactlyOnceWith(
+			"2026-12-05",
+			"2026-12-08",
+		);
 	});
 
 	it("closes on Escape without applying and returns focus", () => {
@@ -97,7 +104,7 @@ describe("date range picker", () => {
 		fireEvent.keyDown(document, { key: "Escape" });
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 		expect(trigger()).toHaveFocus();
-		expect(props.setFrom).not.toHaveBeenCalled();
+		expect(props.setRange).not.toHaveBeenCalled();
 	});
 
 	it("closes on a click outside without applying", () => {
@@ -107,16 +114,16 @@ describe("date range picker", () => {
 		fireEvent.mouseDown(document.body);
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 		expect(trigger()).toHaveAttribute("aria-expanded", "false");
-		expect(props.setFrom).not.toHaveBeenCalled();
+		expect(props.setRange).not.toHaveBeenCalled();
 	});
 
 	it("forgets a half-picked range when closed with its own button", () => {
 		setup();
 		fireEvent.click(trigger());
-		fireEvent.click(screen.getByRole("button", { name: dayName(20) }));
+		fireEvent.click(screen.getByRole("button", { name: dayName(7) }));
 		fireEvent.click(trigger());
 		fireEvent.click(trigger());
-		expect(screen.getByRole("button", { name: dayName(20) })).toHaveAttribute(
+		expect(screen.getByRole("button", { name: dayName(7) })).toHaveAttribute(
 			"aria-pressed",
 			"false",
 		);
@@ -180,7 +187,7 @@ describe("retention hint", () => {
 			"2026-12-09T12:00:00Z",
 			RETENTION_TEXT.partial("2 Dec 2026"),
 		],
-	])("treats This Month as %s", (_case, now, text) => {
+	])("says a month up to its end is %s", (_case, now, text) => {
 		setupAt(new Date(now), { from: "2026-12-01", to: "2026-12-31" });
 		expect(hint()).toHaveTextContent(text);
 	});
@@ -234,8 +241,6 @@ describe("ExportActions", () => {
 		expect(csv.querySelector("svg")).toHaveClass("size-4", "animate-spin");
 		fireEvent.click(csv);
 		expect(onExportCSV).not.toHaveBeenCalled();
-		// Busy is not a blocked export: no reason line
-		expect(csv).not.toHaveAttribute("aria-describedby");
 	});
 
 	it("while exporting keeps CSV enabled even when the rows go away, so focus stays on it", () => {
@@ -257,41 +262,6 @@ describe("ExportActions", () => {
 		expect(
 			screen.getByRole("button", { name: "Copy CSV to clipboard" }),
 		).toBeDisabled();
-	});
-
-	it("with no metric shown blocks CSV and Copy with one visible reason", () => {
-		const onExportCSV = vi.fn();
-		const onCopyCSV = vi.fn();
-		render(
-			<ExportActions
-				noMetrics
-				onExportCSV={onExportCSV}
-				onCopyCSV={onCopyCSV}
-			/>,
-		);
-		const reason = screen.getByText(EXPORT_TEXT.needsMetric);
-		expect(reason).toBeVisible();
-		for (const name of ["CSV", "Copy CSV to clipboard"]) {
-			const button = screen.getByRole("button", { name });
-			expect(button).toHaveAttribute("aria-disabled", "true");
-			expect(button).toHaveAttribute("aria-describedby", reason.id);
-			expect(button).toHaveAccessibleDescription(EXPORT_TEXT.needsMetric);
-			fireEvent.click(button);
-		}
-		expect(onExportCSV).not.toHaveBeenCalled();
-		expect(onCopyCSV).not.toHaveBeenCalled();
-	});
-
-	it("says nothing about metrics when there is nothing to export anyway", () => {
-		render(
-			<ExportActions
-				disabled
-				noMetrics
-				onExportCSV={vi.fn()}
-				onCopyCSV={vi.fn()}
-			/>,
-		);
-		expect(screen.queryByText(EXPORT_TEXT.needsMetric)).toBeNull();
 	});
 
 	it("exports and copies on a press when nothing blocks them", () => {
