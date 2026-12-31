@@ -161,7 +161,7 @@ export function sourceName(link: string | null | undefined): string | null {
 }
 
 /** From here a count is shown short ("2.1M"): the full number no longer fits a tile on a phone. */
-export const COMPACT_FROM = 1_000_000;
+const COMPACT_FROM = 1_000_000;
 const FULL_COUNT = new Intl.NumberFormat("en-US");
 const COMPACT_COUNT = new Intl.NumberFormat("en-US", {
 	notation: "compact",

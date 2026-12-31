@@ -1,4 +1,4 @@
-import { COMPACT_FROM, formatCount, formatFullCount } from "@/lib/format";
+import { formatCount, formatFullCount } from "@/lib/format";
 import type { MetricKey } from "../types";
 
 /** Every bidder of the site and our own ad server answer in it; the backend does not convert. */
@@ -36,10 +36,16 @@ const REVENUE_FORMAT = new Intl.NumberFormat("en-US", {
 	maximumFractionDigits: REVENUE_DECIMALS,
 });
 
+/** From here a tile shows whole dollars: with thousandths the number is cut off on a narrow phone. */
+const WHOLE_REVENUE_FROM = 10_000;
+
 /** Counted here from the wins and their price, so it is not a `MetricKey`: the backend has no such name. */
 export const REVENUE_KEY = "revenue";
 export const REVENUE: Metric = {
 	label: `Revenue, ${PRICE_CURRENCY}`,
 	fmt: (n) => (n == null ? "—" : REVENUE_FORMAT.format(n)),
-	short: (n) => (n < COMPACT_FROM ? REVENUE_FORMAT.format(n) : formatCount(n)),
+	short: (n) =>
+		n < WHOLE_REVENUE_FROM
+			? REVENUE_FORMAT.format(n)
+			: formatCount(Math.round(n)),
 };
