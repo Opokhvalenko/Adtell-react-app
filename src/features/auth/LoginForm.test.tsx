@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_ERROR_TEXT } from "@/lib/auth";
 import { focusTick } from "@/test/focusTick";
-import { LOGIN_TEXT } from "./AuthForm";
+import { AUTH_FIELD_TEXT, LOGIN_TEXT } from "./AuthForm";
 import LoginForm from "./LoginForm";
 
 const mockHydrate = vi.fn();
@@ -68,6 +68,16 @@ function renderLogin(entry: InitialEntry = "/login") {
 	);
 }
 
+function fillAndSubmit() {
+	fireEvent.change(screen.getByRole("textbox", { name: /email/i }), {
+		target: { value: "user@example.com" },
+	});
+	fireEvent.change(screen.getByLabelText("Password", { selector: "input" }), {
+		target: { value: "password-123" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
+}
+
 describe("LoginForm Component", () => {
 	it("says Sign in on the rendered page, never Login", () => {
 		renderLogin();
@@ -90,6 +100,51 @@ describe("LoginForm Component", () => {
 		).toBeInTheDocument();
 
 		expect(screen.getAllByDisplayValue("")).toHaveLength(2);
+	});
+
+	it("offers the demo account first, as the main button, then the form", () => {
+		renderLogin();
+
+		expect(LOGIN_TEXT.subtitle).toBe(
+			"Use the demo account, or sign in with your own.",
+		);
+		expect(screen.getByText(LOGIN_TEXT.subtitle)).toBeInTheDocument();
+		const demo = screen.getByRole("button", { name: LOGIN_TEXT.demo });
+		const submit = screen.getByRole("button", { name: LOGIN_TEXT.submit });
+		const or = screen.getByText(LOGIN_TEXT.or);
+		const order = [demo, or, screen.getByLabelText(/email/i), submit];
+		for (const [i, el] of order.slice(1).entries()) {
+			expect(
+				order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+			).toBeTruthy();
+		}
+		expect(demo).toHaveClass("bg-accent-solid");
+		expect(submit).not.toHaveClass("bg-accent-solid");
+		// Outside the form: Enter in a field must sign in with it, never open the demo
+		expect(demo.closest("form")).toBeNull();
+	});
+
+	it("while the demo sign-in runs, its own button says so and the form is locked", async () => {
+		mockFetch.mockReturnValue(new Promise(() => {}));
+		renderLogin();
+		const demo = screen.getByRole("button", { name: LOGIN_TEXT.demo });
+		demo.focus();
+		fireEvent.click(demo);
+
+		// Locked, but still focused: a `disabled` button would lose the keyboard's place
+		await waitFor(() =>
+			expect(demo).toHaveTextContent(AUTH_FIELD_TEXT.pending),
+		);
+		expect(screen.getByRole("status")).toHaveTextContent(
+			AUTH_FIELD_TEXT.pending,
+		);
+		expect(demo).toHaveAttribute("aria-disabled", "true");
+		expect(demo).toBeEnabled();
+		expect(demo).toHaveFocus();
+		expect(
+			screen.getByRole("button", { name: LOGIN_TEXT.submit }),
+		).toBeDisabled();
+		expect(screen.getByLabelText(/email/i)).toBeDisabled();
 	});
 
 	it("shows validation errors for empty fields", async () => {
@@ -156,13 +211,7 @@ describe("LoginForm Component", () => {
 
 		// The sign-in is still running: the old message must not stay up meanwhile
 		mockFetch.mockReturnValueOnce(new Promise(() => {}));
-		fireEvent.change(screen.getByRole("textbox", { name: /email/i }), {
-			target: { value: "user@example.com" },
-		});
-		fireEvent.change(screen.getByLabelText("Password", { selector: "input" }), {
-			target: { value: "password-123" },
-		});
-		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
+		fillAndSubmit();
 
 		await waitFor(() =>
 			expect(screen.queryByText(AUTH_ERROR_TEXT.demoUnavailable)).toBeNull(),
@@ -177,13 +226,7 @@ describe("LoginForm Component", () => {
 			reply(status, { error: "server text", statusCode: status }),
 		);
 		renderLogin();
-		fireEvent.change(screen.getByRole("textbox", { name: /email/i }), {
-			target: { value: "user@example.com" },
-		});
-		fireEvent.change(screen.getByLabelText("Password", { selector: "input" }), {
-			target: { value: "password-123" },
-		});
-		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
+		fillAndSubmit();
 
 		expect(await screen.findByText(text)).toBeInTheDocument();
 		expect(screen.queryByText("server text")).toBeNull();
@@ -206,6 +249,33 @@ describe("LoginForm Component", () => {
 		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.submit }));
 		await waitFor(() => expect(toggle).toBeDisabled());
 		expect(password).toHaveAttribute("type", "password");
+	});
+
+	it("does not start the demo while the visitor's own sign-in runs", async () => {
+		mockFetch.mockReturnValue(new Promise(() => {}));
+		renderLogin();
+		fillAndSubmit();
+		const demo = screen.getByRole("button", { name: LOGIN_TEXT.demo });
+		await waitFor(() => expect(demo).toHaveAttribute("aria-disabled", "true"));
+
+		// Two sessions would race, and the last cookies would win
+		fireEvent.click(demo);
+		await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+		expect(mockFetch.mock.calls[0][0]).toBe("/api/auth/login");
+	});
+
+	it("a failed demo after a failed sign-in shows the demo's message", async () => {
+		mockFetch.mockReturnValueOnce(reply(401, {}));
+		renderLogin();
+		fillAndSubmit();
+		await screen.findByText(AUTH_ERROR_TEXT.credentials);
+
+		mockFetch.mockReturnValueOnce(reply(404, {}));
+		fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.demo }));
+		expect(
+			await screen.findByText(AUTH_ERROR_TEXT.demoUnavailable),
+		).toBeInTheDocument();
+		expect(screen.queryByText(AUTH_ERROR_TEXT.credentials)).toBeNull();
 	});
 
 	it("hides the password during the demo sign-in too", async () => {

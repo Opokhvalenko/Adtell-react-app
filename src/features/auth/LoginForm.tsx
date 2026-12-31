@@ -1,6 +1,8 @@
+import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { NAV_TEXT } from "@/components/nav/navText";
+import { Button } from "@/components/ui/Button";
 import { AUTH_ERROR_TEXT, apiLogin, authErrorMessage } from "@/lib/auth";
 import { authLinkTo, hasPendingRedirect } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
@@ -15,6 +17,7 @@ export default function LoginForm() {
 	const [pending, setPending] = useState(false);
 	const [err, setErr] = useState<string | null>(null);
 	const demo = useDemoSignIn();
+	const demoLocked = pending || demo.pending;
 	// Sent here from «already registered» on Sign up: the email is filled in, Password is next
 	const email = prefillEmailFrom(location.state);
 
@@ -44,8 +47,47 @@ export default function LoginForm() {
 			subtitle={LOGIN_TEXT.subtitle}
 			schema={LoginSchema}
 			submitLabel={LOGIN_TEXT.submit}
-			submitting={pending || demo.pending}
-			// One message under the form: the last of the two ways to sign in
+			submitting={pending}
+			locked={demo.pending}
+			submitVariant="secondary"
+			lead={
+				<div className="mb-6 space-y-6">
+					{/* A new label on a focused button is not always read out (as in the header) */}
+					<output className="sr-only">
+						{demo.pending ? AUTH_FIELD_TEXT.pending : ""}
+					</output>
+					<Button
+						variant="primary"
+						className="w-full"
+						// Not `disabled`: that would drop keyboard focus to <body> (as in the header)
+						onClick={
+							demoLocked
+								? undefined
+								: () => {
+										setErr(null);
+										void demo.start();
+									}
+						}
+						aria-disabled={demoLocked || undefined}
+					>
+						{demo.pending ? (
+							<>
+								<LoaderCircle
+									aria-hidden="true"
+									className="size-4 animate-spin"
+								/>
+								{AUTH_FIELD_TEXT.pending}
+							</>
+						) : (
+							LOGIN_TEXT.demo
+						)}
+					</Button>
+					<p className="flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+						{LOGIN_TEXT.or}
+					</p>
+				</div>
+			}
+			// One message under the heading: the last of the two ways to sign in
 			error={err ?? demo.error}
 			notice={
 				hasPendingRedirect(location.state, location.search)
@@ -70,29 +112,16 @@ export default function LoginForm() {
 				await signIn(values.email.trim(), values.password);
 			}}
 			footer={
-				<>
-					<button
-						type="button"
-						onClick={() => {
-							setErr(null);
-							void demo.start();
-						}}
-						disabled={pending || demo.pending}
-						className="btn-ghost w-full"
+				<p className="text-sm text-muted text-center">
+					{LOGIN_TEXT.noAccount}{" "}
+					<Link
+						// Signing up instead keeps the page the visitor was going to
+						{...authLinkTo("/register", location)}
+						className="link"
 					>
-						{LOGIN_TEXT.demo}
-					</button>
-					<p className="text-sm text-muted text-center">
-						{LOGIN_TEXT.noAccount}{" "}
-						<Link
-							// Signing up instead keeps the page the visitor was going to
-							{...authLinkTo("/register", location)}
-							className="link"
-						>
-							{NAV_TEXT.signUp}
-						</Link>
-					</p>
-				</>
+						{NAV_TEXT.signUp}
+					</Link>
+				</p>
 			}
 		/>
 	);

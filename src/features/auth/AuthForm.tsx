@@ -9,7 +9,7 @@ import type {
 import Form from "@/components/form/Form";
 import FormField from "@/components/form/FormField";
 import { NAV_TEXT } from "@/components/nav/navText";
-import { Button } from "@/components/ui/Button";
+import { Button, type Variant } from "@/components/ui/Button";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { PASSWORD_MIN } from "./schemas";
 
@@ -35,6 +35,12 @@ type AuthFormProps<T extends FieldValues> = {
 	footer?: React.ReactNode;
 	error?: React.ReactNode;
 	submitting?: boolean;
+	/** Another way in is running: the form waits, its button keeps its label. */
+	locked?: boolean;
+	/** `secondary` when `lead` has the main button. */
+	submitVariant?: Variant;
+	/** Shown above the fields, e.g. a way in without them. */
+	lead?: React.ReactNode;
 	/** Shown under the heading, e.g. why the visitor was sent here. */
 	notice?: React.ReactNode;
 	/** A field to focus when the form appears. */
@@ -44,9 +50,10 @@ type AuthFormProps<T extends FieldValues> = {
 /** One pair of words across the site: «Sign in» / «Sign out» (+ «Sign up»), never «Login». */
 export const LOGIN_TEXT = {
 	title: "Sign in",
-	subtitle: "Welcome back. Sign in to your account.",
+	subtitle: "Use the demo account, or sign in with your own.",
 	submit: "Sign in",
 	demo: NAV_TEXT.tryDemo,
+	or: "or",
 	noAccount: "Don’t have an account?",
 	continueNotice: "Sign in to continue to the page you opened.",
 } as const;
@@ -77,6 +84,9 @@ export default function AuthForm<T extends FieldValues>({
 	footer,
 	error,
 	submitting,
+	locked,
+	submitVariant = "primary",
+	lead,
 	notice,
 	initialFocus,
 }: AuthFormProps<T>) {
@@ -91,7 +101,7 @@ export default function AuthForm<T extends FieldValues>({
 				>
 					{title}
 				</h1>
-				<p className="text-sm text-muted">{subtitle}</p>
+				<p className="text-sm text-balance text-muted">{subtitle}</p>
 				{notice ? (
 					<p className="mt-4 rounded-card bg-surface-2 px-4 py-3 text-sm text-fg">
 						{notice}
@@ -109,6 +119,8 @@ export default function AuthForm<T extends FieldValues>({
 				</div>
 			) : null}
 
+			{lead}
+
 			<Form<T>
 				schema={schema}
 				defaultValues={defaultValues}
@@ -124,16 +136,16 @@ export default function AuthForm<T extends FieldValues>({
 						type={f.type}
 						autoComplete={f.autoComplete}
 						placeholder={f.placeholder}
-						disabled={submitting || f.disabled}
+						disabled={submitting || locked || f.disabled}
 						hint={f.hint}
 					/>
 				))}
 
 				<Button
 					type="submit"
-					variant="primary"
+					variant={submitVariant}
 					className="w-full"
-					disabled={submitting}
+					disabled={submitting || locked}
 				>
 					{submitting ? (
 						<>

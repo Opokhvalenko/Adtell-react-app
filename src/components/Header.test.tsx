@@ -260,9 +260,13 @@ describe("Header navigation", () => {
 		const nav = screen.getByRole("navigation", {
 			name: NAV_TEXT.advertiserNav,
 		});
-		expect(
-			within(nav).queryByRole("link", { name: NAV_TEXT.advertise }),
-		).toBeNull();
+		openMenu();
+		const phone = screen.getByRole("navigation", { name: NAV_TEXT.mobileNav });
+		for (const menu of [nav, phone]) {
+			for (const name of [NAV_TEXT.advertise, NAV_TEXT.about]) {
+				expect(within(menu).queryByRole("link", { name })).toBeNull();
+			}
+		}
 	});
 
 	it("lists My ads right after Create ad in the advertiser bar and the phone menu, marked on /ads/mine", () => {
@@ -497,7 +501,11 @@ describe("Header mobile menu", () => {
 			const menu = screen.getByRole("navigation", {
 				name: NAV_TEXT.mobileNav,
 			});
-			const guestNames = new Set<string>([NAV_TEXT.news, NAV_TEXT.advertise]);
+			const guestNames = new Set<string>([
+				NAV_TEXT.news,
+				NAV_TEXT.advertise,
+				NAV_TEXT.about,
+			]);
 			const tools = within(menu)
 				.getAllByRole("link")
 				.filter((link) => !guestNames.has(link.textContent ?? ""));
@@ -535,7 +543,7 @@ describe("Header mobile menu", () => {
 				within(menu)
 					.getAllByRole("link")
 					.map((link) => link.textContent),
-			).toEqual([NAV_TEXT.news, NAV_TEXT.advertise]);
+			).toEqual([NAV_TEXT.news, NAV_TEXT.advertise, NAV_TEXT.about]);
 		});
 
 		it("the bar gets no placeholders: nothing moves down there", () => {

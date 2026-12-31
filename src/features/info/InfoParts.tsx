@@ -61,6 +61,20 @@ export function InfoList({ items }: { items: readonly InfoItem[] }) {
 						<span className="font-medium">{item.label}</span>
 					)}
 					: {item.text}
+					{item.link && (
+						<>
+							{" "}
+							<a
+								href={item.link.href}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={INFO_LINK}
+							>
+								{item.link.label}
+							</a>
+							.
+						</>
+					)}
 				</li>
 			))}
 		</ul>

@@ -2,6 +2,7 @@ import { ADS_DEBUG, ENABLE_REPORTING } from "virtual:ads-config";
 import {
 	ArrowLeft,
 	ChartColumn,
+	Info,
 	ListChecks,
 	LogOut,
 	type LucideIcon,
@@ -38,6 +39,8 @@ type NavLink = {
 	isActive: boolean;
 	/** A signed-in link while the session check runs: the phone menu keeps its place */
 	isPending?: boolean;
+	/** In the bar only from xl: at lg a signed-in reader's links leave no room for it */
+	isWideOnly?: boolean;
 };
 
 /** The size of a small action: shared with the session placeholder, so it is just as big. */
@@ -71,6 +74,14 @@ function useNavLinks(
 		icon: Target,
 		label: NAV_TEXT.advertise,
 		isActive: on(PATHS.advertise),
+	};
+
+	const about: NavLink = {
+		to: PATHS.about,
+		icon: Info,
+		label: NAV_TEXT.about,
+		isActive: on(PATHS.about),
+		isWideOnly: isLoggedIn || isChecking,
 	};
 
 	const tools: NavLink[] = [
@@ -130,11 +141,11 @@ function useNavLinks(
 	// each signed-in link, so the answer does not push the page down (as the Sign out placeholder)
 	if (!isLoggedIn && isChecking) {
 		const pending = tools.map((link) => ({ ...link, isPending: true }));
-		return [news, advertise, ...pending];
+		return [news, advertise, about, ...pending];
 	}
 	// Signing in and up are buttons on the right (HeaderActions), not pages of the site
-	if (!isLoggedIn) return [news, advertise];
-	return [news, advertise, ...tools];
+	if (!isLoggedIn) return [news, advertise, about];
+	return [news, advertise, about, ...tools];
 }
 
 type NavLinksProps = {
@@ -144,11 +155,17 @@ type NavLinksProps = {
 };
 
 function NavLinks({ links, layout, onSelect }: NavLinksProps) {
-	return links.map(({ isPending, ...link }) =>
+	return links.map(({ isPending, isWideOnly, ...link }) =>
 		isPending ? (
 			<NavItemPlaceholder key={link.to} icon={link.icon} label={link.label} />
 		) : (
-			<NavItem key={link.to} {...link} layout={layout} onSelect={onSelect} />
+			<NavItem
+				key={link.to}
+				{...link}
+				layout={layout}
+				className={isWideOnly && layout === "row" ? "max-xl:hidden" : undefined}
+				onSelect={onSelect}
+			/>
 		),
 	);
 }

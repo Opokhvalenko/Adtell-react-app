@@ -108,3 +108,24 @@ test.describe("the sign-in and sign-up forms load in place on a laptop", () => {
 		});
 	}
 });
+
+/** iPhone SE: the visible part of the page in Safari, with its bars on the screen. */
+const SMALL_PHONE = { width: 375, height: 553 };
+
+test.describe("the demo account is offered on the first screen of a small phone", () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: SMALL_PHONE });
+
+	for (const path of ["/login", "/login?next=%2Fstats"]) {
+		test(`${path}: the button is seen without scrolling, under the ad`, async ({
+			page,
+		}) => {
+			await page.goto(path);
+			await expect(page.locator("#ad-house-top")).toBeInViewport({ ratio: 1 });
+			await expect(
+				page
+					.getByRole("main")
+					.getByRole("button", { name: "Try the demo account", exact: true }),
+			).toBeInViewport({ ratio: 1 });
+		});
+	}
+});

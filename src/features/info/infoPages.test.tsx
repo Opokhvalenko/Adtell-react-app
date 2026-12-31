@@ -11,7 +11,11 @@ import {
 	ANALYTICS_UID_KEY,
 	EVENT_RETENTION_DAYS,
 } from "@/config/analytics";
-import { BACKEND_REPO_URL, FRONTEND_REPO_URL } from "@/config/links";
+import {
+	AUTHOR_LINKEDIN_URL,
+	BACKEND_REPO_URL,
+	FRONTEND_REPO_URL,
+} from "@/config/links";
 import { OLD_AD_UID_KEY } from "@/lib/ads/oldAdUid";
 import { LAST_HOP_KEY } from "@/lib/leavePage";
 import { SCROLL_POSITIONS_KEY } from "@/lib/scrollPositions";
@@ -299,6 +303,19 @@ describe("About page", () => {
 		expect(within(list).getAllByRole("listitem")).toHaveLength(
 			ABOUT_TEXT.points.length,
 		);
+	});
+});
+
+describe("the account on Privacy", () => {
+	it("says how long it is kept and links to the author, with no e-mail address", () => {
+		render(<PrivacyPage />);
+		const link = screen.getByRole("link", { name: "LinkedIn" });
+		expect(link).toHaveAttribute("href", AUTHOR_LINKEDIN_URL);
+		expect(link).toHaveAttribute("rel", "noopener noreferrer");
+		expect(link.closest("li")).toHaveTextContent(
+			"Your own account is kept while this demo runs. The demo account is shared: ads and saved views its visitors add are removed at a later demo sign-in, once they are 2 hours old, or sooner if there are too many. To have your own account deleted, write to the author on LinkedIn.",
+		);
+		expect(document.body.innerHTML).not.toMatch(/mailto:|[\w.]+@[\w-]+\.\w/);
 	});
 });
 
