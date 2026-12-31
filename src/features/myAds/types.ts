@@ -12,11 +12,26 @@ export type MyAd = {
 	/** ISO date-time. */
 	createdAt: string;
 	preview: MyAdPreview;
+	/** Left out when the answer had none that could be read: the row then says nothing about them. */
+	terms?: AdTerms;
 };
 
+/** What the ad bids and to whom it may be shown. */
+export type AdTerms = {
+	/** The price the ad bids, USD per 1,000 impressions; `null` when it has none. */
+	cpm: number | null;
+	/** Two-letter country codes; empty means every country. */
+	geo: string[];
+	/** Impressions a day for one visitor; `null` means no cap. */
+	dailyCap: number | null;
+};
+
+/** The account's ads with how many it may have; `null` when the answer gave no usable number. */
+export type MyAdsList = { ads: MyAd[]; limit: number | null };
+
 /**
- * The ad as a Pause / Resume answer gives it. `preview` is left out when the answer had none
- * that could be read (an older server): the list then keeps the one it already shows.
+ * The ad as a Pause / Resume answer gives it. `preview` and `terms` are left out when the answer
+ * had none that could be read (an older server): the list then keeps those it already shows.
  */
 export type UpdatedAd = Omit<MyAd, "preview"> & { preview?: MyAdPreview };
 

@@ -6,6 +6,10 @@ export const MY_ADS_TEXT = {
 	subtitle: "Pause, resume or delete the ads you created.",
 	limitHint:
 		"Only deleting an ad frees a place under your ad limit. A paused ad still counts.",
+	limitUsed: (used: number, limit: number) =>
+		`${used} of ${limit} ads used. Only deleting an ad frees a place; a paused ad still counts.`,
+	statesHint:
+		"Active ads take part in auctions. Paused ads are never shown. Ads of ordinary accounts are shown only to their owner, while signed in.",
 	loading: "Loading your ads…",
 	emptyTitle: "You have no ads yet.",
 	emptyBody: "Create one and it will appear here.",
@@ -24,10 +28,21 @@ export const MY_ADS_TEXT = {
 	resume: "Resume",
 	pausing: "Pausing…",
 	resuming: "Resuming…",
+	statistics: "Statistics",
 	deleteAd: "Delete ad",
 	deleted: "Ad deleted.",
 	pausedNotice: "Ad paused.",
 	resumedNotice: "Ad resumed.",
+} as const;
+
+/** The line under an ad's name. */
+export const AD_TERMS_TEXT = {
+	price: (amount: string) => `${amount} USD CPM`,
+	noPrice: "No price set",
+	allCountries: "All countries",
+	countries: (codes: readonly string[]) => `Shown in ${codes.join(", ")}`,
+	cap: (perDay: number) => `${perDay} a day per visitor`,
+	noCap: "No daily cap",
 } as const;
 
 export const DELETE_DIALOG_TEXT = {

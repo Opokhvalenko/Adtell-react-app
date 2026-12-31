@@ -9,7 +9,7 @@ import {
 } from "@/lib/requestError";
 import { reportError } from "@/reporting/errors";
 import { MY_ADS_ERROR_TEXT } from "./myAdsText";
-import type { MyAd, MyAdPreview, UpdatedAd } from "./types";
+import type { AdTerms, MyAd, MyAdPreview, MyAdsList, UpdatedAd } from "./types";
 
 /** The signed-in account's own line items; the BE answers 404 for anyone else's id. */
 export const MY_ADS_URL = `${API_BASE}/adserver/line-items`;
@@ -51,9 +51,35 @@ function toPreview(v: unknown): MyAdPreview | undefined {
 	return undefined;
 }
 
+function isStringList(v: unknown): v is string[] {
+	return Array.isArray(v) && v.every((s) => typeof s === "string");
+}
+
+/** A number from 0, or `null` for «not set»; `undefined` is a missing field. */
+function isAmountOrNull(v: unknown): v is number | null {
+	return v === null || (typeof v === "number" && Number.isFinite(v) && v >= 0);
+}
+
+/**
+ * All of the terms or none of them: a half-read line could say «All countries» about an ad that
+ * has some. The bid takes the higher price, else the lower one, and a cap of 0 is no cap.
+ */
+function toTerms(v: Record<string, unknown>): AdTerms | undefined {
+	const { minCpm, maxCpm, geo, frequencyPerDay } = v;
+	if (
+		!isAmountOrNull(minCpm) ||
+		!isAmountOrNull(maxCpm) ||
+		!isAmountOrNull(frequencyPerDay) ||
+		!isStringList(geo)
+	) {
+		return undefined;
+	}
+	return { cpm: maxCpm ?? minCpm, geo, dailyCap: frequencyPerDay || null };
+}
+
 /**
  * Keeps only the fields the page reads, each checked; `null` when one is missing or wrong.
- * A missing or unreadable `preview` never drops the ad: it is left out here (see `UpdatedAd`).
+ * A missing or unreadable `preview` or `terms` never drops the ad: it is left out here.
  */
 function toUpdatedAd(v: unknown): UpdatedAd | null {
 	if (!isRecord(v)) return null;
@@ -63,14 +89,15 @@ function toUpdatedAd(v: unknown): UpdatedAd | null {
 		typeof name !== "string" ||
 		typeof active !== "boolean" ||
 		typeof createdAt !== "string" ||
-		!Array.isArray(sizes) ||
-		!sizes.every((s): s is string => typeof s === "string")
+		!isStringList(sizes)
 	) {
 		return null;
 	}
 	const ad: UpdatedAd = { id, name, sizes, active, createdAt };
 	const preview = toPreview(v.preview);
 	if (preview) ad.preview = preview;
+	const terms = toTerms(v);
+	if (terms) ad.terms = terms;
 	return ad;
 }
 
@@ -80,12 +107,16 @@ function toMyAd(v: unknown): MyAd | null {
 	return ad && { ...ad, preview: ad.preview ?? NO_PREVIEW };
 }
 
+function toLimit(v: unknown): number | null {
+	return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null;
+}
+
 function adUrl(id: string): string {
 	return `${MY_ADS_URL}/${encodeURIComponent(id)}`;
 }
 
-/** Newest first, exactly as the server sends them; the page never re-sorts. */
-export async function fetchMyAds(): Promise<MyAd[]> {
+/** The ads newest first, exactly as the server sends them; the page never re-sorts. */
+export async function fetchMyAds(): Promise<MyAdsList> {
 	const res = await apiFetch(MY_ADS_URL);
 	if (!res.ok) throw new MyAdsRequestError(res.status);
 	const data: unknown = await res.json().catch(() => null);
@@ -109,7 +140,8 @@ export async function fetchMyAds(): Promise<MyAd[]> {
 			skipped,
 		});
 	}
-	return ads;
+	// With a skipped ad the page cannot count the places in use, so it names no number
+	return { ads, limit: skipped === 0 ? toLimit(data.limit) : null };
 }
 
 /**

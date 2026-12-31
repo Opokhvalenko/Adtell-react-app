@@ -7,7 +7,7 @@ import {
 	type StatsFilters,
 } from "../types";
 import { readCpmRange } from "./cpmFilter";
-import { addDays, isRealDay, utcToday } from "./dates";
+import { addDays, firstFullDataDay, isRealDay, utcToday } from "./dates";
 import { groupByParam, knownGroupKeys } from "./groupBy";
 
 /** Everything the reader chose on Statistics. The page's address keeps it under the API's names. */
@@ -124,4 +124,13 @@ function toText(view: StatsView): string {
 export function statsViewSearch(view: StatsView): string {
 	const text = toText(view);
 	return text === toText(startView()) ? "" : `?${text}`;
+}
+
+/** The query text for one ad over every day that still has all its events. */
+export function adStatsSearch(creativeId: string): string {
+	return statsViewSearch({
+		...startView(),
+		from: firstFullDataDay(),
+		filters: { creativeId },
+	});
 }

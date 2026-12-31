@@ -107,6 +107,18 @@ function EmptyList() {
 	);
 }
 
+/** What the list does not say by itself: the places in use, and when an ad is shown and to whom. */
+function ListNotes({ used, limit }: { used: number; limit?: number | null }) {
+	return (
+		<div className="space-y-1 text-sm text-muted">
+			<p>
+				{limit ? MY_ADS_TEXT.limitUsed(used, limit) : MY_ADS_TEXT.limitHint}
+			</p>
+			<p>{MY_ADS_TEXT.statesHint}</p>
+		</div>
+	);
+}
+
 const HEAD_CELL = "px-4 py-2 font-medium";
 
 /**
@@ -184,7 +196,7 @@ export default function MyAdsPage() {
 		if (result.isSuccess) titleRef.current?.focus();
 	}
 
-	const ads = query.data;
+	const ads = query.data?.ads;
 	const hasAds = ads !== undefined && ads.length > 0;
 
 	// A failed reload keeps the list already shown and says so in the live region
@@ -213,10 +225,10 @@ export default function MyAdsPage() {
 		body = <EmptyList />;
 	} else {
 		body = (
-			<div className="md:overflow-x-auto md:overflow-y-hidden md:rounded-card md:border md:border-border md:bg-surface">
-				<table className="w-full text-left text-sm max-md:block">
+			<div className="lg:overflow-x-auto lg:overflow-y-hidden lg:rounded-card lg:border lg:border-border lg:bg-surface">
+				<table className="w-full text-left text-sm max-lg:block">
 					<caption className="sr-only">{MY_ADS_TEXT.title}</caption>
-					<thead className="text-xs text-muted max-md:sr-only">
+					<thead className="text-xs text-muted max-lg:sr-only">
 						<tr>
 							<th scope="col" className={HEAD_CELL}>
 								{MY_ADS_TEXT.columnAd}
@@ -235,7 +247,7 @@ export default function MyAdsPage() {
 							</th>
 						</tr>
 					</thead>
-					<tbody className="max-md:flex max-md:flex-col max-md:gap-3">
+					<tbody className="max-lg:flex max-lg:flex-col max-lg:gap-3">
 						{ads.map((ad) => (
 							<AdRow
 								key={ad.id}
@@ -260,7 +272,7 @@ export default function MyAdsPage() {
 				titleRef={titleRef}
 				actions={hasAds ? <CreateAdLink variant="primary" /> : undefined}
 			/>
-			{hasAds && <p className="text-sm text-muted">{MY_ADS_TEXT.limitHint}</p>}
+			{hasAds && <ListNotes used={ads.length} limit={query.data?.limit} />}
 			<div role="status" aria-live="polite" className="empty:hidden">
 				{notice && <NoticeText notice={notice} />}
 				{reloadFailed && (

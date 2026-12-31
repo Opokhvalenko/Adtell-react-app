@@ -7,11 +7,11 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useRef } from "react";
-import { userQueryKey, writeQueryList } from "@/lib/query";
+import { userQueryKey, writeQueryData } from "@/lib/query";
 import { retryUnlessClientError } from "@/lib/requestError";
 import { useAuth } from "@/store/auth";
 import { deleteAd, fetchMyAds, isAdGone, isBadShape, setAdActive } from "./api";
-import type { MyAd } from "./types";
+import type { MyAd, MyAdsList } from "./types";
 
 const MY_ADS_SCOPE = "myAds";
 const TOGGLE = "toggle";
@@ -47,7 +47,7 @@ function shouldRetry(failures: number, error: unknown): boolean {
 
 /** The list as a query: every place that reads it shares one cached list and one retry rule. */
 export function myAdsQuery(userId: string | null) {
-	return queryOptions<MyAd[]>({
+	return queryOptions<MyAdsList>({
 		queryKey: myAdsKey(userId ?? ""),
 		queryFn: () => fetchMyAds(),
 		retry: shouldRetry,
@@ -77,7 +77,12 @@ export function useMyAds() {
 	});
 
 	const writeList = (update: (ads: MyAd[]) => MyAd[], reload = false) =>
-		writeQueryList(queryClient, key, update, reload);
+		writeQueryData<MyAdsList>(
+			queryClient,
+			key,
+			(list) => ({ ...list, ads: update(list.ads) }),
+			reload,
+		);
 
 	const toggle = useMutation({
 		mutationKey: toggleKey,
@@ -88,11 +93,9 @@ export function useMyAds() {
 				await queryClient.invalidateQueries({ queryKey: key });
 				return;
 			}
-			// An answer without a readable preview keeps the one the row already shows
+			// What the answer left out stays as the row already shows it
 			await writeList((ads) =>
-				ads.map((a) =>
-					a.id === ad.id ? { ...ad, preview: ad.preview ?? a.preview } : a,
-				),
+				ads.map((a) => (a.id === ad.id ? { ...a, ...ad } : a)),
 			);
 		},
 		onError: (error) => {

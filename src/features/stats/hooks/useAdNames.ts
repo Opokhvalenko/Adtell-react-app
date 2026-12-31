@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { MyAd } from "@/features/myAds/types";
+import type { MyAdsList } from "@/features/myAds/types";
 import { myAdsQuery } from "@/features/myAds/useMyAds";
 import { useAuth } from "@/store/auth";
 
@@ -9,7 +9,7 @@ export type AdNames = ReadonlyMap<string, string>;
 export const NO_NAMES: AdNames = new Map();
 
 /** Outside the hook, so the same list gives the same map and the columns are not built again. */
-const toNames = (ads: MyAd[]): AdNames =>
+const toNames = ({ ads }: MyAdsList): AdNames =>
 	new Map(ads.map((ad) => [ad.id, ad.name]));
 
 /**

@@ -77,10 +77,10 @@ function useNavLinks(
 		...(ENABLE_REPORTING
 			? [
 					{
-						to: "/stats",
+						to: PATHS.stats,
 						icon: ChartColumn,
 						label: NAV_TEXT.stats,
-						isActive: on("/stats"),
+						isActive: on(PATHS.stats),
 					},
 				]
 			: []),
