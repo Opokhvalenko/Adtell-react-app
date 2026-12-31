@@ -246,3 +246,11 @@ html.dark {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * The demo sign-in message lies over the bottom of the screen: the browser scrolls a control that
+ * gets focus above it, or Tab would lead under the message. Its height on two lines plus its gap.
+ */
+html:has([data-demo-notice]) {
+  scroll-padding-bottom: --spacing(24);
+}

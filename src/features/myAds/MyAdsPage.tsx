@@ -110,10 +110,17 @@ function EmptyList() {
 /** What the list does not say by itself: the places in use, and when an ad is shown and to whom. */
 function ListNotes({ used, limit }: { used: number; limit?: number | null }) {
 	return (
-		<div className="space-y-1 text-sm text-muted">
-			<p>
-				{limit ? MY_ADS_TEXT.limitUsed(used, limit) : MY_ADS_TEXT.limitHint}
-			</p>
+		<div className="max-w-3xl space-y-1 text-sm text-muted">
+			{limit ? (
+				<p>
+					<span className="font-medium tabular-nums text-fg">
+						{MY_ADS_TEXT.limitUsed(used, limit)}
+					</span>{" "}
+					{MY_ADS_TEXT.limitRule}
+				</p>
+			) : (
+				<p>{MY_ADS_TEXT.limitHint}</p>
+			)}
 			<p>{MY_ADS_TEXT.statesHint}</p>
 		</div>
 	);

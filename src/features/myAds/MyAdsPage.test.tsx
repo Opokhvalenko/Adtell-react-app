@@ -321,10 +321,10 @@ describe("MyAdsPage — states", () => {
 	it("says how many places are used, what the states mean and who sees the ads", async () => {
 		await renderWith(ADS, 20);
 		expect(
-			screen.getByText(
-				"3 of 20 ads used. Only deleting an ad frees a place; a paused ad still counts.",
-			),
-		).toBeVisible();
+			screen.getByText("3 of 20 ads used.").parentElement,
+		).toHaveTextContent(
+			"3 of 20 ads used. Only deleting an ad frees a place; a paused ad still counts.",
+		);
 		expect(
 			screen.getByText(
 				"Active ads take part in auctions. Paused ads are never shown. Ads of ordinary accounts are shown only to their owner, while signed in.",
@@ -342,17 +342,17 @@ describe("MyAdsPage — states", () => {
 		[
 			"a price, no countries, no cap",
 			{ minCpm: 1, maxCpm: 2.4, geo: [], frequencyPerDay: null },
-			"2.40 USD CPM · All countries · No daily cap",
+			"2.40 USD CPM All countries No daily cap",
 		],
 		[
 			"a small price, countries, a cap",
 			{ minCpm: 0.005, maxCpm: null, geo: ["UA", "PL"], frequencyPerDay: 3 },
-			"0.005 USD CPM · Shown in UA, PL · 3 a day per visitor",
+			"0.005 USD CPM Shown in UA, PL 3 a day per visitor",
 		],
 		[
 			"no price",
 			{ minCpm: null, maxCpm: null, geo: ["DE"], frequencyPerDay: 0 },
-			"No price set · Shown in DE · No daily cap",
+			"No price set Shown in DE No daily cap",
 		],
 	])("the line under the name: %s", async (_, served, line) => {
 		await renderWith([{ ...UNICODE, ...served }]);

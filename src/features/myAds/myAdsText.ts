@@ -6,8 +6,8 @@ export const MY_ADS_TEXT = {
 	subtitle: "Pause, resume or delete the ads you created.",
 	limitHint:
 		"Only deleting an ad frees a place under your ad limit. A paused ad still counts.",
-	limitUsed: (used: number, limit: number) =>
-		`${used} of ${limit} ads used. Only deleting an ad frees a place; a paused ad still counts.`,
+	limitUsed: (used: number, limit: number) => `${used} of ${limit} ads used.`,
+	limitRule: "Only deleting an ad frees a place; a paused ad still counts.",
 	statesHint:
 		"Active ads take part in auctions. Paused ads are never shown. Ads of ordinary accounts are shown only to their owner, while signed in.",
 	loading: "Loading your ads…",

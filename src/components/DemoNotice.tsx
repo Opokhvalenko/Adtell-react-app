@@ -39,10 +39,11 @@ export default function DemoNotice() {
 
 	return (
 		<div
+			data-demo-notice={shown || undefined}
 			className={cn(
 				shown &&
 					// Sticky, not fixed: it has its own place after the footer, so it never covers its links
-					"sticky bottom-4 z-40 mx-auto my-4 flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-card border border-border bg-surface py-1 pl-4 pr-1 text-sm text-fg shadow-md",
+					"sticky bottom-4 z-40 mx-auto my-4 flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-card border border-control bg-surface py-1 pl-4 pr-1 text-sm text-fg shadow-md",
 			)}
 		>
 			<output data-testid="demo-notice">

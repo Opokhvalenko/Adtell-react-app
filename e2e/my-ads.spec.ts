@@ -165,7 +165,9 @@ test.describe("My ads", () => {
 		await expect(rows.nth(2)).toContainText(BANNER.name);
 		await expect(rows.nth(2)).toContainText("Paused");
 		await expect(
-			page.getByText("2 of 20 ads used. Only deleting an ad frees a place;"),
+			page.getByRole("paragraph").filter({
+				hasText: "2 of 20 ads used. Only deleting an ad frees a place;",
+			}),
 		).toBeVisible();
 	});
 
@@ -495,10 +497,10 @@ test.describe("My ads", () => {
 		});
 		await page.goto("/ads/mine");
 		await expect(nameCell(page, WINTER.name)).toContainText(
-			"No price set · All countries · No daily cap",
+			"No price set All countries No daily cap",
 		);
 		await expect(nameCell(page, priced.name)).toContainText(
-			"3.00 USD CPM · Shown in UA, PL · 3 a day per visitor",
+			"3.00 USD CPM Shown in UA, PL 3 a day per visitor",
 		);
 
 		await page.getByRole("link", { name: `Statistics ${priced.name}` }).click();

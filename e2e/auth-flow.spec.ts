@@ -385,6 +385,50 @@ test.describe("auth flow", () => {
 		});
 	}
 
+	for (const size of [
+		{ width: 320, height: 640 },
+		{ width: 375, height: 667 },
+	]) {
+		test(`the demo message never covers the focused control (${size.width} px)`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await page.goto("/login?next=/ads/demo");
+			api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+			await page
+				.getByRole("main")
+				.getByRole("button", { name: "Try the demo account", exact: true })
+				.click();
+			await expect(demoNotice(page)).toHaveText(DEMO_NOTICE);
+			await expect(
+				page.getByRole("main").getByRole("button", { name: "Run again" }),
+			).toBeEnabled();
+
+			const covered: string[] = [];
+			let last = "";
+			// More presses than the page has controls: the message's own button ends the loop
+			for (let i = 0; i < 40 && last !== "Close message"; i++) {
+				await page.keyboard.press("Tab");
+				const focused = await page.evaluate(() => {
+					const el = document.activeElement;
+					const box = document.querySelector("[data-demo-notice]");
+					if (!el || !box) return { name: "", under: false };
+					const a = el.getBoundingClientRect();
+					const b = box.getBoundingClientRect();
+					return {
+						name: el.getAttribute("aria-label") ?? el.textContent ?? "",
+						under: !box.contains(el) && a.bottom > b.top && a.top < b.bottom,
+					};
+				});
+				last = focused.name;
+				if (focused.under) covered.push(focused.name);
+			}
+			expect(last).toBe("Close message");
+			expect(covered).toEqual([]);
+		});
+	}
+
 	test("a demo that is not available says so under the header", async ({
 		page,
 		api,
