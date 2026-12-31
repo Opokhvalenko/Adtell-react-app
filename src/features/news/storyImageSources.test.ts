@@ -2,18 +2,26 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	LEAD_IMAGE_QUALITY,
-	LEAD_IMAGE_WIDTHS,
-	leadImageSources,
-	optimizedUrl,
+	resizedImageUrl,
+	STORY_IMAGE_QUALITY,
+	STORY_IMAGE_WIDTH,
 } from "./storyImageSources";
+
+type RemotePattern = {
+	protocol: string;
+	hostname: string;
+	port: string;
+	pathname: string;
+	search: string;
+};
 
 type ImagesConfig = {
 	sizes: number[];
 	qualities: number[];
 	formats: string[];
 	minimumCacheTTL: number;
-	remotePatterns: { protocol: string; hostname: string }[];
+	remotePatterns: RemotePattern[];
+	localPatterns: unknown[];
 	dangerouslyAllowSVG?: boolean;
 	contentSecurityPolicy?: string;
 };
@@ -29,60 +37,94 @@ const MONTH_S = 2678400;
 // keys pin that down so a platform change cannot turn it off.
 const SVG_CSP = "script-src 'none'; frame-src 'none'; sandbox;";
 
+const ID = "6b3680a7d3c6e79bff307cc4";
+const PICTURE = `https://adtell-api.onrender.com/api/feed-images/${ID}`;
+
+/** Vercel's rule: `hostname` and `pathname` are regular expressions, the rest must be equal. */
+function isAllowed(address: string): boolean {
+	const url = new URL(address);
+	return images.remotePatterns.some(
+		(p) =>
+			url.protocol === `${p.protocol}:` &&
+			new RegExp(p.hostname).test(url.hostname) &&
+			url.port === p.port &&
+			new RegExp(p.pathname).test(url.pathname) &&
+			url.search === p.search,
+	);
+}
+
 afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
 describe("vercel.json images", () => {
 	it("allows exactly the widths and quality the app asks for", () => {
-		expect(images.sizes).toEqual([...LEAD_IMAGE_WIDTHS]);
-		expect(images.qualities).toEqual([LEAD_IMAGE_QUALITY]);
+		expect(images.sizes).toEqual([
+			STORY_IMAGE_WIDTH.row,
+			STORY_IMAGE_WIDTH.lead,
+		]);
+		expect(images.qualities).toEqual([STORY_IMAGE_QUALITY]);
 	});
 
-	it("WebP only, a month in cache, https only", () => {
+	it("WebP only, a month in cache", () => {
 		expect(images.formats).toEqual(["image/webp"]);
 		expect(images.minimumCacheTTL).toBe(MONTH_S);
-		expect(images.remotePatterns.map((p) => p.protocol)).toEqual(["https"]);
 	});
 
 	it("states SVG off and a script-free CSP explicitly", () => {
 		expect(images.dangerouslyAllowSVG).toBe(false);
 		expect(images.contentSecurityPolicy).toBe(SVG_CSP);
 	});
-});
 
-describe("optimizedUrl", () => {
+	it("resizes the picture the app asks for", () => {
+		vi.stubEnv("VITE_IMAGE_OPTIMIZER", "vercel");
+		const asked = resizedImageUrl(ID, "row") ?? "";
+		const source = new URL(asked, "https://site.test").searchParams.get("url");
+		expect(source).toBe(PICTURE);
+		expect(isAllowed(PICTURE)).toBe(true);
+	});
+
+	// Each other form would be one more picture out of the monthly limit
 	it.each([
+		["another site", "https://example.com/a.png"],
+		["http", PICTURE.replace("https:", "http:")],
+		["another port", PICTURE.replace(".com/", ".com:8443/")],
+		["a longer host", PICTURE.replace(".com/", ".com.example.com/")],
+		["a host before it", PICTURE.replace("adtell-api", "x.adtell-api")],
 		[
-			"https://a.test/x.jpg?v=1&s=2",
-			"https%3A%2F%2Fa.test%2Fx.jpg%3Fv%3D1%26s%3D2",
+			"any character for a dot",
+			PICTURE.replace("api.onrender", "api-onrender"),
 		],
-		[
-			"https://a.test/фото #1.png",
-			"https%3A%2F%2Fa.test%2F%D1%84%D0%BE%D1%82%D0%BE%20%231.png",
-		],
-	])("encodes the whole source url %s", (url, encoded) => {
-		expect(optimizedUrl(url, 828)).toBe(
-			`/_vercel/image?url=${encoded}&w=828&q=75`,
-		);
+		["a query", `${PICTURE}?1`],
+		["capital letters", PICTURE.replace(ID, ID.toUpperCase())],
+		["a slash at the end", `${PICTURE}/`],
+		["a shorter id", PICTURE.slice(0, -1)],
+		["a longer id", `${PICTURE}0`],
+		["a path before it", PICTURE.replace("/api/", "/x/api/")],
+		["another route", "https://adtell-api.onrender.com/api/feed"],
+	])("refuses %s", (_, address) => {
+		expect(isAllowed(address)).toBe(false);
+	});
+
+	it("resizes nothing of this site: that would lead around the rule through /api", () => {
+		expect(images.localPatterns).toEqual([]);
 	});
 });
 
-describe("leadImageSources", () => {
-	const URL_1 = "https://img.test/1.jpg";
-
+describe("resizedImageUrl", () => {
 	it("off (dev, preview, e2e, CI): null, so the source picture is shown", () => {
 		vi.stubEnv("VITE_IMAGE_OPTIMIZER", "");
-		expect(leadImageSources(URL_1)).toBeNull();
+		expect(resizedImageUrl(ID, "row")).toBeNull();
+		expect(resizedImageUrl(ID, "lead")).toBeNull();
 	});
 
-	it("on: the smaller width as src, both widths in srcSet, sizes of the lead box", () => {
+	it.each([
+		["row", 256],
+		["lead", 828],
+	] as const)("on: the %s picture is %i px wide", (variant, width) => {
 		vi.stubEnv("VITE_IMAGE_OPTIMIZER", "vercel");
-		expect(leadImageSources(URL_1)).toEqual({
-			src: optimizedUrl(URL_1, 828),
-			srcSet: `${optimizedUrl(URL_1, 828)} 828w, ${optimizedUrl(URL_1, 1536)} 1536w`,
-			sizes:
-				"(min-width: 64rem) 347px, (min-width: 51rem) 718px, (min-width: 40rem) calc(100vw - 98px), calc(100vw - 74px)",
-		});
+		expect(resizedImageUrl(ID, variant)).toBe(
+			`/_vercel/image?url=https%3A%2F%2Fadtell-api.onrender.com%2Fapi%2Ffeed-images%2F${ID}&w=${width}&q=75`,
+		);
 	});
 });

@@ -25,8 +25,8 @@ const TEXT_ONLY = [
 const MAX_CLS = 0.01;
 
 /**
- * The picture box at each width. The same numbers are in `LEAD_IMAGE_SIZES` (its unit test pins
- * them): the browser picks the file by them, so a box of another width would load a wrong one.
+ * The picture box at each width. `STORY_IMAGE_WIDTH` is chosen for these: a wider box would show
+ * the resized picture blurred.
  */
 const LAYOUTS = [
 	{ width: 375, sideBySide: false, box: 301, ratio: 16 / 9 },

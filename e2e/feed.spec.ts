@@ -359,7 +359,7 @@ test.describe("story pictures", () => {
 
 	// Only a Vercel build asks the image service. Here it would get the app's HTML and fall
 	// back to the source picture, which hides the mistake; so the request itself is checked.
-	test("outside Vercel the lead loads its source picture, never /_vercel/image", async ({
+	test("outside Vercel the source pictures load, never /_vercel/image", async ({
 		page,
 	}) => {
 		const urls: string[] = [];
@@ -368,12 +368,16 @@ test.describe("story pictures", () => {
 		await expect
 			.poll(() => isLoaded(page, "Lead story with a picture"))
 			.toBe(true);
-		const leadImg = storyCard(page, "Lead story with a picture").locator("img");
-		await expect(leadImg).toHaveAttribute(
-			"src",
-			`${STORY_IMAGE_ORIGIN}/lead.png`,
-		);
-		await expect(leadImg).not.toHaveAttribute("srcset");
+		await expect.poll(() => isLoaded(page, LONG_TITLE)).toBe(true);
+		for (const [title, file] of [
+			["Lead story with a picture", "lead.png"],
+			[LONG_TITLE, "row.png"],
+		]) {
+			await expect(storyCard(page, title).locator("img")).toHaveAttribute(
+				"src",
+				`${STORY_IMAGE_ORIGIN}/${file}`,
+			);
+		}
 		expect(urls.filter((url) => url.includes("/_vercel/image"))).toEqual([]);
 	});
 

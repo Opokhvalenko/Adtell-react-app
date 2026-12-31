@@ -4,13 +4,22 @@
 	"framework": "vite",
 	"regions": ["fra1"],
 	"images": {
-		"sizes": [828, 1536],
+		"sizes": [256, 828],
 		"qualities": [75],
 		"formats": ["image/webp"],
 		"minimumCacheTTL": 2678400,
 		"dangerouslyAllowSVG": false,
 		"contentSecurityPolicy": "script-src 'none'; frame-src 'none'; sandbox;",
-		"remotePatterns": [{ "protocol": "https", "hostname": "^.+$" }]
+		"remotePatterns": [
+			{
+				"protocol": "https",
+				"hostname": "^adtell-api\\.onrender\\.com$",
+				"port": "",
+				"pathname": "^/api/feed-images/[0-9a-f]{24}$",
+				"search": ""
+			}
+		],
+		"localPatterns": []
 	},
 	"redirects": [
 		{

@@ -25,7 +25,9 @@ export function LeadStory({ item }: { item: FeedItem }) {
 				item.image && LEAD_COLUMNS,
 			)}
 		>
-			{item.image && <StoryImage url={item.image} variant="lead" />}
+			{item.image && (
+				<StoryImage id={item.id} url={item.image} variant="lead" />
+			)}
 			<div className={cn(item.image && "mt-4 lg:mt-0 lg:self-center")}>
 				<p className="mb-3 text-xs font-medium uppercase tracking-wider text-accent">
 					{FEED_TEXT.topStory}
