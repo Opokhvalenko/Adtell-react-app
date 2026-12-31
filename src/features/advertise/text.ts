@@ -16,6 +16,9 @@ export const ADVERTISE_TEXT = {
 	auctions: "Auctions",
 	bids: "Bids",
 	wins: "Wins",
+	/** Under the numbers: 2,986 wins of 1,394 auctions look like a mistake without it. */
+	winsNote:
+		"One auction fills several ad slots, so there can be more wins than auctions.",
 	loading: "Loading audience numbers",
 	emptyTitle: "New site",
 	emptyText: "Numbers appear after the first auctions.",
@@ -75,7 +78,9 @@ export const STEPS: readonly Step[] = [
 		text: "On the news pages, About, Advertise and Ad Demo, a Prebid auction runs between the bidders and your line item.",
 	},
 	{
-		title: "The best bid shows",
-		text: "Wins and CPM land in Stats, by day, event and adapter.",
+		title: "The winner shows",
+		// Keep in step with `pickWinner` in modules/prebid.auction.js (the highest bid can lose) and
+		// with the ad server, which offers the dearest of its ads that fit
+		text: "AdTell ads, yours included, win the slot before other bidders. If several fit, the one with the highest CPM is shown. Wins and CPM land in Stats.",
 	},
 ];

@@ -199,7 +199,10 @@ describe("Header navigation", () => {
 
 	it("on an advertiser page Sign in / Sign up lead back to it, in the bar and in the phone menu", () => {
 		useAuth.setState({ isLoggedIn: false, isLoading: false });
-		renderHeaderAt("/ads/mine?day=1", <Header variant="advertiser" />);
+		renderHeaderAt(
+			"/ads/mine?day=1",
+			<Header variant="advertiser" returnHere />,
+		);
 		openMenu();
 		const places = screen.getAllByTestId("header-actions");
 		expect(places).toHaveLength(2);

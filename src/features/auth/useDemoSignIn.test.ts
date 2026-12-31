@@ -14,7 +14,7 @@ const hydrate = vi.fn<() => Promise<boolean>>();
 beforeEach(() => {
 	vi.mocked(apiDemoLogin).mockReset().mockResolvedValue(undefined);
 	hydrate.mockReset().mockResolvedValue(true);
-	useAuth.setState({ hydrate });
+	useAuth.setState({ hydrate, demoNotice: false });
 });
 
 describe("useDemoSignIn", () => {
@@ -25,6 +25,7 @@ describe("useDemoSignIn", () => {
 
 		expect(apiDemoLogin).toHaveBeenCalledTimes(1);
 		expect(hydrate).toHaveBeenCalledTimes(1);
+		expect(useAuth.getState().demoNotice).toBe(true);
 		expect(result.current.error).toBeNull();
 		expect(result.current.pending).toBe(false);
 	});
@@ -36,6 +37,7 @@ describe("useDemoSignIn", () => {
 		await act(() => result.current.start());
 
 		expect(result.current.error).toBe(AUTH_ERROR_TEXT.sessionUnconfirmed);
+		expect(useAuth.getState().demoNotice).toBe(false);
 	});
 
 	it.each([
@@ -50,6 +52,7 @@ describe("useDemoSignIn", () => {
 
 		expect(result.current.error).toBe(text);
 		expect(hydrate).not.toHaveBeenCalled();
+		expect(useAuth.getState().demoNotice).toBe(false);
 	});
 
 	it("a network failure gives the general message", async () => {

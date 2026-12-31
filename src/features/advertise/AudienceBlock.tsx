@@ -42,16 +42,19 @@ function LoadingTiles() {
 
 function AudienceTiles({ summary }: { summary: AudienceSummary }) {
 	return (
-		<ul aria-label={ADVERTISE_TEXT.audienceList} className={TILE_GRID}>
-			{AUDIENCE_COUNTS.map((key) => (
-				<StatTile
-					key={key}
-					as="li"
-					label={COUNT_LABEL[key]}
-					value={formatCount(summary[key])}
-				/>
-			))}
-		</ul>
+		<>
+			<ul aria-label={ADVERTISE_TEXT.audienceList} className={TILE_GRID}>
+				{AUDIENCE_COUNTS.map((key) => (
+					<StatTile
+						key={key}
+						as="li"
+						label={COUNT_LABEL[key]}
+						value={formatCount(summary[key])}
+					/>
+				))}
+			</ul>
+			<p className="mt-3 text-sm text-muted">{ADVERTISE_TEXT.winsNote}</p>
+		</>
 	);
 }
 

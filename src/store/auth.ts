@@ -44,6 +44,10 @@ type AuthState = {
 	/** Shows the reader as signed out; call after `logout()` resolved to true. */
 	completeLogout: () => void;
 	clearLogoutError: () => void;
+	/** The demo sign-in has just worked and the visitor has not been told yet, or is being told. */
+	demoNotice: boolean;
+	showDemoNotice: () => void;
+	hideDemoNotice: () => void;
 	/**
 	 * A request answered 401 even after the refresh: the server session is gone. Shows the reader
 	 * as signed out, so RequireAuth sends them to sign in and back to the page they were on.
@@ -57,7 +61,7 @@ type AuthState = {
  */
 function signedOut(): Pick<
 	AuthState,
-	"isLoggedIn" | "userId" | "logoutFailed" | "sessionUnknown"
+	"isLoggedIn" | "userId" | "logoutFailed" | "sessionUnknown" | "demoNotice"
 > {
 	forgetUserQueries();
 	return {
@@ -65,6 +69,7 @@ function signedOut(): Pick<
 		userId: null,
 		logoutFailed: false,
 		sessionUnknown: false,
+		demoNotice: false,
 	};
 }
 
@@ -83,6 +88,7 @@ export const useAuth = createStore<AuthState>("auth", (set, get) => ({
 	sessionUnknown: false,
 	logoutPending: false,
 	logoutFailed: false,
+	demoNotice: false,
 
 	hydrate: async () => {
 		if (!hasSessionHint()) {
@@ -144,12 +150,25 @@ export const useAuth = createStore<AuthState>("auth", (set, get) => ({
 
 	clearLogoutError: () => set({ logoutFailed: false }),
 
+	showDemoNotice: () => set({ demoNotice: true }),
+	hideDemoNotice: () => set({ demoNotice: false }),
+
 	endExpiredSession: () => {
 		clearSessionHint();
 		forgetServerPageTrip();
 		set(signedOut());
 	},
 }));
+
+/**
+ * The ad event log has the prices of the account's own ads, and Ad Demo shows it to a guest too:
+ * it goes with the account. Emptied in place, as the ad modules keep using the same array.
+ */
+useAuth.subscribe((now, before) => {
+	if (before.userId !== null && now.userId !== before.userId) {
+		window.__adslog?.splice(0);
+	}
+});
 
 /** Signing out in another tab removes the hint there; this tab follows instead of looking signed in. */
 if (typeof window !== "undefined") {

@@ -1,5 +1,6 @@
 import { Info, Trophy } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import AuctionLog, { type LoggedEvent } from "./AuctionLog";
 import { bidderName, OWN_AD_SERVER_BIDDER, slotName } from "./auctionNames";
 import {
 	type BidInfo,
@@ -9,14 +10,7 @@ import {
 	recordWin,
 	summarizeBids,
 } from "./auctionSummary";
-
-interface AuctionEvent {
-	ts: number;
-	type: string;
-	payload: unknown;
-}
-/** Events can share a millisecond (replayed log, several wins at once), so each gets its own id. */
-type LoggedEvent = AuctionEvent & { id: number };
+import { type AuctionEvent, currencyOf } from "./describeEvent";
 
 /** The shape shared by the small labels (status, Won, Direct); each adds its own colours. */
 const PILL = "rounded-full px-2 py-0.5 text-xs font-medium";
@@ -54,7 +48,6 @@ export const AUCTION_TEXT = {
 /** The bids table shows the newest rows first. */
 const MAX_BID_ROWS = 10;
 const MAX_EVENTS = 100;
-const MAX_LOG_ROWS = 20;
 
 function toStr(x: unknown, fallback = "unknown") {
 	return typeof x === "string" && x ? x : fallback;
@@ -62,14 +55,6 @@ function toStr(x: unknown, fallback = "unknown") {
 function toNum(x: unknown, fallback = 0) {
 	const n = Number(x);
 	return Number.isFinite(n) ? n : fallback;
-}
-
-/** Prebid's default currency; an event without one (or with "") is in it. */
-const DEFAULT_CURRENCY = "USD";
-
-function currencyOf(x: unknown): string {
-	const code = typeof x === "string" ? x.trim() : "";
-	return code || DEFAULT_CURRENCY;
 }
 
 function statusText(reason: LossReason | null): string {
@@ -409,31 +394,7 @@ export default function AuctionStats() {
 				</p>
 			)}
 
-			{isExpanded && (
-				<ol
-					id={`${logId}-log`}
-					className="max-h-80 space-y-1 overflow-y-auto rounded-card border border-border bg-surface p-2"
-				>
-					{events.slice(0, MAX_LOG_ROWS).map((event) => (
-						<li
-							key={event.id}
-							className="rounded-control p-2 text-xs odd:bg-surface-2/50"
-						>
-							<div className="mb-1 flex items-center justify-between gap-3">
-								<span className="font-mono font-medium text-fg">
-									{event.type}
-								</span>
-								<span className="font-mono tabular-nums text-muted">
-									{new Date(event.ts).toLocaleTimeString()}
-								</span>
-							</div>
-							<pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-muted">
-								{JSON.stringify(event.payload, null, 2)}
-							</pre>
-						</li>
-					))}
-				</ol>
-			)}
+			{isExpanded && <AuctionLog id={`${logId}-log`} events={events} />}
 		</section>
 	);
 }

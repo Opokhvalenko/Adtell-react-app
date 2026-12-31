@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { OFFLINE_TEXT } from "../src/components/wakeUpText";
 import { expect, test } from "./fixtures";
 import { USER } from "./mockData";
@@ -316,6 +317,118 @@ test.describe("auth flow", () => {
 		expect(api.count("POST /api/auth/demo")).toBe(1);
 	});
 
+	const demoNotice = (page: Page) => page.getByTestId("demo-notice");
+	const DEMO_NOTICE = "You are signed in with the demo account.";
+
+	test("one click takes a guest to the running auction; the demo sign-in there says so once", async ({
+		page,
+		api,
+	}) => {
+		await page.goto("/advertise");
+		await page
+			.getByRole("main")
+			.getByRole("link", { name: "See a live auction" })
+			.click();
+		await expect(page).toHaveURL("/ads/demo");
+		await expect(
+			page.getByRole("main").getByRole("button", { name: "Run again" }),
+		).toBeEnabled();
+		const banner = page.getByRole("banner");
+		await expect(banner.getByText("Advertiser", { exact: true })).toHaveCount(
+			0,
+		);
+		await expect(demoNotice(page)).toBeEmpty();
+
+		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+		await banner
+			.getByRole("button", { name: "Try the demo account", exact: true })
+			.click();
+		await expect(demoNotice(page)).toHaveText(DEMO_NOTICE);
+		await expect(page).toHaveURL("/ads/demo");
+		// The advertiser menu takes the place of the public one
+		await banner.getByRole("link", { name: "Create ad", exact: true }).click();
+		await expect(page).toHaveURL("/ads/create");
+		await expect(demoNotice(page)).toBeEmpty();
+	});
+
+	for (const width of [320, 1280]) {
+		test(`the demo sign-in from the form says so on the page that opens (${width} px)`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize({ width, height: 720 });
+			await page.goto("/login?next=/ads/demo");
+			api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+			await page
+				.getByRole("main")
+				.getByRole("button", { name: "Try the demo account", exact: true })
+				.click();
+			await expect(page).toHaveURL("/ads/demo");
+			await expect(demoNotice(page)).toHaveText(DEMO_NOTICE);
+			const box = page.locator("div", { has: demoNotice(page) }).last();
+			await expect(box).toBeInViewport({ ratio: 1 });
+
+			// At the end of the page the footer's last link is above the message, not under it
+			await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+			const lastLink = await page
+				.getByRole("contentinfo")
+				.getByRole("link", { name: "Source code", exact: true })
+				.boundingBox();
+			const message = await box.boundingBox();
+			expect((lastLink?.y ?? 0) + (lastLink?.height ?? 0)).toBeLessThan(
+				message?.y ?? 0,
+			);
+
+			await page.getByRole("button", { name: "Close message" }).click();
+			await expect(demoNotice(page)).toBeEmpty();
+			await expect(page.getByRole("main")).toBeFocused();
+		});
+	}
+
+	for (const size of [
+		{ width: 320, height: 640 },
+		{ width: 375, height: 667 },
+	]) {
+		test(`the demo message never covers the focused control (${size.width} px)`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize(size);
+			await page.goto("/login?next=/ads/demo");
+			api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
+			await page
+				.getByRole("main")
+				.getByRole("button", { name: "Try the demo account", exact: true })
+				.click();
+			await expect(demoNotice(page)).toHaveText(DEMO_NOTICE);
+			await expect(
+				page.getByRole("main").getByRole("button", { name: "Run again" }),
+			).toBeEnabled();
+
+			const covered: string[] = [];
+			let last = "";
+			// More presses than the page has controls: the message's own button ends the loop
+			for (let i = 0; i < 40 && last !== "Close message"; i++) {
+				await page.keyboard.press("Tab");
+				const focused = await page.evaluate(() => {
+					const el = document.activeElement;
+					const box = document.querySelector("[data-demo-notice]");
+					if (!el || !box) return { name: "", under: false };
+					const a = el.getBoundingClientRect();
+					const b = box.getBoundingClientRect();
+					return {
+						name: el.getAttribute("aria-label") ?? el.textContent ?? "",
+						under: !box.contains(el) && a.bottom > b.top && a.top < b.bottom,
+					};
+				});
+				last = focused.name;
+				if (focused.under) covered.push(focused.name);
+			}
+			expect(last).toBe("Close message");
+			expect(covered).toEqual([]);
+		});
+	}
+
 	test("a demo that is not available says so under the header", async ({
 		page,
 		api,
@@ -429,7 +542,7 @@ test.describe("auth flow", () => {
 			body: { error: "Unauthorized" },
 		});
 		// The tools are behind sign-in again
-		await page.goto("/ads/demo");
+		await page.goto("/ads/mine");
 		await expect(page).toHaveURL("/login");
 	});
 
@@ -437,13 +550,13 @@ test.describe("auth flow", () => {
 		page,
 		api,
 	}) => {
-		await page.goto("/login?next=/ads/demo");
+		await page.goto("/login?next=/ads/mine");
 		api.set("GET /api/auth/me", { status: 200, body: { ...USER } });
 		await page
 			.getByRole("main")
 			.getByRole("button", { name: "Try the demo account", exact: true })
 			.click();
-		await expect(page).toHaveURL("/ads/demo");
+		await expect(page).toHaveURL("/ads/mine");
 
 		const banner = page.getByRole("banner");
 		await banner.getByRole("button", { name: "Sign out", exact: true }).click();

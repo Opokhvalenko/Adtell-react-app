@@ -1,4 +1,5 @@
 import { cn } from "@/lib/cn";
+import { useAuth } from "@/store/auth";
 import HouseAd from "./ads/HouseAd";
 import Footer from "./Footer";
 import Header from "./Header";
@@ -11,15 +12,23 @@ type Props = {
 	 * to forms and private numbers. Ad Demo and the debug page have their own auction slots instead.
 	 */
 	houseAds?: boolean;
+	/** Ad Demo: a guest gets the public header, as the other tools would only lead to sign-in. */
+	openToGuests?: boolean;
 };
 
 /** The advertiser shell: Stats, Create ad, My ads, Ad Demo. */
-export default function AdvertiserLayout({ houseAds = false }: Props) {
+export default function AdvertiserLayout({
+	houseAds = false,
+	openToGuests = false,
+}: Props) {
+	// While the session is checked the visitor is most likely signed in: the header does not change
+	const isGuest = useAuth((s) => !s.isLoggedIn && !s.isLoading);
+	const variant = openToGuests && isGuest ? "public" : "advertiser";
 	return (
 		<div className="min-h-screen flex flex-col">
 			<SkipLink />
 			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
-			<Header variant="advertiser" />
+			<Header variant={variant} returnHere />
 			{houseAds && <HouseAd placement="top" />}
 			{/* The header's gutters (24 px from sm): Ad Demo's slot column takes 8 px back on each
 			    side, so its banner keeps the 16 px gutters the auction assumes. At least a screen

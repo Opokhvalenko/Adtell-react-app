@@ -5,7 +5,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { userQueryKey, writeQueryList } from "@/lib/query";
+import { userQueryKey, writeQueryData } from "@/lib/query";
 import {
 	HTTP_NOT_FOUND,
 	isSessionExpired,
@@ -149,7 +149,7 @@ export function useSavedViews() {
 						id: targetId ?? findByKey(fresh, input.name)?.id ?? null,
 					};
 				}
-				await writeQueryList<SavedView>(
+				await writeQueryData<SavedView[]>(
 					queryClient,
 					key,
 					(views) =>
@@ -191,7 +191,7 @@ export function useSavedViews() {
 			} catch (error) {
 				return failed(savedViewsErrorMessage(error, "delete"), error);
 			}
-			await writeQueryList<SavedView>(
+			await writeQueryData<SavedView[]>(
 				queryClient,
 				key,
 				(views) => views.filter((v) => v.id !== id),

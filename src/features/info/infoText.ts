@@ -35,7 +35,7 @@ export const ABOUT_TEXT = {
 		},
 		{
 			label: "For advertisers",
-			text: "sign in to create an ad, see your ads, read the event statistics and run the auction step by step on the Ad Demo page.",
+			text: "sign in to create an ad, see your ads and read the event statistics. The Ad Demo page, where you run the auction yourself, needs no sign-in.",
 		},
 	] satisfies InfoItem[],
 	stack:
@@ -142,7 +142,7 @@ export const PRIVACY_TEXT = {
 		},
 		{
 			label: "News images",
-			text: "the front page's top picture is normally fetched and resized by Vercel; if Vercel cannot, your browser loads it from the news site, as it does all other pictures. The news site then sees your IP address and browser, but not which page you are on.",
+			text: "the pictures of the stories listed on the front page and under a story are normally fetched and resized by Vercel; if Vercel cannot, your browser loads them from the news site, as it does the pictures inside a story. The news site then sees your IP address and browser, but not which page you are on.",
 		},
 	] satisfies InfoItem[],
 	consentTitle: "Consent",

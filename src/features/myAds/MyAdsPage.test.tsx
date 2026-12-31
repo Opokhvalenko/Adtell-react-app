@@ -18,6 +18,7 @@ import {
 	vi,
 } from "vitest";
 import { NAV_TEXT } from "@/components/nav/navText";
+import { readStatsView } from "@/features/stats/utils/statsView";
 import { queryClient } from "@/lib/query";
 import { BUSY_TEXT } from "@/lib/requestError";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
@@ -90,9 +91,9 @@ function renderPage() {
 	);
 }
 
-async function renderWith(ads: MyAd[]) {
+async function renderWith(ads: unknown[], limit?: number) {
 	renderPage();
-	await server.answer("GET", MY_ADS_URL, json(HTTP_OK, { items: ads }));
+	await server.answer("GET", MY_ADS_URL, json(HTTP_OK, { items: ads, limit }));
 	if (ads.length) await screen.findByRole("table");
 	else await screen.findByText(MY_ADS_TEXT.emptyTitle);
 }
@@ -104,9 +105,11 @@ const settle = () =>
 
 const liveRegion = () => screen.getByRole("status");
 const button = (name: string) => screen.getByRole("button", { name });
+/** The visible name; the row's buttons repeat it only for screen readers. */
+const nameOf = (ad: MyAd) =>
+	screen.getByText(ad.name, { selector: "span:not(.sr-only)" });
 const rowOf = (ad: MyAd) => {
-	// The name cell carries `title`; the buttons repeat the name only for screen readers
-	const row = screen.getByTitle(ad.name).closest("tr");
+	const row = nameOf(ad).closest("tr");
 	if (!row) throw new Error(`no row for ${ad.id}`);
 	return row;
 };
@@ -186,7 +189,7 @@ describe("MyAdsPage — states", () => {
 		await waitFor(() => expect(retry).toHaveAttribute("aria-disabled", "true"));
 		expect(retry).toHaveFocus();
 		await server.answer("GET", MY_ADS_URL, json(HTTP_OK, { items: [UNICODE] }));
-		expect(await screen.findByTitle(UNICODE.name)).toBeVisible();
+		expect(await waitFor(() => nameOf(UNICODE))).toBeVisible();
 		// The button is gone with the error; focus goes to the page title, not to <body>
 		await waitFor(() =>
 			expect(
@@ -291,7 +294,7 @@ describe("MyAdsPage — states", () => {
 		});
 
 		expect(within(rowOf(UNICODE)).getByText("300×250")).toBeVisible();
-		// On phones the card cells are named for screen readers (hidden from `md` by CSS)
+		// On phones the card cells are named for screen readers (hidden from `lg` by CSS)
 		expect(within(rowOf(UNICODE)).getAllByRole("cell")[1]).toHaveTextContent(
 			`${MY_ADS_TEXT.columnSize}: 300×250`,
 		);
@@ -305,14 +308,74 @@ describe("MyAdsPage — states", () => {
 		expect(
 			within(rowOf(UNICODE)).getByText("14 Dec 2026, 06:27"),
 		).toHaveAttribute("datetime", UNICODE.createdAt);
-		// A name the full BE length is all there, with the full text in `title`
-		expect(screen.getByTitle(LONG.name)).toHaveAttribute("title", LONG.name);
+		// A name the full BE length is all there
+		expect(nameOf(LONG)).toBeVisible();
 
 		expect(screen.getByText(MY_ADS_TEXT.limitHint)).toBeVisible();
 		expect(screen.getByRole("link", { name: "Create ad" })).toHaveAttribute(
 			"href",
 			PATHS.createAd,
 		);
+	});
+
+	it("says how many places are used, what the states mean and who sees the ads", async () => {
+		await renderWith(ADS, 20);
+		expect(
+			screen.getByText("3 of 20 ads used.").parentElement,
+		).toHaveTextContent(
+			"3 of 20 ads used. Only deleting an ad frees a place; a paused ad still counts.",
+		);
+		expect(
+			screen.getByText(
+				"Active ads take part in auctions. Paused ads are never shown. The site owner's ads are shown to everyone. Any other ad is shown only in the account that created it, while signed in.",
+			),
+		).toBeVisible();
+		expect(screen.queryByText(MY_ADS_TEXT.limitHint)).toBeNull();
+	});
+
+	it("more ads than the limit (it was lowered): the true numbers", async () => {
+		await renderWith(ADS, 2);
+		expect(screen.getByText(/^3 of 2 ads used\./)).toBeVisible();
+	});
+
+	it.each([
+		[
+			"a price, no countries, no cap",
+			{ minCpm: 1, maxCpm: 2.4, geo: [], frequencyPerDay: null },
+			"2.40 USD CPM All countries No daily cap",
+		],
+		[
+			"a small price, countries, a cap",
+			{ minCpm: 0.005, maxCpm: null, geo: ["UA", "PL"], frequencyPerDay: 3 },
+			"0.005 USD CPM Shown in UA, PL 3 a day per visitor",
+		],
+		[
+			"no price",
+			{ minCpm: null, maxCpm: null, geo: ["DE"], frequencyPerDay: 0 },
+			"No price set Shown in DE No daily cap",
+		],
+	])("the line under the name: %s", async (_, served, line) => {
+		await renderWith([{ ...UNICODE, ...served }]);
+		expect(nameOf(UNICODE).nextElementSibling).toHaveTextContent(line);
+	});
+
+	it("«Statistics» opens that ad over the 8 days that exist", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-14T10:00Z") });
+		try {
+			await renderWith(ADS);
+			const href = screen
+				.getByRole("link", { name: `${MY_ADS_TEXT.statistics} ${LONG.name}` })
+				.getAttribute("href");
+			const url = new URL(href ?? "", "https://site.test");
+			expect(url.pathname).toBe(PATHS.stats);
+			expect(readStatsView(url.search)).toMatchObject({
+				from: "2026-12-07",
+				to: "2026-12-14",
+				filters: { creativeId: LONG.id },
+			});
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("shows Created in the visitor's zone (switches TZ at runtime)", async () => {
@@ -489,7 +552,7 @@ describe("MyAdsPage — Delete", () => {
 			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 			await waitFor(() => expect(trigger).toHaveFocus());
 			expect(server.sent("DELETE", adUrl(UNICODE))).toHaveLength(0);
-			expect(screen.getByTitle(UNICODE.name)).toBeVisible();
+			expect(nameOf(UNICODE)).toBeVisible();
 		},
 	);
 

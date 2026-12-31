@@ -63,7 +63,7 @@ function settle(promise: Promise<boolean>): Promise<unknown> {
 async function renderLoaded(ads: MyAd[]) {
 	const hook = renderHook(() => useMyAds(), { wrapper });
 	await answer("GET", MY_ADS_URL, json(HTTP_OK, { items: ads }));
-	await waitFor(() => expect(hook.result.current.query.data).toEqual(ads));
+	await waitFor(() => expect(hook.result.current.query.data?.ads).toEqual(ads));
 	return hook;
 }
 
@@ -88,13 +88,16 @@ describe("useMyAds", () => {
 
 	it("keeps the list under the account's own key", async () => {
 		await renderLoaded([AD_1]);
-		expect(queryClient.getQueryData(myAdsKey(USER_A))).toEqual([AD_1]);
+		expect(queryClient.getQueryData(myAdsKey(USER_A))).toEqual({
+			ads: [AD_1],
+			limit: null,
+		});
 	});
 
 	it("a list loaded a moment ago (Stats reads it too) is asked for again", async () => {
-		queryClient.setQueryData(myAdsKey(USER_A), [AD_1]);
+		queryClient.setQueryData(myAdsKey(USER_A), { ads: [AD_1], limit: null });
 		const { result } = await renderLoaded([AD_2, AD_1]);
-		expect(result.current.query.data).toEqual([AD_2, AD_1]);
+		expect(result.current.query.data?.ads).toEqual([AD_2, AD_1]);
 	});
 
 	it("pause: one request for a double press, only that row waits, then the server's answer is shown", async () => {
@@ -116,13 +119,13 @@ describe("useMyAds", () => {
 		);
 		expect(result.current.toggling.has(AD_2.id)).toBe(false);
 		// Nothing guessed while waiting
-		expect(result.current.query.data?.[0].active).toBe(true);
+		expect(result.current.query.data?.ads[0].active).toBe(true);
 
 		await answer("PATCH", url, json(HTTP_OK, { ...AD_1, active: false }));
 		expect(await first).toBeNull();
 
 		await waitFor(() =>
-			expect(result.current.query.data).toEqual([
+			expect(result.current.query.data?.ads).toEqual([
 				{ ...AD_1, active: false },
 				AD_2,
 			]),
@@ -147,7 +150,7 @@ describe("useMyAds", () => {
 			expect(result.current.toggling.has(AD_2.id)).toBe(false),
 		);
 		expect(result.current.toggling.has(AD_1.id)).toBe(true);
-		expect(result.current.query.data?.map((a) => a.active)).toEqual([
+		expect(result.current.query.data?.ads.map((a) => a.active)).toEqual([
 			true,
 			false,
 		]);
@@ -184,10 +187,44 @@ describe("useMyAds", () => {
 			json(HTTP_OK, { ...noPreview, active: false }),
 		);
 		await waitFor(() =>
-			expect(result.current.query.data).toEqual([
+			expect(result.current.query.data?.ads).toEqual([
 				{ ...AD_1, active: false },
 				AD_2,
 			]),
+		);
+	});
+
+	it("a pause answer without a readable price keeps the terms the row shows, and the limit stays", async () => {
+		const terms = { cpm: 2.4, geo: ["UA"], dailyCap: 3 };
+		const served = {
+			...AD_1,
+			minCpm: null,
+			maxCpm: terms.cpm,
+			geo: terms.geo,
+			frequencyPerDay: terms.dailyCap,
+		};
+		const hook = renderHook(() => useMyAds(), { wrapper });
+		await answer(
+			"GET",
+			MY_ADS_URL,
+			json(HTTP_OK, { items: [served], limit: 20 }),
+		);
+		await waitFor(() =>
+			expect(hook.result.current.query.data?.ads[0].terms).toEqual(terms),
+		);
+		act(() => {
+			void hook.result.current.setActive(AD_1.id, false);
+		});
+		await answer(
+			"PATCH",
+			`${MY_ADS_URL}/${AD_1.id}`,
+			json(HTTP_OK, { ...AD_1, active: false }),
+		);
+		await waitFor(() =>
+			expect(hook.result.current.query.data).toEqual({
+				ads: [{ ...AD_1, active: false, terms }],
+				limit: 20,
+			}),
 		);
 	});
 
@@ -202,7 +239,7 @@ describe("useMyAds", () => {
 			json(HTTP_OK, { ...AD_1, active: false, preview: { kind: "none" } }),
 		);
 		await waitFor(() =>
-			expect(result.current.query.data?.[0]).toEqual({
+			expect(result.current.query.data?.ads[0]).toEqual({
 				...AD_1,
 				active: false,
 				preview: { kind: "none" },
@@ -221,9 +258,9 @@ describe("useMyAds", () => {
 
 		await waitFor(() => expect(sent("GET", MY_ADS_URL)).toHaveLength(2));
 		// Nothing guessed: the row goes only when the server's list says so
-		expect(result.current.query.data).toEqual([AD_1, AD_2]);
+		expect(result.current.query.data?.ads).toEqual([AD_1, AD_2]);
 		await answer("GET", MY_ADS_URL, json(HTTP_OK, { items: [AD_2] }));
-		await waitFor(() => expect(result.current.query.data).toEqual([AD_2]));
+		await waitFor(() => expect(result.current.query.data?.ads).toEqual([AD_2]));
 	});
 
 	it("a failed pause (500) rejects and leaves the row as it was", async () => {
@@ -238,7 +275,7 @@ describe("useMyAds", () => {
 			json(HTTP_SERVER_ERROR, {}),
 		);
 		expect(await done).toBeInstanceOf(MyAdsRequestError);
-		expect(result.current.query.data).toEqual([AD_1]);
+		expect(result.current.query.data?.ads).toEqual([AD_1]);
 		expect(sent("GET", MY_ADS_URL)).toHaveLength(1);
 	});
 
@@ -268,7 +305,7 @@ describe("useMyAds", () => {
 		expect(await done).toBeNull();
 
 		// Gone from the server's answer alone, before the reload comes back
-		await waitFor(() => expect(result.current.query.data).toEqual([AD_2]));
+		await waitFor(() => expect(result.current.query.data?.ads).toEqual([AD_2]));
 		expect(sent("GET", MY_ADS_URL)).toHaveLength(2);
 		await act(async () => {});
 		expect(sent("GET", MY_ADS_URL)).toHaveLength(2);
@@ -286,7 +323,7 @@ describe("useMyAds", () => {
 			json(HTTP_SERVER_ERROR, {}),
 		);
 		expect(await done).toBeInstanceOf(MyAdsRequestError);
-		expect(result.current.query.data).toEqual([AD_1]);
+		expect(result.current.query.data?.ads).toEqual([AD_1]);
 	});
 
 	it("pause and delete of one row do not block each other", async () => {
@@ -316,10 +353,12 @@ describe("useMyAds", () => {
 		await act(() => signIn);
 
 		const b = renderHook(() => useMyAds(), { wrapper });
-		expect(b.result.current.query.data).toBeUndefined();
+		expect(b.result.current.query.data?.ads).toBeUndefined();
 		expect(b.result.current.query.isPending).toBe(true);
 		await answer("GET", MY_ADS_URL, json(HTTP_OK, { items: [AD_2] }));
-		await waitFor(() => expect(b.result.current.query.data).toEqual([AD_2]));
+		await waitFor(() =>
+			expect(b.result.current.query.data?.ads).toEqual([AD_2]),
+		);
 	});
 
 	it.each([
@@ -340,7 +379,7 @@ describe("useMyAds", () => {
 			const error = await done;
 			expect(error).toBeInstanceOf(MyAdsRequestError);
 			expect(error instanceof MyAdsRequestError && error.status).toBe(status);
-			expect(result.current.query.data).toEqual([AD_1]);
+			expect(result.current.query.data?.ads).toEqual([AD_1]);
 		},
 	);
 
@@ -360,7 +399,7 @@ describe("useMyAds", () => {
 		expect(error instanceof MyAdsRequestError && error.status).toBe(
 			HTTP_UNAUTHORIZED,
 		);
-		expect(result.current.query.data).toEqual([AD_1]);
+		expect(result.current.query.data?.ads).toEqual([AD_1]);
 	});
 
 	it("Resume pressed while Pause of the same row is on its way sends nothing", async () => {
@@ -403,9 +442,11 @@ describe("useMyAds", () => {
 			await act(async () => lateA.resolve(json(HTTP_OK, { items: [AD_1] })));
 
 			expect(queryClient.getQueryData(myAdsKey(USER_A))).toBeUndefined();
-			expect(b.result.current.query.data).toBeUndefined();
+			expect(b.result.current.query.data?.ads).toBeUndefined();
 			await answer("GET", MY_ADS_URL, json(HTTP_OK, { items: [AD_2] }));
-			await waitFor(() => expect(b.result.current.query.data).toEqual([AD_2]));
+			await waitFor(() =>
+				expect(b.result.current.query.data?.ads).toEqual([AD_2]),
+			);
 		});
 
 		it("A's pause answered late changes nothing in B's list", async () => {
@@ -421,7 +462,9 @@ describe("useMyAds", () => {
 			await switchToB();
 			const b = renderHook(() => useMyAds(), { wrapper });
 			await answer("GET", MY_ADS_URL, json(HTTP_OK, { items: [AD_2] }));
-			await waitFor(() => expect(b.result.current.query.data).toEqual([AD_2]));
+			await waitFor(() =>
+				expect(b.result.current.query.data?.ads).toEqual([AD_2]),
+			);
 
 			await answer(
 				"PATCH",
@@ -430,7 +473,7 @@ describe("useMyAds", () => {
 			);
 			await act(async () => {});
 			expect(queryClient.getQueryData(myAdsKey(USER_A))).toBeUndefined();
-			expect(b.result.current.query.data).toEqual([AD_2]);
+			expect(b.result.current.query.data?.ads).toEqual([AD_2]);
 		});
 	});
 });

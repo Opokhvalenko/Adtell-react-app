@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+	HOUSE_BOTTOM_SLOT_ID,
+	HOUSE_TOP_SLOT_ID,
 	INLINE_SLOT_ID,
 	LEFT_SLOT_ID,
 	RIGHT_SLOT_ID,
@@ -17,8 +19,22 @@ import { bidderName, OWN_AD_SERVER_BIDDER, slotName } from "./auctionNames";
 describe("auction names", () => {
 	it("names every slot the site has", () => {
 		expect(
-			[TOP_SLOT_ID, RIGHT_SLOT_ID, LEFT_SLOT_ID, INLINE_SLOT_ID].map(slotName),
-		).toEqual(["Banner", "300×250 box", "Left box", "In-feed box"]);
+			[
+				TOP_SLOT_ID,
+				RIGHT_SLOT_ID,
+				LEFT_SLOT_ID,
+				INLINE_SLOT_ID,
+				HOUSE_TOP_SLOT_ID,
+				HOUSE_BOTTOM_SLOT_ID,
+			].map(slotName),
+		).toEqual([
+			"Banner",
+			"300×250 box",
+			"Left box",
+			"In-feed box",
+			"Top house ad",
+			"Bottom house ad",
+		]);
 	});
 
 	it("names the bidders", () => {

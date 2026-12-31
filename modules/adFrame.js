@@ -1,7 +1,7 @@
 /**
- * The sandboxed ad frame: every creative on the site is drawn through it, by the auction
- * (`modules/prebid.auction.js`) and by the house slots (`modules/houseAds.js`), so there is one
- * copy of the sandbox rules.
+ * The sandboxed ad frame: every ad markup on the site is drawn through it, by the auction
+ * (`modules/prebid.auction.js`), by the house slots (`modules/houseAds.js`) and by the small
+ * previews in My ads (`HtmlAdThumb.tsx`), so there is one copy of the sandbox rules.
  */
 
 /**

@@ -34,7 +34,7 @@ export function StoryRow({
 					<StoryLink item={item} />
 				</div>
 			</div>
-			<StoryImage url={item.image} variant="row" />
+			<StoryImage id={item.id} url={item.image} variant="row" />
 		</article>
 	);
 }

@@ -146,7 +146,7 @@ describe("Stats: names of own ads", () => {
 		expect(cellsOf(0)).toEqual(["Bootsad-2", "house-1", "Winter salead-1"]);
 	});
 
-	it("the list is asked for only when the rows are by Creative ID", async () => {
+	it("the list is asked for only when the rows are by Creative ID or one ad is chosen", async () => {
 		renderPage("?groupBy=day");
 		await screen.findByText("4.000");
 		expect(adRequests).toBe(0);
@@ -156,6 +156,38 @@ describe("Stats: names of own ads", () => {
 		);
 		expect(await screen.findByText("Winter sale")).toBeVisible();
 		expect(adRequests).toBe(1);
+	});
+
+	it("one chosen ad is named under the title; «Show all ads» takes only its filter away", async () => {
+		renderPage("?groupBy=day&creativeId=ad-1&adapter=adtell");
+		expect(await screen.findByText(/Only the ad «Winter sale»/)).toBeVisible();
+		expect(adRequests).toBe(1);
+		fireEvent.click(screen.getByRole("button", { name: "Show all ads" }));
+		await waitFor(() => expect(screen.queryByText(/Only the ad/)).toBeNull());
+		expect(screen.getByRole("textbox", { name: "Creative ID" })).toHaveValue(
+			"",
+		);
+		expect(screen.getByRole("combobox", { name: "Adapter" })).toHaveValue(
+			"adtell",
+		);
+		expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+	});
+
+	it.each([
+		["was deleted", () => json({ items: [ad("ad-2", "Boots")] })],
+		["has no name: the list failed", () => json({}, HTTP_NOT_FOUND)],
+	])("a chosen ad that %s: its ID stands there", async (_, answer) => {
+		ads = answer;
+		renderPage("?groupBy=day&creativeId=ad-1");
+		await waitFor(() => expect(adRequests).toBe(1));
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(screen.getByText(/Only the ad «ad-1»/)).toBeVisible();
+	});
+
+	it("no chosen ad: no such line", async () => {
+		renderPage();
+		await screen.findByText("Winter sale");
+		expect(screen.queryByText(/Only the ad/)).toBeNull();
 	});
 
 	it("without an account there is no list to ask for", async () => {

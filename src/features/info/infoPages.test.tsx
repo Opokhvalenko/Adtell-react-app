@@ -176,7 +176,7 @@ describe("Privacy page", () => {
 		);
 	});
 
-	it("says Vercel resizes the top story's picture, and when the news site sees the reader", () => {
+	it("says Vercel resizes the pictures of listed stories, and when the news site sees the reader", () => {
 		render(<PrivacyPage />);
 		const region = screen.getByRole("region", {
 			name: PRIVACY_TEXT.othersTitle,
@@ -184,9 +184,11 @@ describe("Privacy page", () => {
 		const item = within(region)
 			.getAllByRole("listitem")
 			.find((li) => li.textContent?.startsWith("News images"));
-		expect(item?.textContent).toContain("fetched and resized by Vercel");
 		expect(item?.textContent).toContain(
-			"if Vercel cannot, your browser loads it from the news site",
+			"the pictures of the stories listed on the front page and under a story are normally fetched and resized by Vercel",
+		);
+		expect(item?.textContent).toContain(
+			"if Vercel cannot, your browser loads them from the news site, as it does the pictures inside a story",
 		);
 	});
 
@@ -282,6 +284,13 @@ describe("About page", () => {
 		);
 		expect(ads).not.toHaveTextContent("one demand partner");
 		expect(ads).not.toHaveTextContent("test bidders");
+	});
+
+	it("says what needs sign-in, and that Ad Demo does not", () => {
+		render(<AboutPage />);
+		expect(screen.getByRole("list")).toHaveTextContent(
+			"sign in to create an ad, see your ads and read the event statistics. The Ad Demo page, where you run the auction yourself, needs no sign-in.",
+		);
 	});
 
 	it("lists what the site does", () => {

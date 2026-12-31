@@ -3,6 +3,7 @@ import { reportError } from "@/reporting/errors";
 import {
 	BAD_SHAPE,
 	deleteAd,
+	fetchAdPreview,
 	fetchMyAds,
 	isAdGone,
 	MY_ADS_URL,
@@ -57,6 +58,7 @@ const AD = {
 	active: SERVED.active,
 	createdAt: SERVED.createdAt,
 	preview: SERVED.preview,
+	terms: { cpm: 2.5, geo: [], dailyCap: null },
 };
 
 async function statusOf(promise: Promise<unknown>): Promise<number> {
@@ -80,7 +82,7 @@ describe("fetchMyAds", () => {
 		const older = { ...SERVED, id: "b", name: "Older" };
 		mockFetch.mockResolvedValueOnce(json(HTTP_OK, { items: [SERVED, older] }));
 
-		const ads = await fetchMyAds();
+		const { ads } = await fetchMyAds();
 
 		expect(ads).toEqual([AD, { ...AD, id: "b", name: "Older" }]);
 		expect(mockFetch).toHaveBeenCalledWith(MY_ADS_URL, {
@@ -89,9 +91,58 @@ describe("fetchMyAds", () => {
 		expect(MY_ADS_URL).toBe("/api/adserver/line-items");
 	});
 
+	it.each([
+		["the number of the answer", 20, 20],
+		["missing", undefined, null],
+		["zero", 0, null],
+		["not whole", 2.5, null],
+		["text", "20", null],
+	])("the limit: %s", async (_, limit, expected) => {
+		mockFetch.mockResolvedValueOnce(json(HTTP_OK, { items: [SERVED], limit }));
+		expect((await fetchMyAds()).limit).toBe(expected);
+	});
+
+	it("names no limit when an ad was skipped: the places in use cannot be counted", async () => {
+		mockFetch.mockResolvedValueOnce(
+			json(HTTP_OK, { items: [SERVED, null], limit: 20 }),
+		);
+		expect(await fetchMyAds()).toEqual({ ads: [AD], limit: null });
+	});
+
+	it.each([
+		["the higher price wins", { minCpm: 1, maxCpm: 3 }, { cpm: 3 }],
+		["only the lower price", { minCpm: 1.5, maxCpm: null }, { cpm: 1.5 }],
+		["a price of 0 is a price", { minCpm: 1, maxCpm: 0 }, { cpm: 0 }],
+		["no price", { minCpm: null, maxCpm: null }, { cpm: null }],
+		["a cap", { frequencyPerDay: 3 }, { dailyCap: 3 }],
+		["a cap of 0 is no cap", { frequencyPerDay: 0 }, { dailyCap: null }],
+		["countries", { geo: ["UA", "PL"] }, { geo: ["UA", "PL"] }],
+	])("terms: %s", async (_, served, expected) => {
+		mockFetch.mockResolvedValueOnce(
+			json(HTTP_OK, { items: [{ ...SERVED, ...served }] }),
+		);
+		const { ads } = await fetchMyAds();
+		expect(ads[0].terms).toEqual({ ...AD.terms, ...expected });
+	});
+
+	it.each([
+		["geo is missing", { geo: undefined }],
+		["geo is not a list", { geo: "UA" }],
+		["a country is not text", { geo: ["UA", 7] }],
+		["a price is text", { maxCpm: "2.5" }],
+		["a price is negative", { minCpm: -1 }],
+		["the cap is missing", { frequencyPerDay: undefined }],
+	])("%s: the ad stays, with no terms at all", async (_, served) => {
+		mockFetch.mockResolvedValueOnce(
+			json(HTTP_OK, { items: [{ ...SERVED, ...served }] }),
+		);
+		const { terms: _terms, ...withoutTerms } = AD;
+		expect((await fetchMyAds()).ads).toEqual([withoutTerms]);
+	});
+
 	it("an empty list is a list, not an error", async () => {
 		mockFetch.mockResolvedValueOnce(json(HTTP_OK, { items: [] }));
-		expect(await fetchMyAds()).toEqual([]);
+		expect(await fetchMyAds()).toEqual({ ads: [], limit: null });
 		expect(reportError).not.toHaveBeenCalled();
 	});
 
@@ -108,7 +159,7 @@ describe("fetchMyAds", () => {
 			json(HTTP_OK, { items: [SERVED, ...broken] }),
 		);
 
-		expect(await fetchMyAds()).toEqual([AD]);
+		expect(await fetchMyAds()).toEqual({ ads: [AD], limit: null });
 		expect(reportError).toHaveBeenCalledTimes(1);
 		const [, extra] = vi.mocked(reportError).mock.calls[0];
 		expect(extra).toEqual({ where: "fetchMyAds", skipped: broken.length });
@@ -154,12 +205,36 @@ describe("fetchMyAds", () => {
 	});
 });
 
+describe("fetchAdPreview", () => {
+	const ANSWER = { html: "<b>Sale</b>", w: 300, h: 250 };
+
+	it("asks for the ad's own preview and returns only markup and size", async () => {
+		mockFetch.mockResolvedValueOnce(json(HTTP_OK, { ...ANSWER, more: 1 }));
+		await expect(fetchAdPreview("a/1")).resolves.toEqual(ANSWER);
+		expect(mockFetch.mock.calls[0][0]).toBe(`${MY_ADS_URL}/a%2F1/preview`);
+	});
+
+	it.each([
+		["404", json(HTTP_NOT_FOUND, {}), HTTP_NOT_FOUND],
+		["429", json(HTTP_TOO_MANY, {}), HTTP_TOO_MANY],
+		["not JSON", new Response("<b>Sale</b>"), BAD_SHAPE],
+		[
+			"a side that is not whole",
+			json(HTTP_OK, { ...ANSWER, w: 1.5 }),
+			BAD_SHAPE,
+		],
+	])("%s is an error with its status", async (_case, res, status) => {
+		mockFetch.mockResolvedValueOnce(res);
+		await expect(fetchAdPreview("a1")).rejects.toMatchObject({ status });
+	});
+});
+
 describe("fetchMyAds: preview", () => {
 	async function previewOf(preview: unknown): Promise<unknown> {
 		mockFetch.mockResolvedValueOnce(
 			json(HTTP_OK, { items: [{ ...SERVED, preview }] }),
 		);
-		const ads = await fetchMyAds();
+		const { ads } = await fetchMyAds();
 		// A bad preview never drops the ad or counts as a bad shape
 		expect(ads).toHaveLength(1);
 		expect(reportError).not.toHaveBeenCalled();

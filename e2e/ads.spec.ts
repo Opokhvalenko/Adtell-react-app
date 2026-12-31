@@ -243,6 +243,36 @@ function recordBidmaticSlots(page: Page): BidmaticSlot[] {
 }
 
 test.describe("ads", () => {
+	test("the event log of a real auction is lines of words, with JSON only in the open one", async ({
+		page,
+		api,
+	}) => {
+		api.set("GET /api/bid", boxOnly);
+		await openAdDemo(page, api);
+		await expect(
+			slot(page, "ad-right-bidmatic").getByTitle("Advertisement", {
+				exact: true,
+			}),
+		).toBeAttached({ timeout: AUCTION_DONE_MS });
+		await page.getByRole("button", { name: "Show event log" }).click();
+
+		const rows = page
+			.getByRole("main")
+			.locator("li", { has: page.locator("summary") });
+		await expect(
+			rows.filter({ hasText: "An AdTell ad won the 300×250 box with" }),
+		).toHaveCount(1);
+		for (const line of await rows.allTextContents()) {
+			expect(line).toMatch(/^\d{2}:\d{2}:\d{2} · [A-Z][^{}_]+$/);
+		}
+		const won = rows.filter({ hasText: "An AdTell ad won" });
+		await won.locator("summary").press("Enter");
+		await expect(won.locator("pre")).toContainText('"adUnitCode"');
+		await expect(rows.locator("pre")).toHaveCount(1);
+		await won.locator("summary").press("Enter");
+		await expect(rows.locator("pre")).toHaveCount(0);
+	});
+
 	test("a direct-sold ad renders in a sandboxed frame and counts as one win", async ({
 		page,
 		api,

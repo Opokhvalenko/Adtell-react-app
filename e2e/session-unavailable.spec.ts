@@ -34,7 +34,7 @@ async function fillSignIn(page: Page): Promise<void> {
 		.click();
 }
 
-for (const path of ["/stats", "/ads/mine", "/ads/create", "/ads/demo"]) {
+for (const path of ["/stats", "/ads/mine", "/ads/create"]) {
 	test(`${path}: a server that is down is not a sign-in form`, async ({
 		page,
 		api,
@@ -141,13 +141,25 @@ test("«Try again» by keyboard opens the page, with focus on its title once its
 /** Longer than a loop «check, fail, check again» would need to send its next request. */
 const NO_LOOP_MS = 1000;
 
-test("from Home, where the check had failed: Ad Demo asks again by itself and opens", async ({
+test("Ad Demo opens for everyone, also while the server is down", async ({
 	page,
 	api,
 }) => {
 	await signedInBefore(page, api);
 	api.set(ME, DOWN);
-	await page.goto("/");
+	await page.goto("/ads/demo");
+	await expect(title(page, "Ad Demo")).toBeVisible();
+	await expect(page).toHaveURL("/ads/demo");
+	expect(await hint(page)).toBe("1");
+});
+
+test("from Advertise, where the check had failed: Create ad asks again by itself and opens", async ({
+	page,
+	api,
+}) => {
+	await signedInBefore(page, api);
+	api.set(ME, DOWN);
+	await page.goto("/advertise");
 	const headerSignIn = page
 		.getByRole("banner")
 		.getByRole("link", { name: "Sign in", exact: true });
@@ -156,17 +168,14 @@ test("from Home, where the check had failed: Ad Demo asks again by itself and op
 
 	api.set(ME, { status: 200, body: USER });
 	const release = api.hold(ME);
-	await page
-		.getByRole("contentinfo")
-		.getByRole("link", { name: "Ad Demo", exact: true })
-		.click();
+	await main(page).locator('a[href="/ads/create"]').first().click();
 	await expect(main(page).getByRole("alert")).toHaveText(RETRYING);
 	await expect(title(page, "Server unavailable")).toBeFocused();
 	await expect(headerSignIn).toHaveCount(0);
 
 	release();
-	await expect(title(page, "Ad Demo")).toBeFocused();
-	await expect(page).toHaveURL("/ads/demo");
+	await expect(title(page, "Create ad")).toBeFocused();
+	await expect(page).toHaveURL("/ads/create");
 	expect(api.count(ME)).toBe(2);
 });
 

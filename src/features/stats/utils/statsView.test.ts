@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { METRIC_KEYS } from "../types";
-import { readStatsView, type StatsView, statsViewSearch } from "./statsView";
+import {
+	adStatsSearch,
+	readStatsView,
+	type StatsView,
+	statsViewSearch,
+} from "./statsView";
 
 const NOW = new Date("2026-12-14T10:00:00Z");
 const START: StatsView = {
@@ -26,6 +31,14 @@ describe("a view in the address", () => {
 	it("the start view is an address with nothing after it", () => {
 		expect(readStatsView("")).toEqual(START);
 		expect(statsViewSearch(START)).toBe("");
+	});
+
+	it("one ad: every day that still has all its events, not the start three", () => {
+		expect(readStatsView(adStatsSearch("a1"))).toEqual({
+			...START,
+			from: "2026-12-07",
+			filters: { creativeId: "a1" },
+		});
 	});
 
 	it("any other view comes back as it was, special characters too", () => {

@@ -117,7 +117,7 @@ describe("a page that needs sign-in, when the server does not say who is signed 
 		await waitFor(async () => expect(await title("Stats page")).toHaveFocus());
 	});
 
-	it.each(["/stats", "/ads/mine", "/ads/create", "/ads/demo"])(
+	it.each(["/stats", "/ads/mine", "/ads/create"])(
 		"%s: says the server is unavailable and stays at its address",
 		async (path) => {
 			const router = renderAt(path);
@@ -239,7 +239,7 @@ describe("a page that needs sign-in, when the server does not say who is signed 
 		await title("Server unavailable");
 		holdMe();
 		fireEvent.click(tryAgain());
-		await act(() => router.navigate("/ads/demo"));
+		await act(() => router.navigate("/ads/mine"));
 		expect(await screen.findByText(RETRYING)).toBeVisible();
 		fireEvent.click(tryAgain());
 		expect(askMe).toHaveBeenCalledTimes(2);

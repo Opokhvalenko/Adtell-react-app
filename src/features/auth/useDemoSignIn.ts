@@ -12,10 +12,11 @@ export type DemoSignIn = {
 
 /**
  * «Try the demo account», shared by the header and the sign-in and sign-up forms. The visitor
- * stays where they are: the header re-renders signed in, PublicOnly moves them off /login.
+ * stays where they are: the header re-renders signed in, PublicOnly moves them off /login, and
+ * `DemoNotice` says that it worked.
  */
 export function useDemoSignIn(): DemoSignIn {
-	const { hydrate } = useAuth();
+	const { hydrate, showDemoNotice } = useAuth();
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	// The state flag updates on the next render; a quick second click must not send a second request.
@@ -30,14 +31,15 @@ export function useDemoSignIn(): DemoSignIn {
 		try {
 			await apiDemoLogin();
 			// If /me does not confirm the session, say so instead of silently re-enabling the button
-			if (!(await hydrate())) setError(AUTH_ERROR_TEXT.sessionUnconfirmed);
+			if (await hydrate()) showDemoNotice();
+			else setError(AUTH_ERROR_TEXT.sessionUnconfirmed);
 		} catch (e: unknown) {
 			setError(authErrorMessage(e));
 		} finally {
 			running.current = false;
 			setPending(false);
 		}
-	}, [hydrate]);
+	}, [hydrate, showDemoNotice]);
 
 	const clearError = useCallback(() => setError(null), []);
 

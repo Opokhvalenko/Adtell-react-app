@@ -11,10 +11,13 @@ function img(container: HTMLElement): HTMLImageElement | null {
 	return container.querySelector("img");
 }
 
+/** An HTML ad has its own tests: `HtmlAdThumb.test.tsx`. */
 describe("CreativeThumb", () => {
 	it("an image: decorative, lazy, scaled to fit", () => {
 		const { container } = render(
-			<CreativeThumb preview={{ kind: "image", url: URL_1 }} />,
+			<CreativeThumb
+				ad={{ id: "a1", preview: { kind: "image", url: URL_1 } }}
+			/>,
 		);
 		const image = img(container);
 		expect(image).toHaveAttribute("src", URL_1);
@@ -26,7 +29,9 @@ describe("CreativeThumb", () => {
 
 	it("a broken image shows «No preview» instead", () => {
 		const { container } = render(
-			<CreativeThumb preview={{ kind: "image", url: URL_1 }} />,
+			<CreativeThumb
+				ad={{ id: "a1", preview: { kind: "image", url: URL_1 } }}
+			/>,
 		);
 		const image = img(container);
 		if (!image) throw new Error("no img");
@@ -37,34 +42,34 @@ describe("CreativeThumb", () => {
 
 	it("a new url after a broken one gets a fresh try", () => {
 		const { container, rerender } = render(
-			<CreativeThumb preview={{ kind: "image", url: URL_1 }} />,
+			<CreativeThumb
+				ad={{ id: "a1", preview: { kind: "image", url: URL_1 } }}
+			/>,
 		);
 		const image = img(container);
 		if (!image) throw new Error("no img");
 		fireEvent.error(image);
-		rerender(<CreativeThumb preview={{ kind: "image", url: URL_2 }} />);
+		rerender(
+			<CreativeThumb
+				ad={{ id: "a1", preview: { kind: "image", url: URL_2 } }}
+			/>,
+		);
 		expect(img(container)).toHaveAttribute("src", URL_2);
 	});
 
-	it("html is named, never drawn: no img, no iframe", () => {
-		const { container } = render(<CreativeThumb preview={{ kind: "html" }} />);
-		expect(screen.getByText(MY_ADS_TEXT.previewHtml)).toBeInTheDocument();
-		expect(img(container)).toBeNull();
-		expect(container.querySelector("iframe")).toBeNull();
-	});
-
 	it("none shows «No preview» and no img", () => {
-		const { container } = render(<CreativeThumb preview={{ kind: "none" }} />);
+		const { container } = render(
+			<CreativeThumb ad={{ id: "a1", preview: { kind: "none" } }} />,
+		);
 		expect(screen.getByText(MY_ADS_TEXT.previewNone)).toBeInTheDocument();
 		expect(img(container)).toBeNull();
 	});
 
-	it.each([{ kind: "html" } as const, { kind: "none" } as const])(
-		"the placeholder ($kind) is hidden from screen readers",
-		(preview) => {
-			const { container } = render(<CreativeThumb preview={preview} />);
-			const text = container.querySelector("span");
-			expect(text).toHaveAttribute("aria-hidden", "true");
-		},
-	);
+	it("the placeholder is hidden from screen readers", () => {
+		render(<CreativeThumb ad={{ id: "a1", preview: { kind: "none" } }} />);
+		expect(screen.getByText(MY_ADS_TEXT.previewNone)).toHaveAttribute(
+			"aria-hidden",
+			"true",
+		);
+	});
 });

@@ -500,6 +500,39 @@ describe("advertiser shell", () => {
 		}
 	}
 
+	it("Ad Demo keeps the advertiser menu for a signed-in reader, also while the session is checked", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: true });
+		renderAt("/ads/demo");
+		await screen.findByRole("heading", { name: AD_DEMO_TEXT.title });
+		const menu = () =>
+			screen.queryByRole("navigation", { name: NAV_TEXT.advertiserNav });
+		expect(menu()).not.toBeNull();
+		act(() => useAuth.setState({ isLoggedIn: true, isLoading: false }));
+		expect(menu()).not.toBeNull();
+	});
+
+	it("a guest opens Ad Demo: the public header, whose sign-in leads back here", async () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderAt("/ads/demo");
+
+		await screen.findByRole("heading", { name: AD_DEMO_TEXT.title });
+		expect(slotsOnPage()).toHaveLength(2);
+		// The first one: jsdom counts the page's own <header> as a banner too
+		const [banner] = screen.getAllByRole("banner");
+		const nav = within(banner).getByRole("navigation", {
+			name: NAV_TEXT.mainNav,
+		});
+		expect(
+			within(nav)
+				.getAllByRole("link")
+				.map((link) => link.textContent),
+		).toEqual([NAV_TEXT.news, NAV_TEXT.advertise]);
+		expect(within(banner).queryByText(NAV_TEXT.advertiserBadge)).toBeNull();
+		expect(
+			within(banner).getByRole("link", { name: NAV_TEXT.signIn }),
+		).toHaveAttribute("href", "/login?next=%2Fads%2Fdemo");
+	});
+
 	it("Ad Demo slot labels name no bidder", async () => {
 		renderAt("/ads/demo");
 
@@ -748,6 +781,7 @@ describe("every page shows at least two ad slots (lecture 4)", () => {
 		["/ads/create", true],
 		["/ads/mine", true],
 		["/ads/demo", true],
+		["/ads/demo", false],
 	])("%s (signed in: %s)", async (path, signedIn) => {
 		useAuth.setState({
 			isLoggedIn: signedIn,
