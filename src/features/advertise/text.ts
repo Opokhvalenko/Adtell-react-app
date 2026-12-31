@@ -79,7 +79,8 @@ export const STEPS: readonly Step[] = [
 	},
 	{
 		title: "The winner shows",
-		// Keep in step with `pickWinner` in modules/prebid.auction.js: the highest bid can lose
-		text: "An AdTell ad wins its slot first; otherwise another bidder's bid shows. Wins and CPM land in Stats.",
+		// Keep in step with `pickWinner` in modules/prebid.auction.js (the highest bid can lose) and
+		// with the ad server, which offers the dearest of its ads that fit
+		text: "AdTell ads, yours included, win the slot before other bidders. If several fit, the one with the highest CPM is shown. Wins and CPM land in Stats.",
 	},
 ];

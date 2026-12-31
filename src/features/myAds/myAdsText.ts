@@ -9,7 +9,7 @@ export const MY_ADS_TEXT = {
 	limitUsed: (used: number, limit: number) => `${used} of ${limit} ads used.`,
 	limitRule: "Only deleting an ad frees a place; a paused ad still counts.",
 	statesHint:
-		"Active ads take part in auctions. Paused ads are never shown. Ads of ordinary accounts are shown only to their owner, while signed in.",
+		"Active ads take part in auctions. Paused ads are never shown. The site owner's ads are shown to everyone. Any other ad is shown only in the account that created it, while signed in.",
 	loading: "Loading your ads…",
 	emptyTitle: "You have no ads yet.",
 	emptyBody: "Create one and it will appear here.",

@@ -413,7 +413,7 @@ describe("AdvertisePage", () => {
 			"On the news pages, About, Advertise and Ad Demo, a Prebid auction runs between the bidders and your line item.",
 		);
 		expect(steps).toHaveTextContent(
-			"The winner showsAn AdTell ad wins its slot first; otherwise another bidder's bid shows. Wins and CPM land in Stats.",
+			"The winner showsAdTell ads, yours included, win the slot before other bidders. If several fit, the one with the highest CPM is shown. Wins and CPM land in Stats.",
 		);
 		expect(document.body).not.toHaveTextContent(/best bid|highest bid/i);
 		expect(document.body).not.toHaveTextContent("Every page view");
