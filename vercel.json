@@ -10,7 +10,16 @@
 		"minimumCacheTTL": 2678400,
 		"dangerouslyAllowSVG": false,
 		"contentSecurityPolicy": "script-src 'none'; frame-src 'none'; sandbox;",
-		"remotePatterns": [{ "protocol": "https", "hostname": "^.+$" }]
+		"remotePatterns": [
+			{
+				"protocol": "https",
+				"hostname": "^github\\.com$",
+				"port": "",
+				"pathname": "^/(nodejs|fastify|vitejs)\\.png$",
+				"search": ""
+			}
+		],
+		"localPatterns": []
 	},
 	"redirects": [
 		{
