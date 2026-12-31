@@ -3,6 +3,7 @@ import { reportError } from "@/reporting/errors";
 import {
 	BAD_SHAPE,
 	deleteAd,
+	fetchAdPreview,
 	fetchMyAds,
 	isAdGone,
 	MY_ADS_URL,
@@ -201,6 +202,30 @@ describe("fetchMyAds", () => {
 			MY_ADS_URL,
 			"/api/auth/refresh",
 		]);
+	});
+});
+
+describe("fetchAdPreview", () => {
+	const ANSWER = { html: "<b>Sale</b>", w: 300, h: 250 };
+
+	it("asks for the ad's own preview and returns only markup and size", async () => {
+		mockFetch.mockResolvedValueOnce(json(HTTP_OK, { ...ANSWER, more: 1 }));
+		await expect(fetchAdPreview("a/1")).resolves.toEqual(ANSWER);
+		expect(mockFetch.mock.calls[0][0]).toBe(`${MY_ADS_URL}/a%2F1/preview`);
+	});
+
+	it.each([
+		["404", json(HTTP_NOT_FOUND, {}), HTTP_NOT_FOUND],
+		["429", json(HTTP_TOO_MANY, {}), HTTP_TOO_MANY],
+		["not JSON", new Response("<b>Sale</b>"), BAD_SHAPE],
+		[
+			"a side that is not whole",
+			json(HTTP_OK, { ...ANSWER, w: 1.5 }),
+			BAD_SHAPE,
+		],
+	])("%s is an error with its status", async (_case, res, status) => {
+		mockFetch.mockResolvedValueOnce(res);
+		await expect(fetchAdPreview("a1")).rejects.toMatchObject({ status });
 	});
 });
 

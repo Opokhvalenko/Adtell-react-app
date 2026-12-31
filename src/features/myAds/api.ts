@@ -9,7 +9,14 @@ import {
 } from "@/lib/requestError";
 import { reportError } from "@/reporting/errors";
 import { MY_ADS_ERROR_TEXT } from "./myAdsText";
-import type { AdTerms, MyAd, MyAdPreview, MyAdsList, UpdatedAd } from "./types";
+import type {
+	AdTerms,
+	HtmlAd,
+	MyAd,
+	MyAdPreview,
+	MyAdsList,
+	UpdatedAd,
+} from "./types";
 
 /** The signed-in account's own line items; the BE answers 404 for anyone else's id. */
 export const MY_ADS_URL = `${API_BASE}/adserver/line-items`;
@@ -142,6 +149,30 @@ export async function fetchMyAds(): Promise<MyAdsList> {
 	}
 	// With a skipped ad the page cannot count the places in use, so it names no number
 	return { ads, limit: skipped === 0 ? toLimit(data.limit) : null };
+}
+
+function isSide(v: unknown): v is number {
+	return typeof v === "number" && Number.isInteger(v) && v > 0;
+}
+
+/** The markup of an own HTML ad. Untrusted: it may only go into the sandboxed ad frame. */
+export async function fetchAdPreview(
+	id: string,
+	signal?: AbortSignal,
+): Promise<HtmlAd> {
+	const res = await apiFetch(`${adUrl(id)}/preview`, { signal });
+	if (!res.ok) throw new MyAdsRequestError(res.status);
+	const data: unknown = await res.json().catch(() => null);
+	if (
+		!isRecord(data) ||
+		typeof data.html !== "string" ||
+		data.html.trim() === "" ||
+		!isSide(data.w) ||
+		!isSide(data.h)
+	) {
+		throw new MyAdsRequestError(BAD_SHAPE);
+	}
+	return { html: data.html, w: data.w, h: data.h };
 }
 
 /**

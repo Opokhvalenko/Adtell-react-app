@@ -132,7 +132,7 @@ export function AdRow({
 			<td className="max-lg:col-start-1 max-lg:row-start-1 lg:min-w-56 lg:max-w-xs xl:max-w-lg lg:px-4 lg:py-3">
 				{/* A flex box inside the cell: `display: flex` on the td would drop its table role */}
 				<div className="flex min-w-0 items-start gap-3 lg:items-center">
-					<CreativeThumb preview={ad.preview} />
+					<CreativeThumb ad={ad} />
 					<div className="min-w-0 wrap-anywhere">
 						<span className="block font-medium text-fg">{ad.name}</span>
 						{ad.terms && <TermsLine terms={ad.terms} />}

@@ -37,7 +37,11 @@ export type UpdatedAd = Omit<MyAd, "preview"> & { preview?: MyAdPreview };
 
 /**
  * What the ad shows, for the small box next to its name. `image.url` is always a stored
- * creative image on this site (`/api/creative-images/<uuid>`); an HTML ad's markup is never sent.
+ * creative image on this site (`/api/creative-images/<uuid>`); an HTML ad's markup is asked for
+ * separately (`HtmlAd`).
  */
 export type MyAdPreview =
 	{ kind: "image"; url: string } | { kind: "html" } | { kind: "none" };
+
+/** An own HTML ad as a bid would send it: its markup and size in px. */
+export type HtmlAd = { html: string; w: number; h: number };

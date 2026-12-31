@@ -10,10 +10,19 @@ import { useRef } from "react";
 import { userQueryKey, writeQueryData } from "@/lib/query";
 import { retryUnlessClientError } from "@/lib/requestError";
 import { useAuth } from "@/store/auth";
-import { deleteAd, fetchMyAds, isAdGone, isBadShape, setAdActive } from "./api";
-import type { MyAd, MyAdsList } from "./types";
+import {
+	deleteAd,
+	fetchAdPreview,
+	fetchMyAds,
+	isAdGone,
+	isBadShape,
+	setAdActive,
+} from "./api";
+import type { HtmlAd, MyAd, MyAdsList } from "./types";
 
 const MY_ADS_SCOPE = "myAds";
+/** Not under `myAds`: a reload of the list must not ask for every preview again. */
+const AD_PREVIEW_SCOPE = "adPreview";
 const TOGGLE = "toggle";
 const DELETE = "delete";
 
@@ -50,6 +59,16 @@ export function myAdsQuery(userId: string | null) {
 	return queryOptions<MyAdsList>({
 		queryKey: myAdsKey(userId ?? ""),
 		queryFn: () => fetchMyAds(),
+		retry: shouldRetry,
+	});
+}
+
+/** The markup of one HTML ad. An ad cannot be edited, so a cached answer never goes stale. */
+export function adPreviewQuery(userId: string | null, adId: string) {
+	return queryOptions<HtmlAd>({
+		queryKey: userQueryKey(userId ?? "", AD_PREVIEW_SCOPE, adId),
+		queryFn: ({ signal }) => fetchAdPreview(adId, signal),
+		staleTime: Number.POSITIVE_INFINITY,
 		retry: shouldRetry,
 	});
 }

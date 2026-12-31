@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { ApiMock } from "./fixtures";
+import type { ApiMock, MockResponse } from "./fixtures";
 import { expect, signIn, test } from "./fixtures";
 
 const LIST = "GET /api/adserver/line-items";
@@ -108,6 +108,13 @@ const BANNER = ad(
 	false,
 	"2026-12-13T18:02:00.000Z",
 );
+
+/** Answers what the ad's box may ask for its HTML ad. */
+function servePreview(api: ApiMock, one: Ad, answer: MockResponse): string {
+	const key = `GET /api/adserver/line-items/${one.id}/preview`;
+	api.set(key, answer);
+	return key;
+}
 
 /** The cell with the ad's name; the buttons' cell repeats the name for screen readers. */
 const nameCell = (page: Page, name: string) =>
@@ -221,7 +228,7 @@ test.describe("My ads", () => {
 		expect(api.count(`DELETE /api/adserver/line-items/${WINTER.id}`)).toBe(1);
 	});
 
-	test("each row shows its creative: an image, «HTML», or «No preview» (also for a broken image); Delete ad is quiet", async ({
+	test("each row shows its creative: an image, «HTML» when the ad cannot be shown, or «No preview» (also for a broken image); Delete ad is quiet", async ({
 		page,
 		api,
 	}) => {
@@ -238,6 +245,7 @@ test.describe("My ads", () => {
 			preview: { kind: "image" as const, url: "https://evil.example/x.png" },
 		};
 		serveAds(api, [WINTER, html, broken, outside]);
+		const asked = servePreview(api, html, { status: HTTP_NOT_FOUND });
 		await page.goto("/ads/mine");
 
 		const cellOf = (name: string) => nameCell(page, name);
@@ -247,7 +255,10 @@ test.describe("My ads", () => {
 		await expect
 			.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
 			.toBe(1);
-		await expect(cellOf(html.name)).toContainText("HTML");
+		await expect.poll(() => api.count(asked)).toBe(1);
+		await expect(
+			cellOf(html.name).getByText("HTML", { exact: true }),
+		).toBeVisible();
 		await expect(cellOf(html.name).locator("img, iframe")).toHaveCount(0);
 		await expect(cellOf(broken.name)).toContainText("No preview");
 		await expect(cellOf(broken.name).locator("img")).toHaveCount(0);
@@ -277,6 +288,131 @@ test.describe("My ads", () => {
 		const [red, green, blue] = channelsOf(del.color);
 		expect(red).toBeGreaterThan(green);
 		expect(red).toBeGreaterThan(blue);
+	});
+
+	test("an HTML ad shows itself, small: in the sandbox and out of reach", async ({
+		page,
+		api,
+		violations,
+	}) => {
+		const html = {
+			...ad("65a1b2c3d4e5f60718293a08", "Rich HTML", true, BANNER.createdAt),
+			preview: { kind: "html" as const },
+		};
+		serveAds(api, [html]);
+		const asked = servePreview(api, html, {
+			status: HTTP_OK,
+			body: {
+				html: `<style>#ad{width:300px;height:250px;background:rgb(200,0,0)}</style><a id="ad" href="https://shop.example/" style="display:block">Sale</a><button autofocus>Buy</button><script>
+					let parentPage = "open";
+					try { void parent.document; } catch { parentPage = "blocked"; }
+					document.body.dataset.look = parentPage + " " + window.origin + " " + innerWidth + "x" + innerHeight;
+				</script>`,
+				w: 300,
+				h: 250,
+			},
+		});
+		await page.goto("/ads/mine");
+		const cell = nameCell(page, html.name);
+		const frame = cell.locator("iframe");
+		const inside = cell.frameLocator("iframe");
+		// Its scripts run, at the ad's real size, and cannot reach this page
+		await expect(inside.locator("body")).toHaveAttribute(
+			"data-look",
+			"blocked null 300x250",
+		);
+		await expect(cell.getByText("HTML", { exact: true })).toHaveCount(0);
+
+		for (const width of WIDTHS) {
+			await page.setViewportSize({ width, height: HEIGHT });
+			const fit = await frame.evaluate((el) => {
+				const box = el.parentElement;
+				if (!box) throw new Error("preview box not found");
+				const ad = el.getBoundingClientRect();
+				const room = box.getBoundingClientRect();
+				return {
+					inside:
+						ad.left >= room.left - 0.5 &&
+						ad.right <= room.right + 0.5 &&
+						ad.top >= room.top - 0.5 &&
+						ad.bottom <= room.bottom + 0.5,
+					ratio: ad.width / ad.height,
+					fills: ad.height / room.height,
+				};
+			});
+			expect(fit.inside, `${width} px`).toBe(true);
+			expect(fit.ratio, `${width} px`).toBeCloseTo(300 / 250, 1);
+			expect(fit.fills, `${width} px`).toBeCloseTo(1, 1);
+			const overflow = await page.evaluate(
+				() => document.documentElement.scrollWidth - window.innerWidth,
+			);
+			expect(overflow, `${width} px`).toBeLessThanOrEqual(0);
+		}
+
+		// A press on the ad does nothing: no new tab, no move away, no focus
+		const box = await frame.boundingBox();
+		if (!box) throw new Error("the ad is not laid out");
+		const pagesBefore = page.context().pages().length;
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		const focused = () =>
+			page.evaluate(() => document.activeElement?.tagName ?? "");
+		expect(await focused()).not.toBe("IFRAME");
+		// Tab goes past it, from the page title to the row's first button
+		const pause = page.getByRole("button", { name: `Pause ${html.name}` });
+		await page.getByRole("heading", { level: 1, name: "My ads" }).focus();
+		for (let i = 0; i < 10; i += 1) {
+			await page.keyboard.press("Tab");
+			expect(await focused()).not.toBe("IFRAME");
+			if (await pause.evaluate((el) => el === document.activeElement)) break;
+		}
+		await expect(pause).toBeFocused();
+		expect(page.context().pages()).toHaveLength(pagesBefore);
+		await expect(page).toHaveURL(/\/ads\/mine$/);
+
+		// Pausing the ad neither asks for the preview again nor draws it anew
+		await frame.evaluate((el) => {
+			el.dataset.same = "yes";
+		});
+		await pause.click();
+		await expect(
+			page.getByRole("button", { name: `Resume ${html.name}` }),
+		).toBeVisible();
+		await expect(frame).toHaveAttribute("data-same", "yes");
+		expect(api.count(asked)).toBe(1);
+		expect(violations).toEqual([]);
+	});
+
+	test("a preview is asked for only when its row comes near the screen", async ({
+		page,
+		api,
+	}) => {
+		const ads = Array.from({ length: LIMIT }, (_, i) => ({
+			...ad(
+				`65a1b2c3d4e5f60718293b${String(i).padStart(2, "0")}`,
+				`Rich ${i}`,
+				true,
+				BANNER.createdAt,
+			),
+			preview: { kind: "html" as const },
+		}));
+		await page.setViewportSize({ width: 375, height: HEIGHT });
+		serveAds(api, ads);
+		const keys = ads.map((one) =>
+			servePreview(api, one, {
+				status: HTTP_OK,
+				body: { html: "<b>Sale</b>", w: 300, h: 250 },
+			}),
+		);
+		await page.goto("/ads/mine");
+		await expect(nameCell(page, "Rich 0").locator("iframe")).toBeVisible();
+		await expect.poll(() => api.count(keys[0])).toBe(1);
+		const last = keys[LIMIT - 1];
+		expect(api.count(last)).toBe(0);
+
+		await page
+			.getByRole("button", { name: `Pause Rich ${LIMIT - 1}` })
+			.scrollIntoViewIfNeeded();
+		await expect.poll(() => api.count(last)).toBe(1);
 	});
 
 	test("no ads: says so and links to Create ad", async ({ page, api }) => {

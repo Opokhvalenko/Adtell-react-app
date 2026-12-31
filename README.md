@@ -71,7 +71,7 @@ The UI is in English only; translations (i18n) are out of scope for this demo.
 - **Ad Demo** — the page runs an auction when it opens and "Run again" runs another; see bids, wins and the average winning CPM, which counts AdTell's own direct-sold wins (marked "Direct") like any other, so it can read 0.00; apart from the auction, "Load a Google test ad" shows one ad from Google's public sample unit (see [Ads: what is real](#ads-what-is-real-and-what-is-demo))
 - **Auction Debug Page** (development builds only) — real-time auction logs, bid responses, CPM tracking
 - **Stats Dashboard** — events, wins and eCPM by day in a chart on the page (Recharts), metric tiles with revenue, a table grouped by day, hour, event, adapter, creative or CPM (cards on phones) with the names of your own ads, filters by value, a view kept in the address, CSV export of the table's first 1,000 rows, and saved views
-- **Create ad** and **My ads** — create a line item, then list, pause, resume or delete your own ads
+- **Create ad** and **My ads** — create a line item, then list, pause, resume or delete your own ads, each with a small preview
 - **Advertise page** — public page with the ad formats and audience totals
 - **Authentication** — login/register, session in httpOnly cookies refreshed once on 401, protected routes, auth state hydration
 - **Who can open what** — public: feed, article pages (`/news/:id`), Advertise, Ad Demo, About, Privacy, login, register; sign-in needed: Create ad, My ads, Stats
