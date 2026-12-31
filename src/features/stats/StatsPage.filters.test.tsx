@@ -8,15 +8,16 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ANALYTICS_STATS, ANALYTICS_STATS_EXPORT } from "@/config/analytics";
+import { ANALYTICS_STATS } from "@/config/analytics";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
-import { csvBytes, csvResponse, stubDownload } from "@/test/stubDownload";
+import { stubDownload } from "@/test/stubDownload";
+import { EXPORT_NOTICE } from "./components/exportText";
 import { FILTER_TEXT } from "./components/filterText";
 import { TILE_TEXT } from "./components/MetricTiles";
 import { PAGER_TEXT } from "./components/TablePager";
 import { TABLE_TEXT } from "./components/tableText";
-import StatsPage, { EXPORT_NOTICE } from "./StatsPage";
+import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
 import { CPM_FIELD_LABELS, CPM_FILTER_TEXT } from "./utils/cpmFilter";
 
@@ -80,8 +81,6 @@ describe("StatsPage filters by value", () => {
 		mockFetch.mockReset();
 		mockFetch.mockImplementation(async (input) => {
 			const url = String(input);
-			if (url.startsWith(ANALYTICS_STATS_EXPORT))
-				return csvResponse(csvBytes(["a"]));
 			if (isDayRequest(new URL(url, "http://x"))) return Response.json([]);
 			const shown = url.includes("creativeId=nothing") ? [] : rows;
 			return new Response(JSON.stringify(statsAnswerFor(url, shown)), {
@@ -117,7 +116,7 @@ describe("StatsPage filters by value", () => {
 		expect(csvButton()).toBeEnabled();
 	});
 
-	it("asks for the file with the filters of the table", async () => {
+	it("saves the rows of the filters without a request, and its message goes with them", async () => {
 		const download = stubDownload();
 		await openPage();
 		choose(FILTER_TEXT.adapter, "adtell");
@@ -126,10 +125,8 @@ describe("StatsPage filters by value", () => {
 		await waitFor(() => expect(csvButton()).toBeEnabled());
 		fireEvent.click(csvButton());
 		await screen.findByText(EXPORT_NOTICE.done);
-		expect(filtersOf(paramsOf(ANALYTICS_STATS_EXPORT).at(-1))).toEqual({
-			adapter: "adtell",
-			cpmMin: "0",
-		});
+		expect(download.clicked).toHaveLength(1);
+		expect(rowRequests()).toHaveLength(2);
 		expect(lastFilters()).toEqual({ adapter: "adtell", cpmMin: "0" });
 
 		// A message about the previous filters does not stay under new ones

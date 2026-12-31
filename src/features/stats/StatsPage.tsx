@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SignInAgain } from "@/features/auth/SignInAgain";
-import { formatFullCount } from "@/lib/format";
 import { isSessionExpired } from "@/lib/requestError";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
-import { type StatsQuery, statsErrorMessage, statsQueryKey } from "./api";
+import { statsErrorMessage, statsQueryKey } from "./api";
 import { Controls, ExportActions } from "./components/Controls";
+import {
+	COPY_FAILED,
+	copiedText,
+	EXPORT_NOTICE,
+} from "./components/exportText";
 import { MetricTiles } from "./components/MetricTiles";
 import { PhoneFilters } from "./components/PhoneFilters";
 import { SavedViewsControls } from "./components/SavedViewsControls";
@@ -27,11 +31,10 @@ import {
 	type MetricKey,
 	type StatsTotals,
 } from "./types";
-import { rowsToCsv } from "./utils/csv";
 import { firstFullDataDay } from "./utils/dates";
 import { groupByParam, parseGroupBy } from "./utils/groupBy";
-import { BLOCK_ROWS } from "./utils/statsBlock";
-import { toggleMetricKey, visibleRows } from "./utils/summary";
+import { statsCsv } from "./utils/statsCsv";
+import { toggleMetricKey } from "./utils/summary";
 
 const PAGE_TEXT = {
 	title: "Statistics",
@@ -46,31 +49,6 @@ type Notice = { text: string; signIn?: boolean };
 const NO_NOTICE: Notice = { text: "" };
 /** All metrics are requested once, so the tiles always have totals and a toggle does not refetch. */
 const ALL_METRICS = [...METRIC_KEYS];
-
-const COPY_TEXT = {
-	done: "CSV copied to the clipboard.",
-	part: (first: number, last: number, total: number) =>
-		`Copied rows ${formatFullCount(first)}–${formatFullCount(last)} of ${formatFullCount(total)}.`,
-	failed: "The clipboard is not available here.",
-} as const;
-
-/** Names the rows when the copy is not all of them: only the loaded block can be copied. */
-function copiedText(copied: number, totalRows: number, block = 1): string {
-	if (copied >= totalRows) return COPY_TEXT.done;
-	const first = (block - 1) * BLOCK_ROWS + 1;
-	return COPY_TEXT.part(first, first + copied - 1, totalRows);
-}
-
-/** The CSV export's lines; a failure reuses the page's one message per situation. */
-export const EXPORT_NOTICE = {
-	preparing: "Preparing the CSV…",
-	done: "CSV downloaded.",
-	mayBeMore: `CSV has the first ${formatFullCount(BLOCK_ROWS)} rows; there may be more.`,
-	// The reason is a sentence of its own elsewhere; after the colon it goes on in lower case.
-	// Every reason starts with an ordinary word (`STATS_ERROR_TEXT`), never a name
-	failed: (reason: string) =>
-		`CSV not downloaded: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`,
-} as const;
 
 export default function StatsPage() {
 	useDocumentTitle(pageTitle(PAGE_TEXT.title));
@@ -119,8 +97,7 @@ export default function StatsPage() {
 	const { columns } = useColumns(rowGroupKeys, selectedMetrics, adNames);
 	// The filters on screen with the shown metrics, which are always in `METRIC_KEYS` order
 	// (`toggleMetricKey`, saved views), so equal choices give equal keys
-	const shownQuery: StatsQuery = view;
-	const filtersKey = statsQueryKey(shownQuery);
+	const filtersKey = statsQueryKey(view);
 	// Quick choices are sent together, a moment after the last one
 	const settling =
 		filtersKey !== statsQueryKey({ ...applied, metrics: selectedMetrics });
@@ -175,10 +152,13 @@ export default function StatsPage() {
 	const filtersKeyRef = useRef(filtersKey);
 	filtersKeyRef.current = filtersKey;
 	const { exportStats, exporting } = useStatsExport({
-		isCurrent: (q) => filtersKeyRef.current === statsQueryKey(q),
-		onDone: ({ rowLimitReached }) =>
+		isCurrent: (key) => filtersKeyRef.current === key,
+		onDone: ({ rows: saved, totalRows: total }) =>
 			setNotice({
-				text: rowLimitReached ? EXPORT_NOTICE.mayBeMore : EXPORT_NOTICE.done,
+				text:
+					saved.length < total
+						? EXPORT_NOTICE.part(saved.length, total)
+						: EXPORT_NOTICE.done,
 			}),
 		onFailed: (e) =>
 			setNotice({
@@ -194,13 +174,21 @@ export default function StatsPage() {
 		changeView({ metrics: v.metrics, groupBy: groupByParam(v.groupBy) });
 	}
 
-	const noMetrics = selectedMetrics.length === 0;
+	// The columns of the table, for the file and for Copy
+	const csvView = {
+		groupKeys: rowGroupKeys,
+		metrics: selectedMetrics,
+		adNames,
+	};
 	const exportCSV = () => {
 		// The aria-disabled button already ignores these presses (tested there); this guard protects
 		// any other caller, as `retryStats` does. A running export is the hook's to refuse
-		if (nothingToExport || noMetrics) return;
+		if (nothingToExport) return;
 		// The rows shown: the filters on screen are the applied ones here (`nothingToExport`)
-		if (exportStats(shownQuery)) setNotice({ text: EXPORT_NOTICE.preparing });
+		const query = { ...applied, metrics: ALL_METRICS };
+		const shown = { view: csvView, totalRows, shownKey: filtersKey };
+		if (exportStats({ query, ...shown }))
+			setNotice({ text: EXPORT_NOTICE.preparing });
 	};
 	const copyCSV = async () => {
 		// Clear first, so the same message is announced again on a second copy
@@ -208,9 +196,7 @@ export default function StatsPage() {
 		const pressedKey = filtersKey;
 		let copied = true;
 		try {
-			await navigator.clipboard.writeText(
-				rowsToCsv(visibleRows(rows, selectedMetrics)),
-			);
+			await navigator.clipboard.writeText(statsCsv(rows, csvView));
 		} catch {
 			copied = false;
 		}
@@ -218,7 +204,7 @@ export default function StatsPage() {
 		setNotice({
 			text: copied
 				? copiedText(rows.length, totalRows, data?.block)
-				: COPY_TEXT.failed,
+				: COPY_FAILED,
 		});
 	};
 
@@ -231,7 +217,6 @@ export default function StatsPage() {
 				actions={
 					<ExportActions
 						disabled={nothingToExport}
-						noMetrics={noMetrics}
 						exporting={exporting}
 						onExportCSV={exportCSV}
 						onCopyCSV={copyCSV}

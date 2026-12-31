@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageRangeLabel, toggleMetricKey, visibleRows } from "./summary";
+import { pageRangeLabel, toggleMetricKey } from "./summary";
 
 describe("pageRangeLabel", () => {
 	it("shows the rows of the current page", () => {
@@ -13,21 +13,6 @@ describe("pageRangeLabel", () => {
 
 	it("says 0 of 0 for an empty table", () => {
 		expect(pageRangeLabel(0, 25, 0)).toBe("0 of 0");
-	});
-});
-
-describe("visibleRows", () => {
-	it("drops metrics that are switched off and keeps the groups", () => {
-		const rows = [{ day: "2026-12-08", count: 3, wins: 1, cpmAvg: 2 }];
-		expect(visibleRows(rows, ["count"])).toEqual([
-			{ day: "2026-12-08", count: 3 },
-		]);
-		expect(rows[0]).toHaveProperty("wins", 1);
-	});
-
-	it("returns the same rows when every metric is shown", () => {
-		const rows = [{ count: 1 }];
-		expect(visibleRows(rows, ["count", "wins", "cpmAvg"])).toBe(rows);
 	});
 });
 

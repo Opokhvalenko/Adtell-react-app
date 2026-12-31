@@ -28,7 +28,7 @@ export type MockResponse = {
 	/** For a `Buffer` body, e.g. `image/png`. */
 	contentType?: string;
 	/**
-	 * Extra response headers, e.g. `X-Row-Limit-Reached` on the stats export. Not for the type:
+	 * Extra response headers. Not for the type:
 	 * `contentType` (or the body's own) wins over a `content-type` given here.
 	 */
 	headers?: Record<string, string>;

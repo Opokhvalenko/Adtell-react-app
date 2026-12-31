@@ -1,5 +1,5 @@
 import { formatFullCount } from "@/lib/format";
-import { METRIC_KEYS, type MetricKey, type StatRow } from "../types";
+import { METRIC_KEYS, type MetricKey } from "../types";
 
 /** "1–25 of 140": the rows shown on this page, or "0 of 0" for an empty table. */
 export function pageRangeLabel(
@@ -11,17 +11,6 @@ export function pageRangeLabel(
 	const start = Math.min(total, pageIndex * pageSize + 1);
 	const end = Math.min(total, (pageIndex + 1) * pageSize);
 	return `${formatFullCount(start)}–${formatFullCount(end)} of ${formatFullCount(total)}`;
-}
-
-/** Rows as the table shows them: metrics that are switched off are left out (for CSV export). */
-export function visibleRows(rows: StatRow[], selected: MetricKey[]): StatRow[] {
-	const hidden = METRIC_KEYS.filter((key) => !selected.includes(key));
-	if (hidden.length === 0) return rows;
-	return rows.map((row) => {
-		const copy = { ...row };
-		for (const key of hidden) delete copy[key];
-		return copy;
-	});
 }
 
 /** Switches one metric and keeps the table columns in the same order as the tiles. */

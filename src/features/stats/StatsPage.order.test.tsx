@@ -111,7 +111,7 @@ describe("StatsPage order of rows", () => {
 		},
 	);
 
-	it("Copy keeps the order of the API, as the CSV file does", async () => {
+	it("Copy keeps the order of the API, not the newest first of the table", async () => {
 		const writeText = vi.fn((_text: string) => Promise.resolve());
 		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
 		await openPage(rowsByDay(1), "1–3 of 3");

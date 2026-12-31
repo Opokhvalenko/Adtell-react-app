@@ -1,4 +1,4 @@
-import { ANALYTICS_STATS, ANALYTICS_STATS_EXPORT } from "@/config/analytics";
+import { ANALYTICS_STATS } from "@/config/analytics";
 import { apiFetch } from "@/lib/http";
 import { isRecord } from "@/lib/isRecord";
 import {
@@ -107,7 +107,7 @@ function badShape(where: string): StatsRequestError {
 	return new StatsRequestError(BAD_SHAPE);
 }
 
-/** One builder of the filters for `/stats` and the export, so both ask for the same rows. */
+/** One builder of the filters for the table and the chart, so both ask for the same events. */
 function statsParams(q: StatsQuery): URLSearchParams {
 	const params = new URLSearchParams({
 		from: q.from,
@@ -179,52 +179,7 @@ export async function fetchStatsDays(q: StatsQuery): Promise<StatsDays> {
 	return { from: q.from, to: q.to, rows };
 }
 
-/** `true` when the backend answered `limit` rows: there may be more (not certain). */
-export const ROW_LIMIT_HEADER = "x-row-limit-reached";
-/** Longer than a Render cold start; a stuck export then fails instead of keeping the button busy. */
-export const EXPORT_TIMEOUT_MS = 60_000;
-const CSV_TYPE = "text/csv";
-/** Not an HTTP status: the answer came but was not the file (shown as unavailable). */
-const NOT_A_FILE = 0;
-/** The abort reason's message; never shown (the notice says «unavailable»). */
-const TIMEOUT_TEXT = "The stats export timed out.";
-
-export type StatsExport = { blob: Blob; rowLimitReached: boolean };
-
-/**
- * The stats query as the backend's CSV file. The body is kept as bytes (`blob()`): `text()`
- * would decode it and drop the BOM Excel needs for Cyrillic. Anything but a CSV answer (an HTML
- * page if the route ever disappeared) is a failure, never a saved file.
- */
-export async function fetchStatsExport(q: StatsQuery): Promise<StatsExport> {
-	const params = statsParams(q);
-	params.set("limit", String(BLOCK_ROWS));
-	// A plain timer, not `AbortSignal.timeout`: that is missing before Safari 16, which the
-	// es2022 build still reaches. It also covers reading the body, and is cleared after it
-	const controller = new AbortController();
-	const timer = setTimeout(
-		() => controller.abort(new DOMException(TIMEOUT_TEXT, "TimeoutError")),
-		EXPORT_TIMEOUT_MS,
-	);
-	try {
-		const res = await apiFetch(
-			`${ANALYTICS_STATS_EXPORT}?${params.toString()}`,
-			{ signal: controller.signal },
-		);
-		if (!res.ok) throw new StatsRequestError(res.status);
-		const type = res.headers.get("content-type")?.toLowerCase() ?? "";
-		if (!type.startsWith(CSV_TYPE)) throw new StatsRequestError(NOT_A_FILE);
-		return {
-			blob: await res.blob(),
-			rowLimitReached:
-				res.headers.get(ROW_LIMIT_HEADER)?.toLowerCase() === "true",
-		};
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
-/** The file name: the pressed query's dates, the same scheme as the backend's. */
+/** The file name: the dates of the pressed query. */
 export function statsFileName(q: Pick<StatsQuery, "from" | "to">): string {
 	return `stats_${q.from}_${q.to}.csv`;
 }

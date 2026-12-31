@@ -5,7 +5,6 @@ import { withTimeZone } from "@/test/withTimeZone";
 import {
 	Controls,
 	type ControlsProps,
-	EXPORT_TEXT,
 	ExportActions,
 	GROUP_TEXT,
 	RETENTION_TEXT,
@@ -242,8 +241,6 @@ describe("ExportActions", () => {
 		expect(csv.querySelector("svg")).toHaveClass("size-4", "animate-spin");
 		fireEvent.click(csv);
 		expect(onExportCSV).not.toHaveBeenCalled();
-		// Busy is not a blocked export: no reason line
-		expect(csv).not.toHaveAttribute("aria-describedby");
 	});
 
 	it("while exporting keeps CSV enabled even when the rows go away, so focus stays on it", () => {
@@ -265,41 +262,6 @@ describe("ExportActions", () => {
 		expect(
 			screen.getByRole("button", { name: "Copy CSV to clipboard" }),
 		).toBeDisabled();
-	});
-
-	it("with no metric shown blocks CSV and Copy with one visible reason", () => {
-		const onExportCSV = vi.fn();
-		const onCopyCSV = vi.fn();
-		render(
-			<ExportActions
-				noMetrics
-				onExportCSV={onExportCSV}
-				onCopyCSV={onCopyCSV}
-			/>,
-		);
-		const reason = screen.getByText(EXPORT_TEXT.needsMetric);
-		expect(reason).toBeVisible();
-		for (const name of ["CSV", "Copy CSV to clipboard"]) {
-			const button = screen.getByRole("button", { name });
-			expect(button).toHaveAttribute("aria-disabled", "true");
-			expect(button).toHaveAttribute("aria-describedby", reason.id);
-			expect(button).toHaveAccessibleDescription(EXPORT_TEXT.needsMetric);
-			fireEvent.click(button);
-		}
-		expect(onExportCSV).not.toHaveBeenCalled();
-		expect(onCopyCSV).not.toHaveBeenCalled();
-	});
-
-	it("says nothing about metrics when there is nothing to export anyway", () => {
-		render(
-			<ExportActions
-				disabled
-				noMetrics
-				onExportCSV={vi.fn()}
-				onCopyCSV={vi.fn()}
-			/>,
-		);
-		expect(screen.queryByText(EXPORT_TEXT.needsMetric)).toBeNull();
 	});
 
 	it("exports and copies on a press when nothing blocks them", () => {

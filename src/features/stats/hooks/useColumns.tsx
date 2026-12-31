@@ -37,7 +37,7 @@ function hourLabel(raw: string): string {
 /** The group values that are plain text; `cpm` and `creativeId` have columns of their own. */
 type TextGroupKey = Exclude<GroupKey, "cpm" | "creativeId">;
 
-/** What each group column shows for its raw value; the raw value stays in CSV and the tooltip. */
+/** What each group column shows for its raw value; the raw value stays in the tooltip. */
 const GROUP_CELL_LABEL: Record<TextGroupKey, (raw: string) => string> = {
 	day: dayLabel,
 	hour: hourLabel,

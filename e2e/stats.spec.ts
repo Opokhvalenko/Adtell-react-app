@@ -287,7 +287,6 @@ test.describe("Stats", () => {
 				),
 			};
 		});
-		serveExport(api);
 		await page.goto("/stats");
 		const events = page.getByRole("button", {
 			name: /^Events/,
@@ -310,13 +309,11 @@ test.describe("Stats", () => {
 			.poll(() => asked().at(-1) ?? "")
 			.toContain("adapter=adtell&cpmMin=2.6&cpmMax=2.6");
 
-		const request = page.waitForRequest((r) =>
-			r.url().includes("/api/analytics/stats/export?"),
-		);
+		const download = page.waitForEvent("download");
 		await csvButton(page).click();
-		expect((await request).url()).toContain(
-			"adapter=adtell&cpmMin=2.6&cpmMax=2.6",
-		);
+		const text = await readFile(await (await download).path(), "utf8");
+		expect(text).toContain("Bid won,AdTell ad,7,7,2.60,0.018");
+		expect(text).not.toContain("No bid");
 		await expect(page.getByText("CSV downloaded.")).toBeVisible();
 
 		// A wrong price says so; that it asks for nothing is a unit test (the request would wait 400 ms)
@@ -807,29 +804,39 @@ test.describe("Stats", () => {
 	});
 });
 
-const EXPORT = "GET /api/analytics/stats/export";
 const HTTP_UNAVAILABLE = 503;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_BAD_REQUEST = 400;
 /** The message belongs to its buttons: no other line fits between them. */
 const NOTICE_GAP_PX = 12;
-/** What the backend sends: BOM, CRLF, a Cyrillic and emoji cell. */
-const CSV_FILE = Buffer.concat([
-	Buffer.from([0xef, 0xbb, 0xbf]),
-	Buffer.from(
-		"day,event,adapter,count,wins,cpmAvg\r\n2026-12-13,bidWon,адаптер🙂,3,3,1.25",
-		"utf8",
-	),
-]);
-const CSV_TYPE = "text/csv; charset=utf-8";
+const BOM = [0xef, 0xbb, 0xbf];
 
-function serveExport(api: ApiMock, rowLimitReached = "false"): void {
-	api.set(EXPORT, {
+const MANY_ROWS = Array.from({ length: 1001 }, (_, i) => ({
+	day: "2026-12-13",
+	event: "noBid",
+	adapter: `адаптер-${i + 1}`,
+	count: 1,
+	wins: 0,
+	cpmAvg: null,
+}));
+
+/** Row 1,001 on screen for so long that the page has forgotten the first thousand. */
+async function openLongOnRow1001(page: Page, api: ApiMock): Promise<void> {
+	await page.clock.install();
+	await signIn(page, api);
+	api.set(STATS, (request) => ({
 		status: HTTP_OK,
-		contentType: CSV_TYPE,
-		headers: { "X-Row-Limit-Reached": rowLimitReached },
-		body: CSV_FILE,
-	});
+		body: statsAnswerFor(request.url(), MANY_ROWS),
+	}));
+	await page.goto("/stats");
+	await expect(page.getByText("1–25 of 1,001", { exact: true })).toBeVisible();
+	await page.getByRole("combobox", { name: "Rows" }).selectOption("500");
+	const next = page.getByRole("button", { name: "Next page" });
+	await next.click();
+	await next.click();
+	await expect(shown(page, "адаптер-1001")).toBeVisible();
+	await page.clock.fastForward("06:00");
+	await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 /** «Copy CSV to clipboard» also contains «CSV»: Playwright matches names by substring. */
@@ -844,48 +851,62 @@ const exportSignIn = (page: Page) =>
 		.getByRole("button", { name: "Sign in", exact: true });
 
 test.describe("Stats CSV export", () => {
-	test("saves the backend's file byte for byte, named by the range on screen", async ({
+	test("saves the rows of the table in its words, for Excel, without a request", async ({
 		page,
 		api,
 	}) => {
 		await openStats(page, api);
-		serveExport(api);
-		const request = page.waitForRequest((r) =>
-			r.url().includes("/api/analytics/stats/export?"),
-		);
+		const asked = api.count(STATS);
 		const download = page.waitForEvent("download");
 		await csvButton(page).click();
-
-		const params = new URL((await request).url()).searchParams;
-		expect(params.get("groupBy")).toBe("day,event,adapter");
-		expect(params.get("metrics")).toBe("count,wins,cpmAvg");
-		expect(params.get("limit")).toBe("1000");
 		const file = await download;
-		expect(file.suggestedFilename()).toBe(
-			`stats_${params.get("from")}_${params.get("to")}.csv`,
+		expect(file.suggestedFilename()).toMatch(
+			/^stats_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv$/,
 		);
 		const saved = await readFile(await file.path());
-		expect(saved.equals(CSV_FILE)).toBe(true);
+		expect([...saved.subarray(0, BOM.length)]).toEqual(BOM);
+		expect(saved.subarray(BOM.length).toString("utf8").split("\r\n")).toEqual([
+			'Day (UTC),Event,Adapter,Events,Wins,"eCPM, USD","Revenue, USD"',
+			"2026-12-13,Bid won,AdTell ad,2147483647,2147483647,999.99,2147462172.164",
+			"2026-12-13,Ad failed to show,Prebid,1,0,,0.000",
+			"2026-12-13,Page view,,300,0,,0.000",
+		]);
 		await expect(page.getByText("CSV downloaded.")).toBeVisible();
+		expect(api.count(STATS)).toBe(asked);
 	});
 
-	test("says there may be more rows when the backend hit the limit", async ({
+	test("far down the table the file has the first 1,000 rows, asked for once; the button stays focused", async ({
 		page,
 		api,
 	}) => {
-		await openStats(page, api);
-		serveExport(api, "true");
+		await openLongOnRow1001(page, api);
+		const asked = api.count(STATS);
+		const release = api.hold(STATS);
+		await csvButton(page).focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByText("Preparing the CSV…")).toBeVisible();
+		await expect(csvButton(page)).toHaveAttribute("aria-disabled", "true");
+		await expect(csvButton(page)).toBeFocused();
+		// A second press while busy sends nothing
+		await page.keyboard.press("Enter");
+
 		const download = page.waitForEvent("download");
-		await csvButton(page).click();
-		await download;
+		release();
+		const text = await readFile(await (await download).path(), "utf8");
 		await expect(
-			page.getByText("CSV has the first 1,000 rows; there may be more."),
+			page.getByText("CSV has the first 1,000 of 1,001 rows."),
 		).toBeVisible();
+		await expect(csvButton(page)).not.toHaveAttribute("aria-disabled");
+		expect(api.count(STATS)).toBe(asked + 1);
+		const lines = text.split("\r\n");
+		expect(lines).toHaveLength(1001);
+		expect(lines[1]).toContain("адаптер-1,");
+		expect(lines[1000]).toContain("адаптер-1000,");
 	});
 
 	test("an outage saves no file and says so", async ({ page, api }) => {
-		await openStats(page, api);
-		api.set(EXPORT, {
+		await openLongOnRow1001(page, api);
+		api.set(STATS, {
 			status: HTTP_UNAVAILABLE,
 			body: { error: "Service Unavailable" },
 		});
@@ -902,29 +923,7 @@ test.describe("Stats CSV export", () => {
 		expect(downloaded).toBe(false);
 		await expect(exportSignIn(page)).toHaveCount(0);
 		await expect(csvButton(page)).not.toHaveAttribute("aria-disabled");
-	});
-
-	test("stays busy and focused while the file is prepared", async ({
-		page,
-		api,
-	}) => {
-		await openStats(page, api);
-		serveExport(api);
-		const release = api.hold(EXPORT);
-		await csvButton(page).focus();
-		await page.keyboard.press("Enter");
-		await expect(page.getByText("Preparing the CSV…")).toBeVisible();
-		await expect(csvButton(page)).toHaveAttribute("aria-disabled", "true");
-		await expect(csvButton(page)).toBeFocused();
-		// A second press while busy sends nothing
-		await page.keyboard.press("Enter");
-
-		const download = page.waitForEvent("download");
-		release();
-		await download;
-		await expect(page.getByText("CSV downloaded.")).toBeVisible();
-		await expect(csvButton(page)).not.toHaveAttribute("aria-disabled");
-		expect(api.count(EXPORT)).toBe(1);
+		await expect(shown(page, "адаптер-1001")).toBeVisible();
 	});
 
 	for (const size of [SMALL_PHONE, PHONE, SM_EDGE, DESKTOP]) {
@@ -957,12 +956,12 @@ async function longestNoticeKeepsPlace(
 	size: { width: number; height: number },
 ): Promise<void> {
 	await page.setViewportSize(size);
-	await openStats(page, api);
-	api.set(EXPORT, {
+	await openLongOnRow1001(page, api);
+	api.set(STATS, {
 		status: HTTP_UNAUTHORIZED,
 		body: { error: "Unauthorized" },
 	});
-	const release = api.hold(EXPORT);
+	const release = api.hold(STATS);
 	const title = page.getByRole("heading", { level: 1 });
 	const tiles = page.getByRole("group", { name: "Metrics in the table" });
 	const places = async () => [
