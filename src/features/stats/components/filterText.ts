@@ -6,8 +6,10 @@ export const FILTER_TEXT = {
 	creativeId: GROUP_LABELS.creativeId,
 	all: "All",
 	any: "Any",
+	/** The table shows names, but only the whole ID finds an ad. */
+	exactId: "Exact ID",
 	/** Beside typed text that is not applied yet. */
-	pressEnter: "Press Enter to apply.",
+	pressEnter: "Press Enter or leave the field to apply.",
 	reset: "Reset filters",
 	noMatch: "No events match these filters.",
 } as const;

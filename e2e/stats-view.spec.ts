@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { statsAnswer } from "../src/test/statsAnswer";
 import type { ApiMock } from "./fixtures";
 import { expect, signIn, test } from "./fixtures";
@@ -144,6 +144,7 @@ test.describe("Stats view in the address", () => {
 
 	for (const [device, size] of [
 		["a desktop", { width: 1280, height: 900 }],
+		["a tablet", { width: 768, height: 900 }],
 		["a phone", { width: 320, height: 640 }],
 	] as const)
 		test(`on ${device} the hint and «Reset filters» move nothing, and a press does not apply the text first`, async ({
@@ -168,7 +169,9 @@ test.describe("Stats view in the address", () => {
 			expect(await top()).toBe(start);
 			await cpmFrom(page).fill("");
 			await to.fill("3");
-			await expect(page.getByText("Press Enter to apply.")).toBeVisible();
+			await expect(
+				page.getByText("Press Enter or leave the field to apply."),
+			).toBeVisible();
 			expect(await top()).toBe(start);
 
 			// The right price is still being typed: a real press must not send it
@@ -181,6 +184,57 @@ test.describe("Stats view in the address", () => {
 			await page.goBack();
 			await expect(adapter(page)).toHaveValue("adtell");
 			await expect(to).toHaveValue("");
+		});
+
+	for (const width of [768, 1440])
+		test(`at ${width} px «Press Enter» starts under the field typed in, «Reset filters» under the first`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize({ width, height: 900 });
+			await openStats(page, api);
+			const left = async (part: Locator) =>
+				Math.round((await part.boundingBox())?.x ?? Number.NaN);
+			const textLeft = (part: Locator) =>
+				part.evaluate((el) => {
+					const range = document.createRange();
+					range.selectNodeContents(el);
+					return Math.round(range.getBoundingClientRect().x);
+				});
+			const hint = page.getByText("Press Enter or leave the field to apply.", {
+				exact: true,
+			});
+			const id = page.getByRole("textbox", { name: "Creative ID" });
+
+			await expect(id).toHaveAttribute("placeholder", "Exact ID");
+			await id.fill("ab");
+			expect(await textLeft(hint)).toBe(await left(id));
+			const reset = page.getByRole("button", { name: "Reset filters" });
+			expect(await textLeft(reset)).toBe(
+				await left(page.getByRole("combobox", { name: "Event" })),
+			);
+			await id.fill("");
+			await cpmFrom(page).fill("2");
+			expect(await textLeft(hint)).toBe(await left(cpmFrom(page)));
+
+			// The longest error is wider than both price fields: it ends where they end
+			const to = page.getByRole("textbox", { name: "CPM to" });
+			const right = async (part: Locator) => {
+				const box = await part.boundingBox();
+				return Math.round((box?.x ?? Number.NaN) + (box?.width ?? 0));
+			};
+			await cpmFrom(page).fill("abc");
+			await to.fill("x");
+			await to.press("Enter");
+			expect(await right(page.getByText(/^Not applied: .* and /))).toBe(
+				await right(to),
+			);
+
+			// The pager stands level with the first column
+			const table = page.getByRole("region", { name: "Statistics table" });
+			expect(await textLeft(page.getByText("Rows", { exact: true }))).toBe(
+				await textLeft(table.getByRole("button", { name: "Day (UTC)" })),
+			);
 		});
 
 	test("Tab from the emptied last filter goes to «Reset filters», which goes away after it", async ({

@@ -1,3 +1,4 @@
+import { statsParams } from "../api";
 import { LABELLED_ADAPTERS, LABELLED_EVENTS } from "../constants/eventNames";
 import {
 	DEFAULT_GROUP_KEYS,
@@ -109,18 +110,10 @@ export function readStatsView(search: string): StatsView {
 }
 
 function toText(view: StatsView): string {
-	const params = new URLSearchParams({
-		from: view.from,
-		to: view.to,
-		groupBy: view.groupBy,
-	});
-	if (view.metrics.length < METRIC_KEYS.length)
-		params.set("metrics", view.metrics.join(","));
-	const { event, adapter, creativeId, cpmMin, cpmMax } = view.filters;
-	const filters = { event, adapter, creativeId, cpmMin, cpmMax };
-	for (const [name, value] of Object.entries(filters)) {
-		if (value !== undefined) params.set(name, String(value));
-	}
+	const params = statsParams(view);
+	// The start columns are not named; with every column off the empty name says so
+	if (view.metrics.length === METRIC_KEYS.length) params.delete("metrics");
+	if (view.metrics.length === 0) params.set("metrics", "");
 	return params.toString();
 }
 

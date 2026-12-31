@@ -17,6 +17,7 @@ import { FILTER_TEXT } from "./components/filterText";
 import { TILE_TEXT } from "./components/MetricTiles";
 import { PAGER_TEXT } from "./components/TablePager";
 import { TABLE_TEXT } from "./components/tableText";
+import { GROUP_HEADERS } from "./constants/eventNames";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
 import { CPM_FIELD_LABELS, CPM_FILTER_TEXT } from "./utils/cpmFilter";
@@ -62,16 +63,32 @@ function typeAndLeave(label: string, value: string): void {
 }
 const textbox = (name: string) => screen.getByRole("textbox", { name });
 const csvButton = () => screen.getByRole("button", { name: "CSV" });
+/** The next answers wait, the chart's too; the call returned lets them go. */
+function holdAnswers(): () => void {
+	const answer = mockFetch.getMockImplementation();
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	mockFetch.mockImplementation(async (input, init) => {
+		if (String(input).startsWith(ANALYTICS_STATS)) await held;
+		return answer?.(input, init) ?? Response.error();
+	});
+	return release;
+}
 const settle = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 
-async function openPage(): Promise<void> {
+function renderPage(search = ""): void {
 	render(
 		<QueryClientProvider client={new QueryClient()}>
-			<MemoryRouter>
+			<MemoryRouter initialEntries={[`/stats${search}`]}>
 				<StatsPage />
 			</MemoryRouter>
 		</QueryClientProvider>,
 	);
+}
+async function openPage(): Promise<void> {
+	renderPage();
 	await screen.findByText("1–25 of 40");
 }
 
@@ -184,9 +201,32 @@ describe("StatsPage filters by value", () => {
 		expect(
 			screen.getByRole("combobox", { name: FILTER_TEXT.event }),
 		).toHaveFocus();
-		// Until the new rows come the old answer keeps its true words
+		await screen.findByText("1–25 of 40");
+	});
+
+	it("until the rows without filters come, the empty answer keeps its true words", async () => {
+		renderPage("?creativeId=nothing");
+		await waitFor(() =>
+			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(6),
+		);
+		const release = holdAnswers();
+		typeAndLeave(FILTER_TEXT.creativeId, "");
+		await waitFor(() => expect(rowRequests()).toHaveLength(2));
 		expect(screen.queryByText(TABLE_TEXT.empty)).toBeNull();
 		expect(screen.queryByText(TILE_TEXT.noEvents)).toBeNull();
+		release();
 		await screen.findByText("1–25 of 40");
+	});
+
+	it("the columns follow the grouping of the rows on screen, not the one on its way", async () => {
+		await openPage();
+		const release = holdAnswers();
+		const hourColumn = () =>
+			screen.queryByRole("columnheader", { name: GROUP_HEADERS.hour });
+		fireEvent.click(screen.getByRole("button", { name: "Hour" }));
+		await waitFor(() => expect(rowRequests()).toHaveLength(2));
+		expect(hourColumn()).toBeNull();
+		release();
+		await waitFor(() => expect(hourColumn()).toBeVisible());
 	});
 });

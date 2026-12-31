@@ -107,8 +107,8 @@ function badShape(where: string): StatsRequestError {
 	return new StatsRequestError(BAD_SHAPE);
 }
 
-/** One builder of the filters for the table and the chart, so both ask for the same events. */
-function statsParams(q: StatsQuery): URLSearchParams {
+/** One builder for the table, the chart and the page's address, so a filter is in all of them. */
+export function statsParams(q: StatsQuery): URLSearchParams {
 	const params = new URLSearchParams({
 		from: q.from,
 		to: q.to,

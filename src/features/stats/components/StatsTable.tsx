@@ -174,7 +174,7 @@ export function StatsTable({
 			{!sortable && (
 				<p
 					id={sortHintId}
-					className="border-b border-border px-3 py-2 text-xs text-muted"
+					className="border-b border-border px-3 py-2 text-xs text-muted sm:px-2 lg:px-3"
 				>
 					{TABLE_TEXT.tooManyToSort}
 				</p>

@@ -247,6 +247,36 @@ describe("StatsPage view in the address", () => {
 		expect(reset).not.toBeInTheDocument();
 	});
 
+	it("Back that takes the last filter away leaves the focus on «Reset filters»", async () => {
+		const router = await openPage();
+		choose(FILTER_TEXT.adapter, "adtell");
+		const reset = button(FILTER_TEXT.reset);
+		act(() => reset.focus());
+		await goBack(router);
+		expect(router.state.location.search).toBe("");
+		expect(reset).toHaveFocus();
+		act(() => list(FILTER_TEXT.event).focus());
+		expect(reset).not.toBeInTheDocument();
+	});
+
+	it("plain /stats opened again after UTC midnight shows the new days", async () => {
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: new Date("2026-12-31T23:59:00Z"),
+		});
+		try {
+			const router = await openPage();
+			vi.setSystemTime(new Date("2027-01-01T00:01:00Z"));
+			await act(() => router.navigate("/stats"));
+			await waitFor(() => expect(rowRequests()).toHaveLength(2));
+			const asked = rowRequests().at(-1)?.searchParams;
+			expect(asked?.get("from")).toBe("2026-12-30");
+			expect(asked?.get("to")).toBe("2027-01-01");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("deleted days with a filter are called deleted, not filtered out", async () => {
 		await openPage("?from=2020-01-01&to=2020-01-02&event=bidWon");
 		// The table and the chart

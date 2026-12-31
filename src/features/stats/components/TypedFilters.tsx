@@ -24,6 +24,7 @@ const CPM_FIELDS: readonly CpmField[] = ["from", "to"];
 type TextFilterProps = {
 	label: string;
 	value: string;
+	placeholder?: string;
 	onType: (text: string) => void;
 	/** Enter, or leaving the field: a request per letter would hit the rate limit. */
 	onApply: () => void;
@@ -49,7 +50,7 @@ function TextFilter(props: TextFilterProps) {
 			<input
 				className={cn(FIELD, invalid && "border-danger")}
 				value={value}
-				placeholder={FILTER_TEXT.any}
+				placeholder={props.placeholder ?? FILTER_TEXT.any}
 				autoComplete="off"
 				spellCheck={false}
 				inputMode={props.inputMode}
@@ -101,22 +102,33 @@ type FiltersLineProps = {
 	/** «Press Enter» or an error. */
 	message?: string;
 	isError: boolean;
+	/** From `md`, where the fields are one row: the columns the words stand under. */
+	place: string;
 	/** Missing when there is nothing to reset. */
 	onReset?: () => void;
 	resetRef: Ref<HTMLButtonElement>;
+	onResetFocus: () => void;
 	onResetBlur: (e: FocusEvent) => void;
 };
+
+/** Under the field the words are about; an error is too long for that and ends under the last one. */
+const LINE_PLACE = {
+	creativeId: "md:col-start-3 md:col-span-3",
+	cpm: "md:col-start-4 md:col-span-2",
+	error: "md:col-start-2 md:col-span-4 md:text-right",
+} as const;
 
 /** The line under the fields. It keeps its height, so no text or button moves the table. */
 function FiltersLine(props: FiltersLineProps) {
 	const { id, message, isError, onReset } = props;
 	return (
 		// Three lines on a phone, where the longest message wraps beside the button
-		<div className="col-span-full -mt-2 flex min-h-13 items-start justify-between gap-3 text-xs md:min-h-6 md:flex-row-reverse pointer-coarse:mt-0 md:pointer-coarse:min-h-8">
+		<div className="col-span-full -mt-2 flex min-h-13 items-start justify-between gap-3 text-xs md:grid md:min-h-6 md:grid-cols-5 pointer-coarse:mt-0 md:pointer-coarse:min-h-8">
 			<p
 				id={id}
 				className={cn(
-					"min-w-0 pt-1 pointer-coarse:pt-0 md:text-right",
+					"min-w-0 pt-1 pointer-coarse:pt-0 md:row-start-1",
+					props.place,
 					isError ? "text-danger" : "text-muted",
 				)}
 			>
@@ -129,8 +141,9 @@ function FiltersLine(props: FiltersLineProps) {
 				<ResetFilters
 					ref={props.resetRef}
 					onReset={onReset}
+					onFocus={props.onResetFocus}
 					onBlur={props.onResetBlur}
-					className="pointer-coarse:-mt-3"
+					className="md:col-start-1 md:row-start-1 md:justify-self-start pointer-coarse:-mt-3"
 				/>
 			)}
 		</div>
@@ -189,12 +202,16 @@ export function TypedFilters(props: TypedFiltersProps) {
 	const isLineAbout = (field: CpmField) =>
 		problem ? isWrong(field) : cpmWaits || !idWaits;
 
+	const waitingPlace = idWaits ? "creativeId" : "cpm";
+	const linePlace = problem ? "error" : waitingPlace;
+
 	return (
 		<>
 			<div className="col-span-2 md:col-span-1">
 				<TextFilter
 					label={FILTER_TEXT.creativeId}
 					value={creativeId}
+					placeholder={FILTER_TEXT.exactId}
 					describedBy={idWaits && !problem ? lineId : undefined}
 					// Not `maxLength`: it counts an emoji as two and would cut a stored ID
 					onType={(text) =>
@@ -226,7 +243,9 @@ export function TypedFilters(props: TypedFiltersProps) {
 				message={problem?.error ?? hint}
 				isError={Boolean(problem)}
 				onReset={canReset ? onReset : undefined}
+				place={LINE_PLACE[linePlace]}
 				resetRef={resetRef}
+				onResetFocus={() => setResetFocused(true)}
 				onResetBlur={leaveReset}
 			/>
 		</>
