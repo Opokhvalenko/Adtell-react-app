@@ -164,6 +164,11 @@ describe("AdvertisePage", () => {
 		]);
 		expect(screen.getByText("3 Dec – 9 Dec 2026")).toBeInTheDocument();
 		expect(
+			screen.getByText(
+				"One auction fills several ad slots, so there can be more wins than auctions.",
+			),
+		).toBeInTheDocument();
+		expect(
 			screen.getByText(ADVERTISE_TEXT.audienceSub, { exact: false }),
 		).toBeInTheDocument();
 	});
@@ -407,6 +412,10 @@ describe("AdvertisePage", () => {
 		expect(steps).toHaveTextContent(
 			"On the news pages, About, Advertise and Ad Demo, a Prebid auction runs between the bidders and your line item.",
 		);
+		expect(steps).toHaveTextContent(
+			"The winner showsAn AdTell ad wins its slot first; otherwise another bidder's bid shows. Wins and CPM land in Stats.",
+		);
+		expect(document.body).not.toHaveTextContent(/best bid|highest bid/i);
 		expect(document.body).not.toHaveTextContent("Every page view");
 		expect(document.body).not.toHaveTextContent("for every view");
 	});

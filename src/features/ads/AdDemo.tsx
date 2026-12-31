@@ -1,4 +1,4 @@
-import { Info, Play, RefreshCw, RotateCw } from "lucide-react";
+import { Info, Play, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -16,7 +16,6 @@ export const AD_DEMO_TEXT = {
 	runAgain: "Run again",
 	initializing: "Initializing…",
 	reload: "Reload page",
-	refresh: "Refresh",
 	loadFailed: "The ad module did not load. Reload the page to try again.",
 	runFailed: "The auction did not finish. Try again.",
 	slotsNote:
@@ -55,19 +54,19 @@ export default function AdDemo() {
 	const ready = moduleState === "ready";
 	const [runError, setRunError] = useState<string | null>(null);
 	/**
-	 * One auction at a time: a double click must not start two. The buttons get `aria-disabled`
+	 * One auction at a time: a double click must not start two. The button gets `aria-disabled`
 	 * meanwhile, not `disabled`: a disabled button drops the keyboard focus.
 	 */
 	const [busy, setBusy] = useState(false);
 	const error = moduleState === "failed" ? AD_DEMO_TEXT.loadFailed : runError;
 
-	const run = async (action: "requestAndDisplay" | "refreshAds") => {
+	const runAgain = async () => {
 		if (busy) return;
 		setBusy(true);
 		setRunError(null);
 		try {
 			const ads = await import("virtual:ads-module");
-			await ads[action]?.();
+			await ads.requestAndDisplay?.();
 		} catch (e: unknown) {
 			// Shown in the page instead of an unhandled rejection, and reported like a failed load
 			reportError(e, { where: "AdDemo:run" });
@@ -83,35 +82,22 @@ export default function AdDemo() {
 				title={AD_DEMO_TEXT.title}
 				description={AD_DEMO_TEXT.description}
 				actions={
-					<>
-						{moduleState === "failed" ? (
-							<Button
-								variant="primary"
-								onClick={() => window.location.reload()}
-							>
-								<RotateCw aria-hidden="true" className="size-4" />
-								{AD_DEMO_TEXT.reload}
-							</Button>
-						) : (
-							<Button
-								variant="primary"
-								disabled={!ready}
-								aria-disabled={busy || undefined}
-								onClick={() => run("requestAndDisplay")}
-							>
-								<Play aria-hidden="true" className="size-4" />
-								{ready ? AD_DEMO_TEXT.runAgain : AD_DEMO_TEXT.initializing}
-							</Button>
-						)}
+					moduleState === "failed" ? (
+						<Button variant="primary" onClick={() => window.location.reload()}>
+							<RotateCw aria-hidden="true" className="size-4" />
+							{AD_DEMO_TEXT.reload}
+						</Button>
+					) : (
 						<Button
+							variant="primary"
 							disabled={!ready}
 							aria-disabled={busy || undefined}
-							onClick={() => run("refreshAds")}
+							onClick={runAgain}
 						>
-							<RefreshCw aria-hidden="true" className="size-4" />
-							{AD_DEMO_TEXT.refresh}
+							<Play aria-hidden="true" className="size-4" />
+							{ready ? AD_DEMO_TEXT.runAgain : AD_DEMO_TEXT.initializing}
 						</Button>
-					</>
+					)
 				}
 			/>
 

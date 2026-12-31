@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it } from "vitest";
 import { RIGHT_SLOT_ID } from "@/components/ads/placements";
@@ -39,6 +39,19 @@ const bidderRow = (name: string) => {
 	return tr;
 };
 
+/** Opens the log that has one event; jsdom does not fire `toggle` itself. */
+function openLog() {
+	fireEvent.click(screen.getByRole("button", { name: AUCTION_TEXT.showLog }));
+	const row = screen.getByRole("listitem");
+	const details = row.querySelector("details");
+	if (!details) throw new Error("no details in the row");
+	const toggle = (open: boolean) => {
+		details.open = open;
+		fireEvent(details, new Event("toggle"));
+	};
+	return { row, toggle };
+}
+
 describe("AuctionStats", () => {
 	it("shows the newest bids first and says how many are hidden", () => {
 		render(<AuctionStats />);
@@ -65,6 +78,49 @@ describe("AuctionStats", () => {
 		);
 		expect(screen.getAllByRole("listitem")).toHaveLength(2);
 	});
+
+	it("the log says each event in words and holds its JSON only while the line is open", () => {
+		render(<AuctionStats />);
+		emit("hb:bidResponse", "adtelligent", 5, RIGHT_SLOT_ID, "auction-42");
+		const { row, toggle } = openLog();
+		expect(row).toHaveTextContent(
+			/^\d{2}:\d{2}:\d{2} · Adtelligent bid 5\.00 USD for the 300×250 box$/,
+		);
+		toggle(true);
+		expect(row).toHaveTextContent('"auctionId": "auction-42"');
+		toggle(false);
+		expect(row).not.toHaveTextContent("auction-42");
+	});
+
+	it("an unknown event shows its name; a payload that contains itself does not break the page", () => {
+		render(<AuctionStats />);
+		const looped: Record<string, unknown> = { adUnitCode: "ad-top" };
+		looped.self = looped;
+		act(() => {
+			window.dispatchEvent(
+				new CustomEvent("ads:prebid", {
+					detail: { ts: 1, type: "hb:somethingNew", payload: looped },
+				}),
+			);
+		});
+		const { row, toggle } = openLog();
+		expect(row).toHaveTextContent(/· hb:somethingNew$/);
+		toggle(true);
+		expect(row).toHaveTextContent("[Circular]");
+	});
+
+	it.each([undefined, null, 7, {}])(
+		"an event whose type is not a text (%s) does not break the open log",
+		(type) => {
+			render(<AuctionStats />);
+			act(() => {
+				window.dispatchEvent(
+					new CustomEvent("ads:prebid", { detail: { ts: "?", type } }),
+				);
+			});
+			expect(openLog().row).toHaveTextContent(/· Unknown event$/);
+		},
+	);
 
 	it("ignores an event without a payload", () => {
 		render(<AuctionStats />);

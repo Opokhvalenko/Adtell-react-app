@@ -1,4 +1,6 @@
 import {
+	HOUSE_BOTTOM_SLOT_ID,
+	HOUSE_TOP_SLOT_ID,
 	INLINE_SLOT_ID,
 	LEFT_SLOT_ID,
 	RIGHT_SLOT_ID,
@@ -18,6 +20,8 @@ const SLOT_NAMES: ReadonlyMap<string, string> = new Map([
 	[RIGHT_SLOT_ID, "300×250 box"],
 	[LEFT_SLOT_ID, "Left box"],
 	[INLINE_SLOT_ID, "In-feed box"],
+	[HOUSE_TOP_SLOT_ID, "Top house ad"],
+	[HOUSE_BOTTOM_SLOT_ID, "Bottom house ad"],
 ]);
 
 const BIDDER_NAMES: ReadonlyMap<string, string> = new Map([
