@@ -166,9 +166,9 @@ describe("StatsPage filters by value", () => {
 			await within(table).findByText(FILTER_TEXT.noMatch, { exact: false }),
 		).toBeVisible();
 		expect(screen.queryByText(TABLE_TEXT.empty)).toBeNull();
-		// The table, three tiles and the chart
+		// The table, four tiles and the chart
 		await waitFor(() =>
-			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(5),
+			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(6),
 		);
 		const events = screen.getByRole("button", {
 			name: /^Events/,

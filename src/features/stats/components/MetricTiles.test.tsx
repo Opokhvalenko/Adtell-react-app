@@ -106,6 +106,41 @@ describe("MetricTiles", () => {
 	});
 });
 
+describe("the revenue tile", () => {
+	const tile = () => screen.getByText("Revenue, USD").parentElement;
+	const show = (props: Partial<Parameters<typeof MetricTiles>[0]> = {}) =>
+		render(
+			<MetricTiles
+				meta={METRICS}
+				summary={{ count: 5000, wins: 2000, cpmAvg: 1.5 }}
+				selected={[]}
+				toggle={() => {}}
+				{...props}
+			/>,
+		);
+
+	it("shows what the wins cost and is not a switch", () => {
+		show();
+		expect(tile()).toHaveTextContent("3.000");
+		expect(tile()).toHaveTextContent(TILE_TEXT.always);
+		expect(screen.queryByRole("button", { name: /Revenue/ })).toBeNull();
+	});
+
+	it("without wins is 0.000 and says why", () => {
+		show({ summary: { count: 3, wins: 0, cpmAvg: null } });
+		expect(tile()).toHaveTextContent("0.000");
+		expect(tile()).toHaveTextContent(TILE_TEXT.noWins);
+	});
+
+	it.each([{ isLoading: true }, { isError: true }])(
+		"a dash and no reason with %o",
+		(state) => {
+			show({ ...state, summary: { count: 0, wins: 0, cpmAvg: null } });
+			expect(tile()).toHaveTextContent(`Revenue, USD—${TILE_TEXT.always}`);
+		},
+	);
+});
+
 describe("emptyHint", () => {
 	it.each([
 		["count", { count: 0, wins: 0, cpmAvg: null }, TILE_TEXT.noEvents],

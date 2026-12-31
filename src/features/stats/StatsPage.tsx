@@ -13,6 +13,7 @@ import { StatsChart } from "./components/StatsChart";
 import { StatsTable } from "./components/StatsTable";
 import { ValueFilters } from "./components/ValueFilters";
 import { METRICS } from "./constants/metrics";
+import { useAdNames } from "./hooks/useAdNames";
 import { useColumns } from "./hooks/useColumns";
 import { useFiltersReset } from "./hooks/useFiltersReset";
 import { useStatsExport } from "./hooks/useStatsExport";
@@ -113,7 +114,8 @@ export default function StatsPage() {
 	const rowsGroupBy = data?.groupBy ?? applied.groupBy;
 	const rowGroupKeys = useMemo(() => parseGroupBy(rowsGroupBy), [rowsGroupBy]);
 	const rowsFiltered = countFilters(data?.filters ?? {}) > 0;
-	const { columns } = useColumns(rowGroupKeys, selectedMetrics);
+	const adNames = useAdNames(applied.groupBy.includes("creativeId"));
+	const { columns } = useColumns(rowGroupKeys, selectedMetrics, adNames);
 	// The filters on screen with the shown metrics, which are always in `METRIC_KEYS` order
 	// (`toggleMetricKey`, saved views), so equal choices give equal keys
 	const shownQuery: StatsQuery = view;

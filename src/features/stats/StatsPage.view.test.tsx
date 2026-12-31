@@ -253,7 +253,7 @@ describe("StatsPage view in the address", () => {
 		await waitFor(() =>
 			expect(screen.getAllByText(RETENTION_TEXT.deleted)).toHaveLength(2),
 		);
-		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(3);
+		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(4);
 		expect(screen.queryByText(FILTER_TEXT.noMatch)).toBeNull();
 		// The one under the fields
 		expect(

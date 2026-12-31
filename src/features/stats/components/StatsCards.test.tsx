@@ -137,12 +137,42 @@ describe("Stats rows on a phone", () => {
 			"Events: 1,234",
 			"Wins: 7",
 			"eCPM, USD: —",
+			"Revenue, USD: —",
 		]);
 	});
 
-	it("shows only the chosen groups and numbers", () => {
-		render(<Rows groupKeys={["event"]} metrics={[]} data={[row("a", 1)]} />);
-		expect(linesOf(cards()[0])).toEqual(["Event: Bid won"]);
+	it("shows only the chosen groups and numbers, and always the revenue", () => {
+		const data = [{ event: "bidWon", count: 2000, wins: 2000, cpmAvg: 1.5 }];
+		render(<Rows groupKeys={["event"]} metrics={[]} data={data} />);
+		expect(linesOf(cards()[0])).toEqual([
+			"Event: Bid won",
+			"Revenue, USD: 3.000",
+		]);
+	});
+
+	it("sorts the revenue from the largest", () => {
+		const paid = (creativeId: string, wins: number, cpmAvg: number | null) => ({
+			creativeId,
+			wins,
+			cpmAvg,
+		});
+		render(
+			<Rows
+				groupKeys={["creativeId"]}
+				metrics={[]}
+				data={[
+					paid("many", 1000, 1),
+					paid("none", 0, null),
+					paid("dear", 10, 500),
+				]}
+			/>,
+		);
+		sortBy("Revenue, USD");
+		expect(cards().map((card) => linesOf(card)[0])).toEqual([
+			"Creative ID: dear",
+			"Creative ID: many",
+			"Creative ID: none",
+		]);
 	});
 
 	it("sorts numbers from the largest, text from A, and back to the given order", () => {

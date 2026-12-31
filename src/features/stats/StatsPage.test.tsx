@@ -1614,12 +1614,13 @@ describe("StatsPage slices", () => {
 				"Events",
 				"Wins",
 				"eCPM, USD",
+				"Revenue, USD",
 			]),
 		);
 		expect(
 			within(tableBody())
 				.getAllByRole("cell")
 				.map((c) => c.textContent),
-		).toEqual(["2.60", "7", "7", "2.60"]);
+		).toEqual(["2.60", "7", "7", "2.60", "0.018"]);
 	});
 });

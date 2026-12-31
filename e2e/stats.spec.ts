@@ -587,7 +587,7 @@ test.describe("Stats", () => {
 			await expect(shown(page, "adapter-25")).toBeInViewport();
 
 			const headers = frame(page).getByRole("columnheader");
-			await expect(headers).toHaveCount(6);
+			await expect(headers).toHaveCount(7);
 			const looks = await headers.evaluateAll((cells) =>
 				cells.map((cell) => {
 					const box = cell.getBoundingClientRect();
@@ -624,12 +624,28 @@ test.describe("Stats", () => {
 		api,
 	}) => {
 		await page.setViewportSize(TABLET);
-		await openStats(page, api);
+		await signIn(page, api);
+		const row = { day: "2026-12-13", event: "adRenderFailed" };
+		api.set(STATS, {
+			status: HTTP_OK,
+			body: statsAnswer([
+				{ ...row, adapter: "adtell", count: 99_999, wins: 99_999, cpmAvg: 10 },
+			]),
+		});
+		await page.goto("/stats");
 		const headers = frame(page).getByRole("columnheader");
-		await expect(headers).toHaveCount(6);
+		await expect(headers).toHaveCount(7);
 		// `useInnerText`: as drawn, so an upper-case style would show here
 		await expect(headers).toHaveText(
-			["Day (UTC)", "Event", "Adapter", "Events", "Wins", "eCPM, USD"],
+			[
+				"Day (UTC)",
+				"Event",
+				"Adapter",
+				"Events",
+				"Wins",
+				"eCPM, USD",
+				"Revenue, USD",
+			],
 			{ useInnerText: true },
 		);
 		const lines = await headers.getByRole("button").evaluateAll((buttons) =>
@@ -639,7 +655,7 @@ test.describe("Stats", () => {
 				return range.getClientRects().length;
 			}),
 		);
-		expect(lines).toEqual([1, 1, 1, 1, 1, 1]);
+		expect(lines).toEqual([1, 1, 1, 1, 1, 1, 1]);
 		expect((await overflow(page)).frameOverflow).toBeLessThanOrEqual(0);
 	});
 
@@ -650,7 +666,7 @@ test.describe("Stats", () => {
 		await page.setViewportSize(DESKTOP);
 		await openStats(page, api);
 		const buttons = frame(page).getByRole("columnheader").getByRole("button");
-		await expect(buttons).toHaveCount(6);
+		await expect(buttons).toHaveCount(7);
 		for (const button of await buttons.all()) {
 			const box = await button.boundingBox();
 			expect(box?.width).toBeGreaterThanOrEqual(MOUSE_TARGET_PX);
@@ -1068,10 +1084,11 @@ test.describe("Stats saved views", () => {
 		await expect
 			.poll(() => api.calls.filter((c) => c.startsWith(STATS)).at(-1) ?? "")
 			.toContain("groupBy=day&");
-		// The view's columns only: Day, and the count metric
+		// The view's columns only: Day, the count metric and the revenue every view has
 		await expect(page.getByRole("columnheader")).toHaveText([
 			"Day (UTC)",
 			"Events",
+			"Revenue, USD",
 		]);
 		await expect(viewName(page)).toHaveValue("Days only");
 

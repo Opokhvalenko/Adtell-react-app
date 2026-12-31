@@ -110,6 +110,8 @@ function defaultMocks(): Map<string, MockEntry> {
 		["POST /api/analytics/events", { status: 204 }],
 		// The Stats chart: no events unless a test sets some
 		[STATS_BY_DAY, { status: 200, body: [] }],
+		// Stats asks for it to name the reader's own ads
+		["GET /api/adserver/line-items", { status: 200, body: { items: [] } }],
 		["GET /api/analytics/summary", { status: 200, body: AUDIENCE_SUMMARY }],
 	]);
 }

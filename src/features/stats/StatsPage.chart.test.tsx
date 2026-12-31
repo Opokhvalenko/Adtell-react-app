@@ -273,6 +273,6 @@ describe("StatsPage with every date already deleted", () => {
 		expect(within(chart()).getByText(RETENTION_TEXT.deleted)).toBeVisible();
 		expect(screen.queryByText(TABLE_TEXT.empty)).toBeNull();
 		expect(screen.queryByText(CHART_TEXT.empty)).toBeNull();
-		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(3);
+		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(4);
 	});
 });

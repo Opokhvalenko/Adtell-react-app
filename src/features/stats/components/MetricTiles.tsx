@@ -1,13 +1,21 @@
 import { Check } from "lucide-react";
-import { STAT_TILE_FRAME, StatTileText } from "@/components/ui/StatTile";
+import {
+	STAT_TILE_FRAME,
+	StatTile,
+	StatTileText,
+} from "@/components/ui/StatTile";
 import { cn } from "@/lib/cn";
+import { REVENUE, REVENUE_KEY } from "../constants/metrics";
 import { METRIC_KEYS, type MetricKey, type StatsTotals } from "../types";
+import { revenueOf } from "../utils/revenue";
 import { FILTER_TEXT } from "./filterText";
 
 export const TILE_TEXT = {
 	group: "Metrics in the table",
 	shown: "Shown in table",
 	hidden: "Not in table",
+	/** Revenue cannot be switched off. */
+	always: "Always in table",
 	noEvents: "No events in this range",
 	/** The chart and the table below say why in full. */
 	deleted: "Already deleted",
@@ -16,7 +24,7 @@ export const TILE_TEXT = {
 
 /** Why a tile shows 0 or —, so an empty range does not read as an error. */
 export function emptyHint(
-	key: MetricKey,
+	key: MetricKey | typeof REVENUE_KEY,
 	summary: StatsTotals,
 	{ allDeleted = false, filtered = false } = {},
 ): string | null {
@@ -42,7 +50,7 @@ type Props = {
 	filtered?: boolean;
 };
 
-/** Totals for the range (always shown); each tile is also the switch for its table column (Plausible-style). */
+/** Totals for the range; each tile but the revenue is also the switch for its table column (Plausible-style). */
 export function MetricTiles({
 	meta,
 	summary,
@@ -53,16 +61,16 @@ export function MetricTiles({
 	allDeleted,
 	filtered,
 }: Props) {
+	const unknown = isLoading || isError;
+	const hintOf = (key: Parameters<typeof emptyHint>[0]) =>
+		unknown ? null : emptyHint(key, summary, { allDeleted, filtered });
+	const revenue = unknown ? null : revenueOf(summary);
 	return (
-		<fieldset className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
+		<fieldset className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
 			<legend className="sr-only">{TILE_TEXT.group}</legend>
 			{METRIC_KEYS.map((key) => {
 				const active = selected.includes(key);
 				const value = summary[key];
-				const unknown = isLoading || isError;
-				const hint = unknown
-					? null
-					: emptyHint(key, summary, { allDeleted, filtered });
 				return (
 					<button
 						key={key}
@@ -71,8 +79,6 @@ export function MetricTiles({
 						onClick={() => toggle(key)}
 						className={cn(
 							STAT_TILE_FRAME,
-							// A 320 px phone: «999,999» and «1000.00» need the room
-							"max-[22rem]:px-1.5",
 							"border-border transition-colors duration-150",
 							"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page",
 							active ? "bg-surface" : "bg-surface-2/50 hover:bg-surface",
@@ -81,20 +87,25 @@ export function MetricTiles({
 						<StatTileText
 							label={meta[key].label}
 							value={unknown || value == null ? "—" : meta[key].short(value)}
-							hint={hint}
+							hint={hintOf(key)}
 						/>
 						{/* The state is already in aria-pressed; this line is for sighted users */}
-						<span
-							aria-hidden="true"
-							// Two lines on a phone, where the longer text wraps: a press must not move the page
-							className="mt-1 block min-h-8 text-xs text-muted sm:min-h-4"
-						>
+						<span aria-hidden="true" className="mt-1 block text-xs text-muted">
 							{active && <Check className="mr-1 inline size-3.5" />}
 							{active ? TILE_TEXT.shown : TILE_TEXT.hidden}
 						</span>
 					</button>
 				);
 			})}
+			<StatTile
+				label={REVENUE.label}
+				value={revenue === null ? "—" : REVENUE.short(revenue)}
+				hint={hintOf(REVENUE_KEY)}
+			>
+				<span className="mt-1 block text-xs text-muted">
+					{TILE_TEXT.always}
+				</span>
+			</StatTile>
 		</fieldset>
 	);
 }

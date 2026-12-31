@@ -11,6 +11,7 @@ import {
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { REVENUE_KEY } from "../constants/metrics";
 import { useScrollToTop } from "../hooks/useScrollToTop";
 import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
 import { BLOCK_ROWS, pageInBlock } from "../utils/statsBlock";
@@ -112,8 +113,11 @@ export function StatsTable({
 	// Cleared, not only ignored: it must not come back with the next short answer
 	if (!sortable && sorting.length > 0) setSorting([]);
 
+	// The library sorts again only for new `data`: names that come later change the order too
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new array for new columns
+	const rows = useMemo(() => [...data], [data, columns]);
 	const table = useReactTable({
-		data,
+		data: rows,
 		columns,
 		state: {
 			pagination: { pageIndex: pageInBlock(pageIndex, pageSize), pageSize },
@@ -135,12 +139,12 @@ export function StatsTable({
 	);
 
 	const metricIds = useMemo(
-		() => new Set<string>(selectedMetrics),
+		() => new Set<string>([...selectedMetrics, REVENUE_KEY]),
 		[selectedMetrics],
 	);
 	const numberIds = useMemo(
-		() => new Set<string>([...selectedMetrics, PRICE_COLUMN]),
-		[selectedMetrics],
+		() => new Set<string>([...metricIds, PRICE_COLUMN]),
+		[metricIds],
 	);
 	/** The phone's list names only the column: numbers go from the largest, text from A. */
 	const phoneSort = (id: string): ColumnSort => ({
@@ -235,7 +239,7 @@ export function StatsTable({
 											>
 												<div
 													className={[
-														"flex items-center px-3 py-1",
+														"flex items-center px-2 py-1 lg:px-3",
 														isNumber ? "justify-end" : "justify-between",
 													].join(" ")}
 												>
@@ -294,7 +298,7 @@ export function StatsTable({
 												<td
 													key={cell.id}
 													className={[
-														"whitespace-nowrap border-t border-border px-3 py-2.5 align-top text-fg in-[tr:first-child]:border-t-0",
+														"whitespace-nowrap border-t border-border px-2 py-2.5 align-top lg:px-3 text-fg in-[tr:first-child]:border-t-0",
 														isNumber ? "text-right tabular-nums" : "",
 													].join(" ")}
 												>

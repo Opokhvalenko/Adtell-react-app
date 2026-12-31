@@ -11,9 +11,11 @@ import {
 	GROUP_HEADERS,
 	NO_VALUE,
 } from "../constants/eventNames";
-import { METRICS } from "../constants/metrics";
+import { METRICS, REVENUE, REVENUE_KEY } from "../constants/metrics";
 import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
 import { formatUtcHour } from "../utils/dates";
+import { revenueOf } from "../utils/revenue";
+import { type AdNames, NO_NAMES } from "./useAdNames";
 
 const column = createColumnHelper<StatRow>();
 /** Labels sort the same for every visitor, whatever the browser language. */
@@ -32,8 +34,8 @@ function hourLabel(raw: string): string {
 	return formatUtcHour(raw) ?? raw;
 }
 
-/** The group values that are text; `cpm` is a number and has its own column. */
-type TextGroupKey = Exclude<GroupKey, "cpm">;
+/** The group values that are plain text; `cpm` and `creativeId` have columns of their own. */
+type TextGroupKey = Exclude<GroupKey, "cpm" | "creativeId">;
 
 /** What each group column shows for its raw value; the raw value stays in CSV and the tooltip. */
 const GROUP_CELL_LABEL: Record<TextGroupKey, (raw: string) => string> = {
@@ -41,7 +43,6 @@ const GROUP_CELL_LABEL: Record<TextGroupKey, (raw: string) => string> = {
 	hour: hourLabel,
 	event: eventLabel,
 	adapter: adapterLabel,
-	creativeId: (raw) => raw || NO_VALUE,
 };
 /** Dates sort by their text (ISO); labels would put "1 Jan" before "9 Dec". */
 const DATE_KEYS: readonly GroupKey[] = ["day", "hour"];
@@ -74,8 +75,50 @@ function cpmColumn(): ColumnDef<StatRow, StatCell> {
 	});
 }
 
-function groupColumn(key: GroupKey): ColumnDef<StatRow, StatCell> {
+/** The ID, under the name when the ad is the visitor's own; sorted by what is read first. */
+function creativeColumn(names: AdNames): ColumnDef<StatRow, StatCell> {
+	return column.accessor((r): StatCell => r.creativeId ?? "", {
+		id: "creativeId",
+		header: GROUP_HEADERS.creativeId,
+		cell: (info) => {
+			const id = rawText(info.getValue());
+			const name = names.get(id);
+			if (!name) return id || NO_VALUE;
+			return (
+				<span className="block max-w-64 whitespace-normal wrap-anywhere">
+					<span className="block">{name}</span>
+					<span className="block text-xs text-muted sm:whitespace-nowrap">
+						{id}
+					</span>
+				</span>
+			);
+		},
+		sortingFn: byLabel((id) => names.get(id) || id),
+	});
+}
+
+/** Always shown, unlike the metrics. */
+const revenueColumn = column.accessor((r): StatCell => revenueOf(r), {
+	id: REVENUE_KEY,
+	header: REVENUE.label,
+	cell: (info) => {
+		const value = info.getValue();
+		return (
+			<span className="tabular-nums">
+				{REVENUE.fmt(typeof value === "number" ? value : null)}
+			</span>
+		);
+	},
+	sortingFn: "basic",
+	sortDescFirst: true,
+});
+
+function groupColumn(
+	key: GroupKey,
+	names: AdNames,
+): ColumnDef<StatRow, StatCell> {
 	if (key === "cpm") return cpmColumn();
+	if (key === "creativeId") return creativeColumn(names);
 	const isDate = DATE_KEYS.includes(key);
 	const toLabel = GROUP_CELL_LABEL[key];
 	return column.accessor((r): StatCell => r[key] ?? "", {
@@ -105,10 +148,14 @@ function groupColumn(key: GroupKey): ColumnDef<StatRow, StatCell> {
 export function useColumns(
 	groupKeys: readonly GroupKey[],
 	selectedMetrics: MetricKey[],
+	adNames: AdNames = NO_NAMES,
 ): {
 	columns: ColumnDef<StatRow, StatCell>[];
 } {
-	const groupCols = useMemo(() => groupKeys.map(groupColumn), [groupKeys]);
+	const groupCols = useMemo(
+		() => groupKeys.map((key) => groupColumn(key, adNames)),
+		[groupKeys, adNames],
+	);
 
 	const metricCols = useMemo(
 		() =>
@@ -130,7 +177,7 @@ export function useColumns(
 	);
 
 	const columns = useMemo(
-		() => [...groupCols, ...metricCols],
+		() => [...groupCols, ...metricCols, revenueColumn],
 		[groupCols, metricCols],
 	);
 

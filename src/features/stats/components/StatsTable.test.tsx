@@ -156,8 +156,8 @@ describe("StatsTable", () => {
 				.map((c) => c.textContent),
 		);
 		expect(cells).toEqual([
-			["none", "0", "—"],
-			["some", "3", "1.50"],
+			["none", "0", "—", "—"],
+			["some", "3", "1.50", "—"],
 		]);
 	});
 
@@ -178,7 +178,7 @@ describe("StatsTable", () => {
 		const [row] = bodyRows();
 		const counts = within(row)
 			.getAllByRole("cell")
-			.slice(ADAPTER_COLUMN + 1)
+			.slice(ADAPTER_COLUMN + 1, -1)
 			.map((c) => c.textContent);
 		expect(counts).toEqual(["1,234", "1,500,000"]);
 	});
@@ -415,7 +415,9 @@ describe("StatsTable names and dates", () => {
 		expect(screen.getByText("Bid won")).toHaveAttribute("title", "bidWon");
 		// The same text needs no tooltip; neither does a dash
 		expect(screen.getByText("futureEvent")).not.toHaveAttribute("title");
-		expect(screen.getByText("—")).not.toHaveAttribute("title");
+		const [, , pageView] = bodyRows();
+		const dash = within(pageView).getAllByRole("cell")[ADAPTER_COLUMN];
+		expect(within(dash).getByText("—")).not.toHaveAttribute("title");
 	});
 
 	it("shows days as 13 Dec 2026, a day that does not exist as it is, an empty day as a dash", () => {
@@ -444,7 +446,7 @@ describe("StatsTable names and dates", () => {
 			/>,
 		);
 		const names = screen.getAllByRole("columnheader").map((h) => h.textContent);
-		expect(names).toEqual(["Event", "Events", "Wins"]);
+		expect(names).toEqual(["Event", "Events", "Wins", "Revenue, USD"]);
 		expect(columnText(0)).toEqual(["Bidder finished"]);
 	});
 
