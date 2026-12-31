@@ -15,6 +15,7 @@ import {
 	winPayload,
 } from "../../../modules/prebid.auction.js";
 import { bidderName, OWN_AD_SERVER_BIDDER, slotName } from "./auctionNames";
+import { AUCTION_TEXT } from "./auctionText";
 
 describe("auction names", () => {
 	it("names every slot the site has", () => {
@@ -71,5 +72,16 @@ describe("auction names", () => {
 		const adtelligent = { bidder: "adtelligent", cpm: 5 };
 		expect(pickWinner([adtelligent, own], null)).toBe(own);
 		expect(pickWinner([adtelligent], null)).toBe(adtelligent);
+	});
+
+	it("without an AdTell ad the slot's preferred partner wins, even with a lower bid", () => {
+		const adtelligent = { bidderCode: "adtelligent", cpm: 5 };
+		const bidmatic = { bidderCode: "bidmatic", cpm: 0.2 };
+		expect(pickWinner([adtelligent, bidmatic], "bidmatic")).toBe(bidmatic);
+		// «when it bids»: otherwise the slot goes to another bid
+		expect(pickWinner([adtelligent], "bidmatic")).toBe(adtelligent);
+		expect(AUCTION_TEXT.howItWorks).toContain(
+			"If there is none, the slot's preferred partner wins when it bids: Adtelligent for the banner, Bidmatic for the 300×250 box.",
+		);
 	});
 });

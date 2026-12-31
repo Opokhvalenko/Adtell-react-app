@@ -7,6 +7,14 @@ export interface AuctionEvent {
 	payload: unknown;
 }
 
+/** The clock of the rest of the site: 24 hours. */
+const TIME_LOCALE = "en-GB";
+
+/** "20:56:31" */
+export function eventTime(ts: number): string {
+	return new Date(ts).toLocaleTimeString(TIME_LOCALE);
+}
+
 /** The ad modules put this before the names of Prebid's events and of their own. */
 const EVENT_PREFIX = "hb:";
 

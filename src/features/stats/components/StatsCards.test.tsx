@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PHONE_QUERY } from "@/lib/useMediaQuery";
 import { StatsRequestError } from "../api";
 import { useColumns } from "../hooks/useColumns";
 import {
@@ -11,7 +12,7 @@ import {
 	type StatRow,
 } from "../types";
 import { SORT_TEXT } from "./StatsCards";
-import { PHONE_QUERY, StatsTable } from "./StatsTable";
+import { StatsTable } from "./StatsTable";
 import { TABLE_TEXT } from "./tableText";
 
 const HTTP_BAD_REQUEST = 400;

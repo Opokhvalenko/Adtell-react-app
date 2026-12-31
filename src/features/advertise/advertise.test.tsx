@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OFFLINE_TEXT, WAKE_UP_TEXT } from "@/components/wakeUpText";
 import { SUMMARY_WINDOW_DAYS } from "@/config/analytics";
 import { COLD_START_HINT_MS } from "@/config/timing";
+import { MY_ADS_TEXT } from "@/features/myAds/myAdsText";
 import { PATHS } from "@/routes/paths";
 import { useAuth } from "@/store/auth";
 import AdvertisePage from "./AdvertisePage";
@@ -30,6 +31,7 @@ import {
 	AUDIENCE_ERROR_TEXT,
 	FORMAT_TEXT,
 	STEPS,
+	WHO_SEES_ADS,
 } from "./text";
 
 const SUMMARY = {
@@ -462,6 +464,17 @@ describe("AdvertisePage", () => {
 		// A link styled as a button, not a button inside a link
 		expect(screen.queryAllByRole("button")).toHaveLength(0);
 	});
+});
+
+it("AdvertisePage says who sees an ad, in the words of My ads", () => {
+	fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+	renderPage();
+	expect(
+		screen.getByText(
+			"The site owner's ads are shown to everyone. Any other ad is shown only in the account that created it, while signed in.",
+		),
+	).toBeInTheDocument();
+	expect(MY_ADS_TEXT.statesHint).toContain(WHO_SEES_ADS);
 });
 
 describe("AdvertisePage calls to action by session", () => {

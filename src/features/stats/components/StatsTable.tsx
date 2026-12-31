@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import { useMediaQuery } from "@/lib/useMediaQuery";
+import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { REVENUE_KEY } from "../constants/metrics";
 import { useScrollToTop } from "../hooks/useScrollToTop";
 import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
@@ -19,9 +19,6 @@ import { StatsCards } from "./StatsCards";
 import { TableMessage } from "./TableMessage";
 import { TablePager } from "./TablePager";
 import { TABLE_TEXT } from "./tableText";
-
-/** Below Tailwind's `sm` a table would show two columns: rows are cards there. */
-export const PHONE_QUERY = "(width < 40rem)";
 
 /** Group columns get room for their longest usual value; metrics share one width. */
 const COLUMN_WIDTHS: Record<string, string> = {
@@ -101,6 +98,7 @@ export function StatsTable({
 	onPageSize,
 }: Props) {
 	const sortHintId = useId();
+	// A table would show two columns there: rows are cards instead
 	const isPhone = useMediaQuery(PHONE_QUERY);
 	/**
 	 * The body shows only its message row. A failed refetch keeps the old rows in `data`, so the

@@ -1,5 +1,9 @@
 import { SUMMARY_WINDOW_DAYS } from "@/config/analytics";
 
+/** Who sees an ad: said on Advertise and on My ads. */
+export const WHO_SEES_ADS =
+	"The site owner's ads are shown to everyone. Any other ad is shown only in the account that created it, while signed in.";
+
 /** Every visible text of the Advertise page. */
 export const ADVERTISE_TEXT = {
 	eyebrow: "For advertisers",

@@ -2,14 +2,13 @@ import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { safeStringify } from "@/lib/safeJson";
-import { type AuctionEvent, describeEvent } from "./describeEvent";
+import { AUCTION_TEXT } from "./auctionText";
+import { type AuctionEvent, describeEvent, eventTime } from "./describeEvent";
 
 /** Events can share a millisecond (replayed log, several wins at once), so each gets its own id. */
 export type LoggedEvent = AuctionEvent & { id: number };
 
 const MAX_LOG_ROWS = 20;
-/** The clock of the rest of the site: 24 hours. */
-const TIME_LOCALE = "en-GB";
 
 /** One line; its JSON is on the page only while it is open: one auction is over 100,000 characters. */
 function LogRow({ event }: { event: LoggedEvent }) {
@@ -27,7 +26,7 @@ function LogRow({ event }: { event: LoggedEvent }) {
 					/>
 					<span className="min-w-0 wrap-break-word">
 						<span className="tabular-nums text-muted">
-							{new Date(event.ts).toLocaleTimeString(TIME_LOCALE)}
+							{eventTime(event.ts)}
 						</span>
 						{" · "}
 						{describeEvent(event)}
@@ -47,18 +46,25 @@ function LogRow({ event }: { event: LoggedEvent }) {
 export default function AuctionLog({
 	id,
 	events,
+	total,
 }: {
 	id: string;
 	events: readonly LoggedEvent[];
+	/** Every event since the page opened, also those it no longer keeps. */
+	total: number;
 }) {
 	return (
-		<ol
-			id={id}
-			className="max-h-80 space-y-1 overflow-y-auto rounded-card border border-border bg-surface p-2"
-		>
-			{events.slice(0, MAX_LOG_ROWS).map((event) => (
-				<LogRow key={event.id} event={event} />
-			))}
-		</ol>
+		<div id={id} className="space-y-2">
+			{total > MAX_LOG_ROWS && (
+				<p className="text-xs text-muted">
+					{AUCTION_TEXT.latestEvents(MAX_LOG_ROWS, total)}
+				</p>
+			)}
+			<ol className="max-h-80 space-y-1 overflow-y-auto rounded-card border border-border bg-surface p-2">
+				{events.slice(0, MAX_LOG_ROWS).map((event) => (
+					<LogRow key={event.id} event={event} />
+				))}
+			</ol>
+		</div>
 	);
 }

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportError } from "@/reporting/errors";
 import AdDemo, { AD_DEMO_TEXT } from "./AdDemo";
@@ -95,6 +101,84 @@ describe("AdDemo button while an auction runs", () => {
 		expect(
 			screen.getAllByRole("button").map((button) => button.textContent),
 		).toEqual([AD_DEMO_TEXT.runAgain, GOOGLE_TEST_AD_TEXT.load]);
+	});
+});
+
+/** One event of the ad module, as `logAdEvent` sends it. */
+function prebid(type: string, auctionId?: string) {
+	act(() => {
+		window.dispatchEvent(
+			new CustomEvent("ads:prebid", {
+				detail: { ts: 1, type, payload: { auctionId } },
+			}),
+		);
+	});
+}
+
+describe("AdDemo says when the auction is over", () => {
+	beforeEach(() => {
+		requestAndDisplay.mockReset().mockResolvedValue();
+		initAds.mockReset().mockResolvedValue();
+	});
+
+	const FINISHED = /^Bidding finished at \d{2}:\d{2}:\d{2}\.$/;
+	const status = () => screen.getByRole("status").textContent;
+	const press = async () => {
+		const button = screen.getByRole("button", { name: AD_DEMO_TEXT.runAgain });
+		fireEvent.click(button);
+		await waitFor(() => expect(button).not.toHaveAttribute("aria-disabled"));
+	};
+
+	it("not when the auction is only started: at the end of that very auction", async () => {
+		await startAuction();
+		await waitFor(() => expect(requestAndDisplay).toHaveBeenCalledTimes(1));
+		expect(status()).toBe("");
+		prebid("hb:auctionInit", "a1");
+		prebid("hb:auctionEnd", "other");
+		prebid("hb:auctionEnd");
+		expect(status()).toBe("");
+		prebid("hb:auctionEnd", "a1");
+		expect(status()).toMatch(FINISHED);
+	});
+
+	it("nothing about the page's own first auction", async () => {
+		render(<AdDemo />);
+		await screen.findByRole("button", { name: AD_DEMO_TEXT.runAgain });
+		prebid("hb:auctionInit", "first");
+		prebid("hb:auctionEnd", "first");
+		expect(status()).toBe("");
+	});
+
+	it("a press while an auction runs waits for its own, and each press is read out anew", async () => {
+		await startAuction();
+		await waitFor(() => expect(requestAndDisplay).toHaveBeenCalledTimes(1));
+		prebid("hb:auctionInit", "a1");
+		await press();
+		// The module queued the second auction: the end of the first is not its end
+		prebid("hb:auctionEnd", "a1");
+		expect(status()).toBe("");
+		prebid("hb:auctionInit", "a2");
+		prebid("hb:auctionEnd", "a2");
+		expect(status()).toMatch(FINISHED);
+		await press();
+		expect(status()).toBe("");
+	});
+
+	it("after a failed run only the alert speaks", async () => {
+		requestAndDisplay.mockRejectedValue(new Error("auction failed"));
+		await startAuction();
+		await screen.findByRole("alert");
+		prebid("hb:auctionInit", "late");
+		prebid("hb:auctionEnd", "late");
+		expect(status()).toBe("");
+	});
+
+	it("an event without a detail does not break the page", async () => {
+		await startAuction();
+		act(() => {
+			window.dispatchEvent(new CustomEvent("ads:prebid"));
+		});
+		expect(status()).toBe("");
 	});
 });
 

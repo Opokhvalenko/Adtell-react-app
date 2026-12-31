@@ -188,7 +188,9 @@ function HeaderActions({
 			data-testid="header-actions"
 			className={cn(
 				"flex items-center gap-2",
-				stacked && "mt-2 justify-between border-t border-border pt-3",
+				// The theme switch and the demo button do not fit side by side on the narrowest phones
+				stacked &&
+					"mt-2 justify-between border-t border-border pt-3 max-[23rem]:flex-col max-[23rem]:items-start",
 			)}
 		>
 			<ThemeToggle />
@@ -217,7 +219,7 @@ function HeaderActions({
 					<span>{isSigningOut ? NAV_TEXT.signingOut : NAV_TEXT.signOut}</span>
 				</button>
 			) : (
-				<span className="flex flex-wrap items-center justify-end gap-2">
+				<span className="flex flex-wrap items-center justify-end gap-2 max-[23rem]:justify-start">
 					<AuthLink
 						to="/register"
 						returnHere={returnHere}
