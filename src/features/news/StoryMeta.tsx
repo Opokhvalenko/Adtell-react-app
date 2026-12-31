@@ -15,9 +15,10 @@ export function StoryMeta({
 	const source = sourceName(item.link);
 	const date = parseDate(item.date);
 	return (
-		<p className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+		// On a phone a long site name is shown whole: the time, then the name itself, goes to a new line
+		<p className="flex min-w-0 items-center gap-1.5 text-xs text-muted max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0.5">
 			{source && (
-				<>
+				<span className="flex min-w-0 items-center gap-1.5">
 					<span
 						aria-hidden="true"
 						// The colour is picked per domain at runtime, so it cannot be a class
@@ -26,15 +27,20 @@ export function StoryMeta({
 					>
 						{Array.from(source)[0]}
 					</span>
-					<span className="truncate font-medium text-fg">{source}</span>
-					<span aria-hidden="true">·</span>
-				</>
+					<span className="min-w-0 break-words font-medium text-fg sm:truncate">
+						{source}
+					</span>
+					{/* Not on a phone: it would stay alone at the end of the line when the time moves down */}
+					<span aria-hidden="true" className="max-sm:hidden">
+						·
+					</span>
+				</span>
 			)}
 			<time dateTime={date?.toISOString()} className="shrink-0">
 				{formatArticleDate(item.date)}
 			</time>
 			{tag && (
-				<span className="ml-1 shrink-0 rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-ink">
+				<span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-ink sm:ml-1">
 					{tag}
 				</span>
 			)}

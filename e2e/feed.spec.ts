@@ -595,7 +595,7 @@ test.describe("story pictures", () => {
 			const text = await title.boundingBox();
 			if (!card || !text) throw new Error("no box");
 			expect(text.width).toBeGreaterThanOrEqual(card.width / 2);
-			// …and the long title fills its two clamped lines instead of one squeezed line
+			// …and the long title takes two to five lines on a phone and up to two from sm
 			const lines = await title.evaluate((el) =>
 				Math.round(
 					el.getBoundingClientRect().height /
@@ -603,8 +603,8 @@ test.describe("story pictures", () => {
 				),
 			);
 			expect(lines).toBeGreaterThanOrEqual(1);
-			expect(lines).toBeLessThanOrEqual(2);
-			if (width < 768) expect(lines).toBe(2);
+			expect(lines).toBeLessThanOrEqual(width < 640 ? 5 : 2);
+			if (width < 640) expect(lines).toBeGreaterThanOrEqual(2);
 		});
 	}
 

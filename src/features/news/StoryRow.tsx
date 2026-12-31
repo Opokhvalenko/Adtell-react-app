@@ -19,13 +19,14 @@ export function StoryRow({
 			<div className="min-w-0 flex-1">
 				<StoryMeta item={item} tag={tag} />
 				<Heading
-					className="mt-1.5 line-clamp-2 break-words text-base font-semibold leading-snug text-fg"
+					// The longest title of Hacker News (80 characters) needs five lines beside the picture at 320 px
+					className="mt-1.5 line-clamp-5 break-words text-base font-semibold leading-snug text-fg sm:line-clamp-2"
 					title={item.title}
 				>
 					{title}
 				</Heading>
 				{item.excerpt && (
-					<p className="mt-1 line-clamp-2 break-words text-sm leading-relaxed text-muted">
+					<p className="mt-1 line-clamp-2 max-w-xl break-words text-sm leading-relaxed text-muted">
 						{item.excerpt}
 					</p>
 				)}

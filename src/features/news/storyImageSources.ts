@@ -4,7 +4,7 @@ export type StoryImageVariant = "lead" | "row";
 /**
  * Must equal `images.sizes` and `images.qualities` in `vercel.json`: other values get a 400.
  * One width per place: each one more is another 800 or so of the 5,000 pictures a month the free
- * plan resizes. A row's box is 128 px at most; the lead's 347 px beside its text, 718 px above it.
+ * plan resizes. A row's box is 128 px at most; the lead's 411 px beside its text, 718 px above it.
  */
 export const STORY_IMAGE_WIDTH: Record<StoryImageVariant, number> = {
 	row: 256,

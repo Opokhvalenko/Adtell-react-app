@@ -1025,10 +1025,9 @@ describe("Feed story pictures", () => {
 	])(
 		"the lead with %s shows only its text: no box, no columns",
 		async (_, image) => {
-			const [first, ...others] = PICTURES.items;
-			mockFetch.mockReturnValueOnce(
-				reply(200, { ...PICTURES, items: [{ ...first, image }, ...others] }),
-			);
+			// No picture in the others either: one with a picture would be the top story
+			const items = PICTURES.items.map((item) => ({ ...item, image }));
+			mockFetch.mockReturnValueOnce(reply(200, { ...PICTURES, items }));
 			renderFeed();
 			await screen.findByText("Lead story");
 
