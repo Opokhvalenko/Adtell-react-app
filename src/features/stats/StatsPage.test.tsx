@@ -583,10 +583,11 @@ describe("StatsPage retry and refresh", () => {
 
 		expect(await within(tableBody()).findByRole("alert")).toBeVisible();
 		expect(screen.getByText("0 of 0", { exact: true })).toBeVisible();
-		expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
-		expect(
-			screen.getByRole("button", { name: "Previous page" }),
-		).toBeDisabled();
+		for (const name of [PAGER_TEXT.next, PAGER_TEXT.previous])
+			expect(screen.getByRole("button", { name })).toHaveAttribute(
+				"aria-disabled",
+				"true",
+			);
 	});
 
 	it("says «Updating…» and marks the table busy while shown rows are fetched again", async () => {
@@ -1330,7 +1331,10 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 		await rangeLabel("1,001–1,001 of 1,001");
 		seen.push(...shownRows());
 		expect(seen).toEqual(names(1, 1001));
-		expect(pagerButton(PAGER_TEXT.next)).toBeDisabled();
+		expect(pagerButton(PAGER_TEXT.next)).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		expect(
 			rowRequests().map((p) => [p.get("page"), p.get("pageSize")]),
 		).toEqual([
@@ -1458,7 +1462,10 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 		observer.disconnect();
 		expect(saidEmpty).toBe(false);
 		expect(shownRows()).toEqual(names(501, 700));
-		expect(pagerButton(PAGER_TEXT.next)).toBeDisabled();
+		expect(pagerButton(PAGER_TEXT.next)).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	});
 
 	it.each([

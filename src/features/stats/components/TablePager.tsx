@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { lastPageIndex, PAGE_SIZES } from "../utils/statsBlock";
 import { pageRangeLabel } from "../utils/summary";
 import { UpdatingSign } from "./UpdatingSign";
@@ -18,8 +18,6 @@ type Props = {
 	totalRows: number;
 	/** New rows are on their way: Next and Previous wait, and keep the focus. */
 	waiting: boolean;
-	/** An error row is shown instead of rows: the button that asked for them keeps the focus. */
-	failed: boolean;
 	/** They were asked for here, so the sign shows here. */
 	turningPage: boolean;
 	onPage: (index: number) => void;
@@ -32,13 +30,11 @@ export function TablePager({
 	pageSize,
 	totalRows,
 	waiting,
-	failed,
 	turningPage,
 	onPage,
 	onPageSize,
 }: Props) {
 	const pageSizeId = useId();
-	const [pressed, setPressed] = useState<string | null>(null);
 	const steps = [
 		{
 			label: PAGER_TEXT.previous,
@@ -85,14 +81,13 @@ export function TablePager({
 							key={label}
 							type="button"
 							onClick={() => {
-								if (waiting || off) return;
-								setPressed(label);
-								onPage(target);
+								if (!waiting && !off) onPage(target);
 							}}
-							disabled={off && !(failed && pressed === label)}
+							// Never `disabled`: the last page would drop the focus to the top of the document.
+							// Only the arrow turns pale, so the focus ring stays clear
 							aria-disabled={waiting || off || undefined}
 							aria-label={label}
-							className="flex size-8 pointer-coarse:size-11 items-center justify-center rounded-control border border-border bg-surface text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+							className="flex size-8 pointer-coarse:size-11 items-center justify-center rounded-control border border-border bg-surface text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:text-fg/40 aria-disabled:hover:bg-surface"
 						>
 							<Icon aria-hidden="true" className="size-4" />
 						</button>

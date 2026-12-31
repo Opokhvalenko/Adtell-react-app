@@ -74,7 +74,7 @@ function MonthArrow({
 				if (!off) onPress();
 			}}
 			aria-label={label}
-			className="flex size-8 pointer-coarse:size-11 items-center justify-center rounded-control text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
+			className="flex size-8 pointer-coarse:size-11 items-center justify-center rounded-control text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:cursor-not-allowed aria-disabled:text-fg/40 aria-disabled:hover:bg-transparent"
 		>
 			<Icon aria-hidden="true" className="size-4" />
 		</button>

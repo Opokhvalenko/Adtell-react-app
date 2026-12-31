@@ -322,7 +322,6 @@ export function StatsTable({
 				pageSize={pageSize}
 				totalRows={showsMessage || isLoading ? 0 : totalRows}
 				waiting={waiting}
-				failed={showsMessage}
 				turningPage={turningPage}
 				onPage={onPage}
 				onPageSize={onPageSize}

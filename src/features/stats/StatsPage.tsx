@@ -16,6 +16,7 @@ import { METRICS } from "./constants/metrics";
 import { useAdNames } from "./hooks/useAdNames";
 import { useColumns } from "./hooks/useColumns";
 import { useFiltersReset } from "./hooks/useFiltersReset";
+import { useRowsStatus } from "./hooks/useRowsStatus";
 import { useStatsExport } from "./hooks/useStatsExport";
 import { useStatsRows } from "./hooks/useStatsRows";
 import { useStatsView } from "./hooks/useStatsView";
@@ -123,17 +124,16 @@ export default function StatsPage() {
 	// Quick choices are sent together, a moment after the last one
 	const settling =
 		filtersKey !== statsQueryKey({ ...applied, metrics: selectedMetrics });
+	const failed = retrying || Boolean(error);
 	// While new rows are on their way, the shown ones are not of the filters on screen
-	const nothingToExport =
-		isLoading ||
-		retrying ||
-		Boolean(error) ||
-		rows.length === 0 ||
-		waiting ||
-		settling;
+	const ready = !(isLoading || failed || waiting || settling);
+	const nothingToExport = !ready || rows.length === 0;
+	const rowsStatus = useRowsStatus(
+		{ settling, failed, ready, isFetching },
+		{ totalRows, pageIndex, pageSize },
+	);
 	// Only over rows already shown: the loading and error rows say their state themselves
-	const refreshing =
-		!isLoading && !error && !retrying && (settling || isFetching);
+	const refreshing = !isLoading && !failed && (settling || isFetching);
 
 	// The request a retry belongs to; a new range, grouping, filter or block is a new request
 	const requestKeyRef = useRef(requestKey);
@@ -257,7 +257,7 @@ export default function StatsPage() {
 				selected={selectedMetrics}
 				toggle={toggleMetric}
 				isLoading={isLoading}
-				isError={Boolean(error) || retrying}
+				isError={failed}
 				allDeleted={allDeleted}
 				filtered={rowsFiltered}
 			/>
@@ -299,6 +299,10 @@ export default function StatsPage() {
 					allDeleted={allDeleted}
 				/>
 
+				{/* Outside the table: a line built anew with it would not be read out */}
+				<p role="status" className="sr-only">
+					{rowsStatus}
+				</p>
 				{/* A new grouping remounts the table: old sorting would not fit it */}
 				<StatsTable
 					key={rowsGroupBy}

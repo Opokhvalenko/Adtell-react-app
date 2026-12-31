@@ -459,21 +459,29 @@ test.describe("Stats", () => {
 			body: statsAnswerFor(request.url(), rows),
 		}));
 		await page.goto("/stats");
-		await expect(page.getByText("1–25 of 1,001")).toBeVisible();
+		await expect(
+			page.getByText("1–25 of 1,001", { exact: true }),
+		).toBeVisible();
 		await page.getByRole("combobox", { name: "Rows" }).selectOption("500");
 		const next = page.getByRole("button", { name: "Next page" });
 		await next.click();
-		await expect(page.getByText("501–1,000 of 1,001")).toBeVisible();
+		await expect(
+			page.getByText("501–1,000 of 1,001", { exact: true }),
+		).toBeVisible();
 		await expect(shown(page, "row-1000")).toBeVisible();
 
 		const release = api.hold(STATS);
 		await next.click();
 		await expect(page.getByText("Updating…")).toBeInViewport();
 		await expect(next).toBeFocused();
-		await expect(page.getByText("501–1,000 of 1,001")).toBeVisible();
+		await expect(
+			page.getByText("501–1,000 of 1,001", { exact: true }),
+		).toBeVisible();
 		await expect(shown(page, "row-1000")).toBeVisible();
 		release();
-		await expect(page.getByText("1,001–1,001 of 1,001")).toBeVisible();
+		await expect(
+			page.getByText("1,001–1,001 of 1,001", { exact: true }),
+		).toBeVisible();
 		await expect(shown(page, "row-1001")).toBeVisible();
 		await expect(shown(page, "row-1000")).toHaveCount(0);
 		await expect(page.getByText("Updating…")).toHaveCount(0);
