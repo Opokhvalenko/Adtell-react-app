@@ -15,7 +15,11 @@ import LoginForm from "./LoginForm";
 
 const mockHydrate = vi.fn();
 vi.mock("@/store/auth", () => ({
-	useAuth: () => ({ hydrate: mockHydrate, isLoading: false }),
+	useAuth: () => ({
+		hydrate: mockHydrate,
+		showDemoNotice: () => {},
+		isLoading: false,
+	}),
 }));
 
 const mockFetch = vi.fn();

@@ -24,15 +24,17 @@ test.describe("routes", () => {
 		await expect(page).toHaveURL("/");
 	});
 
-	test("a guest sent to a tool page lands on sign-in", async ({ page }) => {
-		await page.goto("/ads/demo");
-		await expect(page).toHaveURL("/login");
-		await expect(
-			page
-				.getByRole("main")
-				.getByRole("heading", { name: "Sign in", exact: true }),
-		).toBeVisible();
-	});
+	for (const path of ["/stats", "/ads/mine", "/ads/create"]) {
+		test(`a guest sent to ${path} lands on sign-in`, async ({ page }) => {
+			await page.goto(path);
+			await expect(page).toHaveURL("/login");
+			await expect(
+				page
+					.getByRole("main")
+					.getByRole("heading", { name: "Sign in", exact: true }),
+			).toBeVisible();
+		});
+	}
 });
 
 test.describe("phone menu", () => {

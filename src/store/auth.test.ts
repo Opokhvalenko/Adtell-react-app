@@ -64,6 +64,35 @@ describe("auth store", () => {
 		},
 	);
 
+	describe("the ad event log", () => {
+		const log = () => {
+			const entries = [{ ts: 1, type: "hb:bidWon", payload: { cpm: 7.77 } }];
+			window.__adslog = entries;
+			return entries;
+		};
+		afterEach(() => Reflect.deleteProperty(window, "__adslog"));
+
+		it.each([
+			["signing out", () => useAuth.getState().completeLogout()],
+			["an expired session", () => useAuth.getState().endExpiredSession()],
+			["another account", () => useAuth.setState({ userId: "u2" })],
+		])("%s empties it in place", (_, end) => {
+			useAuth.setState({ isLoggedIn: true, userId: "u1" });
+			const entries = log();
+			end();
+			expect(window.__adslog).toBe(entries);
+			expect(entries).toEqual([]);
+		});
+
+		it("a guest's session check and sign-in keep it", async () => {
+			localStorage.clear();
+			const entries = log();
+			await useAuth.getState().hydrate();
+			useAuth.setState({ isLoggedIn: true, userId: "u1" });
+			expect(entries).toHaveLength(1);
+		});
+	});
+
 	it("signing out forgets a trip to a backend page", async () => {
 		sessionStorage.setItem(
 			"adtell_server_page_hop",

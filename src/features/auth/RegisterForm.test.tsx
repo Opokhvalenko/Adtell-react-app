@@ -26,7 +26,7 @@ vi.mock("@/lib/auth", async () => ({
 }));
 
 vi.mock("@/store/auth", () => ({
-	useAuth: () => ({ hydrate: mockHydrate }),
+	useAuth: () => ({ hydrate: mockHydrate, showDemoNotice: () => {} }),
 }));
 
 /** The current address, so a test can see where a link went. */

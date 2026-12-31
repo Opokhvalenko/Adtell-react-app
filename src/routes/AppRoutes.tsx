@@ -20,6 +20,7 @@ import {
 } from "react-router-dom";
 import AdvertiserLayout from "@/components/AdvertiserLayout";
 import AuthLayout from "@/components/AuthLayout";
+import DemoNotice from "@/components/DemoNotice";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import Loader from "@/components/Loader";
 import ReaderLayout from "@/components/ReaderLayout";
@@ -161,6 +162,7 @@ function AuthBootstrap() {
 			{/* A new page opens at its top; Back returns to the place it was left at */}
 			<ScrollRestoration storageKey={SCROLL_POSITIONS_KEY} />
 			<Outlet />
+			<DemoNotice />
 		</>
 	);
 }
@@ -263,11 +265,8 @@ const advertiserToolPages: RouteObject[] = [
 	{ path: "ads/mine", element: <MyAdsPage /> },
 ];
 
-/** Signed-in pages that run their own auction slots. */
-const advertiserDemoPages: RouteObject[] = [
-	{ path: "ads/demo", element: <AdDemo /> },
-	...(ADS_DEBUG ? [{ path: "ads/debug", element: <AdsDebugPage /> }] : []),
-];
+/** Runs its own auction slots. Public: the feed runs the same auction for guests. */
+const adDemoPages: RouteObject[] = [{ path: "ads/demo", element: <AdDemo /> }];
 
 /** Each signed-in group checks the session inside its shell, so the header stays while it waits. */
 function signedInOnly(children: RouteObject[]): RouteObject {
@@ -294,12 +293,22 @@ export const routes = [
 				element: <AdvertiserLayout houseAds />,
 				children: [signedInOnly(advertiserToolPages)],
 			},
-			{
-				element: <AdvertiserLayout />,
-				children: [signedInOnly(advertiserDemoPages)],
-			},
+			{ element: <AdvertiserLayout openToGuests />, children: adDemoPages },
 			...(ADS_DEBUG
-				? [{ path: "ads-debug", element: <Navigate to="/ads/debug" replace /> }]
+				? [
+						{
+							element: <AdvertiserLayout />,
+							children: [
+								signedInOnly([
+									{ path: "ads/debug", element: <AdsDebugPage /> },
+								]),
+							],
+						},
+						{
+							path: "ads-debug",
+							element: <Navigate to="/ads/debug" replace />,
+						},
+					]
 				: []),
 		],
 	},

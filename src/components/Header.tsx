@@ -48,7 +48,7 @@ const SMALL_ACTION = `${SMALL_ACTION_BOX} transition-colors duration-150 cursor-
 const PRIMARY_ACTION_CLASSES = `${SMALL_ACTION} bg-accent-solid font-semibold text-on-accent hover:bg-accent-solid-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-accent-solid`;
 const SECONDARY_ACTION_CLASSES = `${SMALL_ACTION} border border-border text-fg hover:bg-surface-2`;
 
-/** "public": the reader site (feed, articles); "advertiser": Stats, Create ad, Ad Demo. */
+/** "public": the reader site, and Ad Demo for a guest; "advertiser": the signed-in tools. */
 export type HeaderVariant = "public" | "advertiser";
 
 function useNavLinks(
@@ -115,7 +115,7 @@ function useNavLinks(
 			: []),
 	];
 
-	// The advertiser shell shows its own tools while the session is checked; RequireAuth decides
+	// The advertiser shell shows its own tools while the session is checked
 	if (variant === "advertiser") {
 		const backToSite: NavLink = {
 			to: "/",
@@ -292,8 +292,11 @@ function MenuIcon({ isOpen }: { isOpen: boolean }) {
 
 export default function Header({
 	variant = "public",
+	returnHere = false,
 }: {
 	variant?: HeaderVariant;
+	/** Signing in from here leads back to this page */
+	returnHere?: boolean;
 }) {
 	const {
 		isLoggedIn,
@@ -315,9 +318,6 @@ export default function Header({
 	const demo = useDemoSignIn();
 	const { clearError: clearDemoError } = demo;
 	const showDemo = !isAuthPath(pathname);
-	// All these pages need sign-in, so a guest sees this header only while the server does not say
-	// who is signed in («Server unavailable»)
-	const returnHere = variant === "advertiser";
 	const signOutRef = useRef<HTMLButtonElement>(null);
 	const demoRetryRef = useRef<HTMLButtonElement>(null);
 	// A demo start made with focus on a control: "requested" at the press, "running" once this

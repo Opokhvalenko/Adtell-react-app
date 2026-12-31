@@ -141,8 +141,8 @@ function routePatterns(list: RouteObject[], parent = ""): string[] {
 
 /**
  * Whether the page at `path` is a reader page with auction slots, read from the route tree the app
- * renders. Only `ReaderLayout` pages: Ad Demo also has slots, but it is a signed-in tool, not a first
- * page, and downloads Prebid itself when opened (e2e "a cold Ad Demo downloads Prebid once on open").
+ * renders. Only `ReaderLayout` pages: Ad Demo also has slots, but is not preloaded:
+ * it downloads Prebid itself when opened (e2e "a cold Ad Demo downloads Prebid once on open").
  * House slots (sign-in, Privacy, 404, the tools) never use Prebid.
  */
 function hasAdSlots(path: string): boolean {

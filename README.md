@@ -74,7 +74,7 @@ The UI is in English only; translations (i18n) are out of scope for this demo.
 - **Create ad** and **My ads** — create a line item, then list, pause, resume or delete your own ads
 - **Advertise page** — public page with the ad formats and audience totals
 - **Authentication** — login/register, session in httpOnly cookies refreshed once on 401, protected routes, auth state hydration
-- **Who can open what** — public: feed, article pages (`/news/:id`), Advertise, About, Privacy, login, register; sign-in needed: Create ad, My ads, Ad Demo, Stats
+- **Who can open what** — public: feed, article pages (`/news/:id`), Advertise, Ad Demo, About, Privacy, login, register; sign-in needed: Create ad, My ads, Stats
 - **Privacy** — `/privacy` lists what the app stores and shares. The demo has no real consent management: a stub tells ad partners that GDPR does not apply; a production site needs a real CMP
 - **News Feed** — article list and full article pages with points, comments, a link to the Hacker News discussion and the next stories
 - **Dark/Light Theme** — toggle with Tailwind CSS class-based dark mode

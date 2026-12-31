@@ -35,7 +35,7 @@ export const ABOUT_TEXT = {
 		},
 		{
 			label: "For advertisers",
-			text: "sign in to create an ad, see your ads, read the event statistics and run the auction step by step on the Ad Demo page.",
+			text: "sign in to create an ad, see your ads and read the event statistics. The Ad Demo page, where you run the auction yourself, needs no sign-in.",
 		},
 	] satisfies InfoItem[],
 	stack:

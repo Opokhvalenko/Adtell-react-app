@@ -284,6 +284,13 @@ describe("About page", () => {
 		expect(ads).not.toHaveTextContent("test bidders");
 	});
 
+	it("says what needs sign-in, and that Ad Demo does not", () => {
+		render(<AboutPage />);
+		expect(screen.getByRole("list")).toHaveTextContent(
+			"sign in to create an ad, see your ads and read the event statistics. The Ad Demo page, where you run the auction yourself, needs no sign-in.",
+		);
+	});
+
 	it("lists what the site does", () => {
 		render(<AboutPage />);
 		const list = screen.getByRole("list");
