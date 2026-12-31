@@ -11,6 +11,7 @@ import {
 	EXPORT_NOTICE,
 } from "./components/exportText";
 import { MetricTiles } from "./components/MetricTiles";
+import { OneAdLine } from "./components/OneAdLine";
 import { PhoneFilters } from "./components/PhoneFilters";
 import { SavedViewsControls } from "./components/SavedViewsControls";
 import { StatsChart } from "./components/StatsChart";
@@ -170,6 +171,11 @@ export default function StatsPage() {
 	function toggleMetric(m: MetricKey) {
 		changeView({ metrics: toggleMetricKey(selectedMetrics, m) });
 	}
+	function showAllAds() {
+		changeView({ filters: { creativeId: undefined } });
+		// The pressed button goes away
+		titleRef.current?.focus();
+	}
 	function applyView(v: SavedView) {
 		changeView({ metrics: v.metrics, groupBy: groupByParam(v.groupBy) });
 	}
@@ -235,6 +241,10 @@ export default function StatsPage() {
 					/>
 				}
 			/>
+
+			{/* `applied`, not `filters`: a click that leaves the typed ID applies it, and a line put here
+			    at once would move the button from under the pointer before the click ends */}
+			<OneAdLine adId={applied.filters.creativeId} onShowAll={showAllAds} />
 
 			<MetricTiles
 				meta={METRICS}

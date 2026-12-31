@@ -11,5 +11,8 @@ export const FILTER_TEXT = {
 	/** Beside typed text that is not applied yet. */
 	pressEnter: "Press Enter or leave the field to apply.",
 	reset: "Reset filters",
+	/** Under the title while one ad is chosen. */
+	onlyAd: (ad: string) => `Only the ad «${ad}»`,
+	showAllAds: "Show all ads",
 	noMatch: "No events match these filters.",
 } as const;

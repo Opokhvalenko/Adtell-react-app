@@ -522,5 +522,36 @@ test.describe("My ads", () => {
 				),
 			)
 			.toBe(true);
+		const line = page.getByText(`Only the ad «${priced.name}»`);
+		await expect(line).toBeVisible();
+		await page.getByRole("button", { name: "Show all ads" }).press("Enter");
+		await expect(line).toBeHidden();
+		await expect(page).not.toHaveURL(/creativeId=/);
+		await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+		await page.goBack();
+		await expect(line).toBeVisible();
+	});
+
+	test("a click that leaves the typed Creative ID does its work: the page moves only after it", async ({
+		page,
+		api,
+	}) => {
+		serveAds(api, [WINTER]);
+		api.set("GET /api/analytics/stats", {
+			status: HTTP_OK,
+			body: {
+				rows: [],
+				totalRows: 0,
+				totals: { count: 0, wins: 0, cpmAvg: 0 },
+			},
+		});
+		await page.goto("/stats");
+		// A low button: the pointer would leave it if the line above moved it
+		const hour = page.getByRole("button", { name: "Hour", exact: true });
+		await expect(hour).toHaveAttribute("aria-pressed", "false");
+		await page.getByLabel("Creative ID", { exact: true }).fill(WINTER.id);
+		await hour.click();
+		await expect(hour).toHaveAttribute("aria-pressed", "true");
+		await expect(page.getByText(`Only the ad «${WINTER.name}»`)).toBeVisible();
 	});
 });
