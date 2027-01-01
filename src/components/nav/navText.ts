@@ -3,6 +3,7 @@ export const NAV_TEXT = {
 	skipToContent: "Skip to content",
 	news: "News",
 	advertise: "Advertise",
+	about: "About",
 	mainNav: "Main",
 	mobileNav: "Main menu",
 	menu: "Menu",

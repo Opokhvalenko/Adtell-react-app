@@ -6,6 +6,4 @@ export const CREATE_AD_TEXT = {
 	loading: "Loading form…",
 	/** No `ready` from the form in time; the link to the form follows. */
 	broken: "Couldn’t load the form. Open it in a new tab:",
-	fallbackBefore: "Form not loading? Open it",
-	fallbackLink: "in a new tab",
 } as const;

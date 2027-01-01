@@ -1,18 +1,22 @@
 import { useId, useMemo } from "react";
-import { Button } from "@/components/ui/Button";
-import { SignInAgain } from "@/features/auth/SignInAgain";
+import { LoadError } from "@/components/LoadError";
 import { cn } from "@/lib/cn";
 import { formatAbsoluteDate, formatDayMonth } from "@/lib/format";
 import { isSessionExpired } from "@/lib/requestError";
 import { useRetryFocus } from "@/lib/useRetryFocus";
-import { daysQuery, statsErrorMessage, statsQueryKey } from "../api";
+import {
+	CHART_METRICS,
+	daysQuery,
+	statsErrorMessage,
+	statsQueryKey,
+} from "../api";
 import { METRICS } from "../constants/metrics";
 import { useStatsDays } from "../hooks/useStatsDays";
-import { countFilters, METRIC_KEYS, type StatsFilters } from "../types";
+import { countFilters, type StatsFilters } from "../types";
 import { type ChartDay, chartDays } from "../utils/chartDays";
 import { utcToday } from "../utils/dates";
-import { RETENTION_TEXT } from "./Controls";
 import { CHART_TEXT, SERIES_COLORS } from "./chartText";
+import { RETENTION_TEXT } from "./DatesChoice";
 import { FILTER_TEXT } from "./filterText";
 
 /** The same height in every state, so the table below never moves. */
@@ -22,7 +26,7 @@ const BOX =
 function Legend() {
 	return (
 		<div className="flex flex-wrap gap-x-4 text-xs text-muted">
-			{METRIC_KEYS.map((key) => (
+			{CHART_METRICS.map((key) => (
 				<span key={key} className="flex items-center gap-1.5">
 					<span
 						aria-hidden="true"
@@ -60,7 +64,7 @@ function DayList({ days }: { days: ChartDay[] }) {
 				<li key={day}>
 					{formatAbsoluteDate(day) ?? day}
 					{part && `, ${CHART_TEXT.parts[part]}`}:{" "}
-					{METRIC_KEYS.map(
+					{CHART_METRICS.map(
 						(key) => `${METRICS[key].label} ${METRICS[key].fmt(numbers[key])}`,
 					).join(", ")}
 				</li>
@@ -102,10 +106,15 @@ export function StatsChart({ from, to, filters, allDeleted }: Props) {
 	function body() {
 		if (showError)
 			return (
-				<ChartError
-					error={error}
-					notDrawn={query.notDrawn}
+				<LoadError
+					level={3}
+					title={CHART_TEXT.errorTitle}
+					message={
+						query.notDrawn ? CHART_TEXT.notLoaded : statsErrorMessage(error)
+					}
+					expired={isSessionExpired(error)}
 					retrying={retrying}
+					paused={query.isPaused}
 					onRetry={retry}
 				/>
 			);
@@ -119,6 +128,9 @@ export function StatsChart({ from, to, filters, allDeleted }: Props) {
 				<div className={cn("min-h-0 flex-1", waiting && "opacity-60")}>
 					<DayBars days={days} />
 				</div>
+				{!data.isComplete && (
+					<p className="text-xs text-fg">{CHART_TEXT.incomplete}</p>
+				)}
 				<IncompleteDays days={days} />
 				<DayList days={days} />
 			</>
@@ -144,39 +156,5 @@ export function StatsChart({ from, to, filters, allDeleted }: Props) {
 			</div>
 			{body()}
 		</section>
-	);
-}
-
-function ChartError({
-	error,
-	notDrawn,
-	retrying,
-	onRetry,
-}: {
-	error: unknown;
-	notDrawn: boolean;
-	retrying: boolean;
-	onRetry: () => void;
-}) {
-	const message = notDrawn ? CHART_TEXT.notLoaded : statsErrorMessage(error);
-	return (
-		<div className="flex flex-wrap items-center gap-3 text-sm">
-			<span role="alert" className={retrying ? "text-muted" : "text-danger"}>
-				{retrying ? CHART_TEXT.retrying : message}
-			</span>
-			{!retrying && isSessionExpired(error) ? (
-				<SignInAgain />
-			) : (
-				<Button
-					size="sm"
-					aria-disabled={retrying || undefined}
-					onClick={() => {
-						if (!retrying) onRetry();
-					}}
-				>
-					{CHART_TEXT.retry}
-				</Button>
-			)}
-		</div>
 	);
 }

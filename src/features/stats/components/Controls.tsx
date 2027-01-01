@@ -1,196 +1,125 @@
-import { Check, Copy, Download, LoaderCircle } from "lucide-react";
+import { Check } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/Button";
-import { EVENT_RETENTION_DAYS } from "@/config/analytics";
-import { formatAbsoluteDate } from "@/lib/format";
 import { GROUP_LABELS } from "../constants/eventNames";
-import { GROUP_KEYS, type GroupKey } from "../types";
-import { firstFullDataDay } from "../utils/dates";
+import { METRICS } from "../constants/metrics";
+import {
+	GROUP_KEYS,
+	type GroupKey,
+	METRIC_KEYS,
+	type MetricKey,
+} from "../types";
 import { groupByParam, parseGroupBy, toggleGroupKey } from "../utils/groupBy";
-import { DateRangePicker } from "./DateRangePicker";
+import { toggleMetricKey } from "../utils/summary";
 import { FIELD_LABEL } from "./fieldStyles";
 import { UpdatingSign } from "./UpdatingSign";
-
-export type ControlsProps = {
-	from: string;
-	to: string;
-	groupBy: string;
-	/** Both dates at once: one choice of the reader. */
-	setRange: (from: string, to: string) => void;
-	setGroupBy: (v: string) => void;
-	/** New rows for these filters are on their way: said right under Group by. */
-	updating?: boolean;
-	/** The saved-views block and the filter fields; the page owns them, Controls only places them. */
-	savedViews: ReactNode;
-	filters: ReactNode;
-};
 
 export const GROUP_TEXT = {
 	legend: "Group by",
 	keepOne: "Keep at least one.",
 } as const;
 
-/** How long the backend keeps the events Stats reads: the line under the filters, the empty states. */
-export const RETENTION_TEXT = {
-	kept: `Events are kept for ${EVENT_RETENTION_DAYS} days.`,
-	partial: (firstFullDay: string) =>
-		`Data before ${firstFullDay} may be missing or incomplete: events are kept for ${EVENT_RETENTION_DAYS} days.`,
-	deleted: `The events of these dates are already deleted: they are kept for ${EVENT_RETENTION_DAYS} days.`,
+export const COLUMNS_TEXT = {
+	legend: "Columns",
+	/** It has no button: it cannot be switched off. */
+	always: "Revenue is always shown.",
+} as const;
+
+type ChoiceProps<K extends string> = {
+	legend: string;
+	keys: readonly K[];
+	labelOf: (key: K) => string;
+	pressed: readonly K[];
+	onToggle: (key: K) => void;
+	/** The last pressed one stays; `hint` says why, instead of a button silently disabled. */
+	keepOne?: boolean;
+	hint: string;
+	children?: ReactNode;
 };
 
-type ExportActionsProps = {
-	/** Nothing to export yet (loading, error or no rows). */
-	disabled?: boolean;
-	/** The CSV file is being prepared: the button stays focusable and ignores presses. */
-	exporting?: boolean;
-	onExportCSV: () => void;
-	onCopyCSV: () => void;
-	/** What the last export or copy came to; it stands under the buttons. */
-	notice?: ReactNode;
-};
-
-/**
- * Group by as on/off buttons: the only place it is edited. The last pressed one stays (the
- * backend always groups by something) and says why, instead of being silently disabled.
- */
-function GroupByChoice({
-	groupBy,
-	setGroupBy,
-	updating,
-}: Pick<ControlsProps, "groupBy" | "setGroupBy" | "updating">) {
+/** A row of on/off buttons with one line under it. */
+function ToggleRow<K extends string>(props: ChoiceProps<K>) {
+	const { legend, keys, labelOf, pressed, onToggle, keepOne, hint } = props;
 	const hintId = useId();
-	const keys = parseGroupBy(groupBy);
-	const onlyOne = keys.length === 1;
-
-	function toggle(key: GroupKey) {
-		setGroupBy(groupByParam(toggleGroupKey(keys, key)));
-	}
-
 	return (
 		<fieldset className="min-w-0">
-			<legend className={FIELD_LABEL}>{GROUP_TEXT.legend}</legend>
+			<legend className={FIELD_LABEL}>{legend}</legend>
 			<div className="flex flex-wrap gap-2">
-				{GROUP_KEYS.map((key) => {
-					const pressed = keys.includes(key);
-					const locked = pressed && onlyOne;
+				{keys.map((key) => {
+					const isPressed = pressed.includes(key);
+					const locked = keepOne && isPressed && pressed.length === 1;
 					return (
 						<Button
 							key={key}
 							variant="toggle"
 							size="sm"
-							aria-pressed={pressed}
+							aria-pressed={isPressed}
 							aria-disabled={locked || undefined}
 							aria-describedby={locked ? hintId : undefined}
 							onClick={() => {
-								if (!locked) toggle(key);
+								if (!locked) onToggle(key);
 							}}
 						>
 							{/* Pressed is shown by a mark too, not by colour alone (WCAG 1.4.1) */}
-							{pressed && <Check aria-hidden="true" className="size-4" />}
-							{GROUP_LABELS[key]}
+							{isPressed && <Check aria-hidden="true" className="size-4" />}
+							{labelOf(key)}
 						</Button>
 					);
 				})}
 			</div>
-			{/* The line keeps its height, so neither text moves the table */}
+			{/* The line keeps its height, so no text moves the table */}
 			<div className="mt-1 flex min-h-5 items-center gap-x-3 text-xs text-muted">
-				<span id={hintId}>{onlyOne ? GROUP_TEXT.keepOne : ""}</span>
-				{updating && <UpdatingSign />}
+				<span id={hintId}>{hint}</span>
+				{props.children}
 			</div>
 		</fieldset>
 	);
 }
 
+export type ControlsProps = {
+	groupBy: string;
+	setGroupBy: (v: string) => void;
+	/** The metrics the table has a column for. */
+	metrics: MetricKey[];
+	setMetrics: (metrics: MetricKey[]) => void;
+	/** New rows for these choices are on their way: said right under Group by. */
+	updating?: boolean;
+	/** The saved-views block and the filter fields; the page owns them, Controls only places them. */
+	savedViews: ReactNode;
+	filters: ReactNode;
+};
+
+/** What the table under it shows. The filters count for the whole page, the rest only here. */
 export function Controls(props: ControlsProps) {
-	const { from, to, groupBy, setRange, setGroupBy } = props;
-	const { updating, savedViews, filters } = props;
-	const retentionId = useId();
-	// Read on each render: a page left open past UTC midnight catches up on the next change
-	const firstFullDay = firstFullDataDay();
-	// `YYYY-MM-DD` strings compare as dates
-	const partial = from < firstFullDay;
+	const { groupBy, setGroupBy, metrics, setMetrics, updating } = props;
+	const groupKeys = parseGroupBy(groupBy);
+	const toggleGroup = (key: GroupKey) =>
+		setGroupBy(groupByParam(toggleGroupKey(groupKeys, key)));
 
 	return (
 		<div className="space-y-3">
-			{/* From `lg` the dates stand beside the saved views; labels line up at the top */}
-			<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-6">
-				{savedViews}
-				<div className="min-w-0">
-					<DateRangePicker
-						from={from}
-						to={to}
-						onChange={setRange}
-						describedBy={retentionId}
-					/>
-					<p
-						id={retentionId}
-						role="status"
-						className={`mt-1 text-xs ${partial ? "text-fg" : "text-muted"}`}
-					>
-						{partial
-							? RETENTION_TEXT.partial(
-									formatAbsoluteDate(firstFullDay) ?? firstFullDay,
-								)
-							: RETENTION_TEXT.kept}
-					</p>
-				</div>
-			</div>
-			{filters}
-			<GroupByChoice
-				groupBy={groupBy}
-				setGroupBy={setGroupBy}
-				updating={updating}
-			/>
-		</div>
-	);
-}
-
-/** Page-level actions; they sit in the page header next to the title. */
-export function ExportActions({
-	disabled,
-	exporting,
-	onExportCSV,
-	onCopyCSV,
-	notice,
-}: ExportActionsProps) {
-	return (
-		// A fixed width beside the title, so a message does not squeeze the title's text
-		<div className="flex w-full flex-col sm:w-72 sm:items-end">
-			<div className="flex items-center gap-2">
-				<Button
-					size="sm"
-					// Rows going away mid-export (new range, failed refetch) must not drop its focus. If they
-					// are still gone when it ends, the button is disabled then and focus may fall to the
-					// page; the notice line announces the result. Accepted: rare, nothing is lost
-					disabled={disabled && !exporting}
-					// Busy keeps focus on the button (a disabled one would drop it); the press is ignored here
-					aria-disabled={exporting || undefined}
-					aria-busy={exporting || undefined}
-					onClick={() => {
-						if (!exporting) onExportCSV();
-					}}
-					title="Download CSV"
+			{props.savedViews}
+			{props.filters}
+			<div className="flex flex-wrap gap-x-8 gap-y-1">
+				<ToggleRow
+					legend={GROUP_TEXT.legend}
+					keys={GROUP_KEYS}
+					labelOf={(key) => GROUP_LABELS[key]}
+					pressed={groupKeys}
+					onToggle={toggleGroup}
+					keepOne
+					hint={groupKeys.length === 1 ? GROUP_TEXT.keepOne : ""}
 				>
-					{exporting ? (
-						<LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-					) : (
-						<Download aria-hidden="true" className="size-4" />
-					)}
-					CSV
-				</Button>
-				<Button
-					size="icon"
-					disabled={disabled}
-					onClick={onCopyCSV}
-					title="Copy CSV to clipboard"
-					aria-label="Copy CSV to clipboard"
-				>
-					<Copy aria-hidden="true" className="size-4" />
-				</Button>
-			</div>
-			{/* Visible on touch too. Room for two lines, the longest message: the page never jumps */}
-			<div className="mt-1 min-h-8 text-xs text-muted sm:text-right">
-				{notice}
+					{updating && <UpdatingSign />}
+				</ToggleRow>
+				<ToggleRow
+					legend={COLUMNS_TEXT.legend}
+					keys={METRIC_KEYS}
+					labelOf={(key) => METRICS[key].label}
+					pressed={metrics}
+					onToggle={(key) => setMetrics(toggleMetricKey(metrics, key))}
+					hint={COLUMNS_TEXT.always}
+				/>
 			</div>
 		</div>
 	);

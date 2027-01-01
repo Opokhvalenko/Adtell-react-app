@@ -196,19 +196,6 @@ export default function CreateAdShadow() {
 					/>
 				</div>
 			</div>
-
-			<p className="text-center text-xs text-muted">
-				{CREATE_AD_TEXT.fallbackBefore}{" "}
-				<a
-					href={FORM_URL}
-					target="_blank"
-					rel="noreferrer"
-					className="underline"
-				>
-					{CREATE_AD_TEXT.fallbackLink}
-				</a>
-				.
-			</p>
 		</div>
 	);
 }

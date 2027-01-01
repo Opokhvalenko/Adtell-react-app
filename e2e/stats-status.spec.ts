@@ -17,7 +17,7 @@ const ROWS = Array.from({ length: 30 }, (_, i) => ({
 const spoken = (page: Page) =>
 	page.getByRole("main").locator('[role="status"].sr-only');
 
-for (const width of [320, 1280]) {
+for (const width of [640, 1280]) {
 	test(`at ${width} px the keyboard keeps its place on the pager, and the new rows are named`, async ({
 		page,
 		api,

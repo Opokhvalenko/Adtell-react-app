@@ -10,8 +10,9 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import { useMediaQuery } from "@/lib/useMediaQuery";
+import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { REVENUE_KEY } from "../constants/metrics";
+import { useFirstRowAfterTurn } from "../hooks/useFirstRowAfterTurn";
 import { useScrollToTop } from "../hooks/useScrollToTop";
 import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
 import { BLOCK_ROWS, pageInBlock } from "../utils/statsBlock";
@@ -19,9 +20,6 @@ import { StatsCards } from "./StatsCards";
 import { TableMessage } from "./TableMessage";
 import { TablePager } from "./TablePager";
 import { TABLE_TEXT } from "./tableText";
-
-/** Below Tailwind's `sm` a table would show two columns: rows are cards there. */
-export const PHONE_QUERY = "(width < 40rem)";
 
 /** Group columns get room for their longest usual value; metrics share one width. */
 const COLUMN_WIDTHS: Record<string, string> = {
@@ -53,6 +51,8 @@ type Props = {
 	onResetFilters?: () => void;
 	/** «Try again» is on its way: the error row stays (with its focused button) and says so. */
 	retrying?: boolean;
+	/** That retry waits for the network and goes on by itself. */
+	paused?: boolean;
 	/** The shown rows are being replaced: new filters, another page or a background refetch. */
 	refreshing?: boolean;
 	/** The rows belong to an earlier request: Next and Previous wait. */
@@ -92,6 +92,7 @@ export function StatsTable({
 	onRetry,
 	onResetFilters,
 	retrying = false,
+	paused = false,
 	refreshing = false,
 	waiting = false,
 	turningPage = false,
@@ -101,7 +102,9 @@ export function StatsTable({
 	onPageSize,
 }: Props) {
 	const sortHintId = useId();
+	// A table would show two columns there: rows are a list instead
 	const isPhone = useMediaQuery(PHONE_QUERY);
+	const { listRef, onTurn } = useFirstRowAfterTurn({ pageIndex, waiting });
 	/**
 	 * The body shows only its message row. A failed refetch keeps the old rows in `data`, so the
 	 * pager must not count or page through them.
@@ -165,6 +168,7 @@ export function StatsTable({
 				onRetry={onRetry}
 				onResetFilters={onResetFilters}
 				retrying={retrying}
+				paused={paused}
 			/>
 		) : null;
 
@@ -174,7 +178,7 @@ export function StatsTable({
 			{!sortable && (
 				<p
 					id={sortHintId}
-					className="border-b border-border px-3 py-2 text-xs text-muted sm:px-2 lg:px-3"
+					className="border-b border-border px-3 py-2 text-xs text-muted sm:px-1.5 lg:px-3"
 				>
 					{TABLE_TEXT.tooManyToSort}
 				</p>
@@ -183,7 +187,6 @@ export function StatsTable({
 				<section
 					aria-label={TABLE_TEXT.frame}
 					aria-busy={refreshing || undefined}
-					className="@container"
 				>
 					<StatsCards
 						table={table}
@@ -192,6 +195,7 @@ export function StatsTable({
 						sortable={sortable}
 						sortHintId={sortHintId}
 						message={message}
+						listRef={listRef}
 					/>
 				</section>
 			) : (
@@ -239,7 +243,7 @@ export function StatsTable({
 											>
 												<div
 													className={[
-														"flex items-center px-2 py-1 lg:px-3",
+														"flex items-center px-1.5 py-1 lg:px-3",
 														isNumber ? "justify-end" : "justify-between",
 													].join(" ")}
 												>
@@ -298,7 +302,7 @@ export function StatsTable({
 												<td
 													key={cell.id}
 													className={[
-														"whitespace-nowrap border-t border-border px-2 py-2.5 align-top lg:px-3 text-fg in-[tr:first-child]:border-t-0",
+														"whitespace-nowrap border-t border-border px-1.5 py-2.5 align-top lg:px-3 text-fg in-[tr:first-child]:border-t-0",
 														isNumber ? "text-right tabular-nums" : "",
 													].join(" ")}
 												>
@@ -323,7 +327,10 @@ export function StatsTable({
 				totalRows={showsMessage || isLoading ? 0 : totalRows}
 				waiting={waiting}
 				turningPage={turningPage}
-				onPage={onPage}
+				onPage={(index) => {
+					onTurn(index);
+					onPage(index);
+				}}
 				onPageSize={onPageSize}
 			/>
 		</div>

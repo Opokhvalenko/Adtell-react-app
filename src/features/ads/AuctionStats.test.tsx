@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RIGHT_SLOT_ID } from "@/components/ads/placements";
+import { PHONE_QUERY } from "@/lib/useMediaQuery";
 import { ADS_LOG_MAX, pushAdsLog } from "../../../modules/adsLog.js";
-import AuctionStats, { AUCTION_TEXT } from "./AuctionStats";
+import AuctionStats from "./AuctionStats";
 import { OWN_AD_SERVER_BIDDER } from "./auctionNames";
+import { AUCTION_TEXT } from "./auctionText";
 
 function emit(
 	type: string,
@@ -90,6 +92,25 @@ describe("AuctionStats", () => {
 		expect(row).toHaveTextContent('"auctionId": "auction-42"');
 		toggle(false);
 		expect(row).not.toHaveTextContent("auction-42");
+	});
+
+	it("the log opens right under its button and says how many events there were in all", () => {
+		render(<AuctionStats />);
+		for (let i = 1; i <= 20; i++) emit("hb:noBid", "a");
+		const button = screen.getByRole("button", { name: AUCTION_TEXT.showLog });
+		fireEvent.click(button);
+		const log = button.nextElementSibling;
+		expect(log).toHaveAttribute("id", button.getAttribute("aria-controls"));
+		// All 20 are on the page: nothing to say
+		expect(screen.getAllByRole("listitem")).toHaveLength(20);
+		expect(screen.queryByText(/^Latest/)).toBeNull();
+
+		emit("hb:noBid", "a");
+		expect(screen.getAllByRole("listitem")).toHaveLength(20);
+		expect(screen.getByText("Latest 20 of 21 events")).toBeInTheDocument();
+		// The page keeps 100 events, the count goes on
+		for (let i = 22; i <= 105; i++) emit("hb:noBid", "a");
+		expect(screen.getByText("Latest 20 of 105 events")).toBeInTheDocument();
 	});
 
 	it("an unknown event shows its name; a payload that contains itself does not break the page", () => {
@@ -478,5 +499,36 @@ describe("AuctionStats", () => {
 		} finally {
 			Object.assign(window, { __adslog: undefined });
 		}
+	});
+});
+
+describe("AuctionStats on a phone", () => {
+	beforeEach(() => {
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query === PHONE_QUERY,
+			addEventListener: () => {},
+			removeEventListener: () => {},
+		}));
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("the status stands under the bidder's name, once, and the table has three columns", () => {
+		render(<AuctionStats />);
+		emit("bidResponse", "adtelligent", 5, RIGHT_SLOT_ID);
+		emit("bidWon", OWN_AD_SERVER_BIDDER, 1, RIGHT_SLOT_ID);
+
+		expect(
+			screen.getAllByRole("columnheader").map((th) => th.textContent),
+		).toEqual([
+			AUCTION_TEXT.colBidder,
+			AUCTION_TEXT.colSlot,
+			AUCTION_TEXT.colCpm,
+		]);
+		const [own, lost] = screen.getAllByRole("rowheader");
+		expect(own).toHaveTextContent(/^AdTell ad\s*Won\s*Direct$/);
+		expect(lost).toHaveTextContent(/^Adtelligent\s*Lost to an AdTell ad$/);
+		// The row is named by its bidder alone
+		expect(lost).toHaveAttribute("abbr", "Adtelligent");
+		expect(screen.getAllByText(AUCTION_TEXT.lostToOwn)).toHaveLength(1);
 	});
 });

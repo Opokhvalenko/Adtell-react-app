@@ -191,15 +191,6 @@ describe("CreateAdShadow theme", () => {
 			window.location.origin,
 		);
 	});
-
-	it("keeps the new-tab link plain, so a new tab follows its own theme", () => {
-		setDark(true);
-		renderForm();
-		const link = screen.getByRole("link", {
-			name: CREATE_AD_TEXT.fallbackLink,
-		});
-		expect(link.getAttribute("href")).toBe(FORM_PATH);
-	});
 });
 
 describe("CreateAdShadow loading and broken states", () => {
@@ -235,10 +226,14 @@ describe("CreateAdShadow loading and broken states", () => {
 		act(() => vi.advanceTimersByTime(READY_TIMEOUT_MS - 1));
 		expect(screen.queryByRole("alert")).toBeNull();
 		expect(screen.getByRole("status")).toBeInTheDocument();
+		// No way around a form that may still come
+		expect(screen.queryByRole("link")).toBeNull();
 	});
 
 	it("shows an error with a plain new-tab link when ready never comes", () => {
 		vi.useFakeTimers();
+		// The new tab follows its own theme, so the link names none
+		setDark(true);
 		const { frame } = renderForm();
 		act(() => vi.advanceTimersByTime(READY_TIMEOUT_MS));
 

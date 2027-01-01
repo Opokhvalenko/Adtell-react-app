@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
 import Feed from "./Feed";
 import { FEED_TEXT } from "./feedText";
 
@@ -158,7 +159,9 @@ describe("focus on a story while a refresh changes the feed", () => {
 		answerWith(null);
 		renderFeed();
 		screen.getByRole("link", { name: /live auction demo/ }).focus();
-		const retry = await screen.findByRole("button", { name: FEED_TEXT.retry });
+		const retry = await screen.findByRole("button", {
+			name: LOAD_ERROR_TEXT.retry,
+		});
 		retry.focus();
 		answerWith(stories(10, 10));
 

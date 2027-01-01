@@ -1,3 +1,4 @@
+import { AUTHOR_TEXT } from "@/components/AuthorCredit";
 import { BRAND_NAME } from "@/components/Logo";
 import {
 	AD_DELIVERY_RETENTION_HOURS,
@@ -11,6 +12,7 @@ import {
 	EVENT_RETENTION_DAYS,
 	SUMMARY_WINDOW_DAYS,
 } from "@/config/analytics";
+import { AUTHOR_LINKEDIN_URL } from "@/config/links";
 import { LAST_HOP_KEY } from "@/lib/leavePage";
 import { SCROLL_POSITIONS_KEY } from "@/lib/scrollPositions";
 import { SESSION_HINT_KEY } from "@/lib/sessionHint";
@@ -18,7 +20,13 @@ import { pageTitle } from "@/lib/useDocumentTitle";
 import { THEME_STORAGE_KEY } from "@/store/theme";
 
 /** One line of a list: a stored key (shown as code) or a plain label, then what it is. */
-export type InfoItem = { key?: string; label?: string; text: string };
+export type InfoItem = {
+	key?: string;
+	label?: string;
+	text: string;
+	/** Ends the text, with a full stop after it. */
+	link?: { href: string; label: string };
+};
 
 export const ABOUT_TEXT = {
 	documentTitle: pageTitle("About"),
@@ -92,7 +100,8 @@ export const PRIVACY_TEXT = {
 	server: [
 		{
 			label: "Your account",
-			text: "email and password hash, the ads and images you create, and the Statistics views you saved. Each sign-in also keeps a hash of its session token until the session expires.",
+			text: "email and password hash, the ads and images you create, and the Statistics views you saved. Each sign-in also keeps a hash of its session token until the session expires. Your own account is kept while this demo runs. The demo account is shared: ads and saved views its visitors add are removed at a later demo sign-in, once they are 2 hours old, or sooner if there are too many. To have your own account deleted, write to the author on",
+			link: { href: AUTHOR_LINKEDIN_URL, label: AUTHOR_TEXT.linkedin },
 		},
 		{
 			label: "Ads shown",

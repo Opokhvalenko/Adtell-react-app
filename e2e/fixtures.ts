@@ -137,8 +137,7 @@ const HTTP_CONFLICT = 409;
 const SAVED_VIEW_TIME = "2026-12-21T10:00:00.000Z";
 /** The backend's rules for a body (contract «Body rules»). */
 const GROUP_KEYS = ["day", "event", "adapter"];
-const METRIC_KEYS = ["count", "wins", "cpmAvg"];
-const MAX_KEYS = 3;
+const METRIC_KEYS = ["count", "wins", "bids", "cpmAvg"];
 const NAME_MAX = 60;
 /** Control and invisible (format) characters, which the backend refuses. */
 const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}]/u;
@@ -153,7 +152,7 @@ const NOT_FOUND = errorAnswer(HTTP_NOT_FOUND, "Not Found");
 function validKeys(keys: string[], allowed: string[], min: number): boolean {
 	return (
 		keys.length >= min &&
-		keys.length <= MAX_KEYS &&
+		keys.length <= allowed.length &&
 		new Set(keys).size === keys.length &&
 		keys.every((k) => allowed.includes(k))
 	);

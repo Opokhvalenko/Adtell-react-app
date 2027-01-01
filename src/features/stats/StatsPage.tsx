@@ -4,20 +4,18 @@ import { SignInAgain } from "@/features/auth/SignInAgain";
 import { isSessionExpired } from "@/lib/requestError";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { statsErrorMessage, statsQueryKey } from "./api";
-import { Controls, ExportActions } from "./components/Controls";
+import { Controls } from "./components/Controls";
+import { ExportActions } from "./components/ExportActions";
 import {
 	COPY_FAILED,
 	copiedText,
 	EXPORT_NOTICE,
 } from "./components/exportText";
-import { MetricTiles } from "./components/MetricTiles";
-import { OneAdLine } from "./components/OneAdLine";
 import { PhoneFilters } from "./components/PhoneFilters";
 import { SavedViewsControls } from "./components/SavedViewsControls";
-import { StatsChart } from "./components/StatsChart";
+import { StatsOverview } from "./components/StatsOverview";
 import { StatsTable } from "./components/StatsTable";
 import { ValueFilters } from "./components/ValueFilters";
-import { METRICS } from "./constants/metrics";
 import { useAdNames } from "./hooks/useAdNames";
 import { useColumns } from "./hooks/useColumns";
 import { useFiltersReset } from "./hooks/useFiltersReset";
@@ -26,37 +24,33 @@ import { useStatsExport } from "./hooks/useStatsExport";
 import { useStatsRows } from "./hooks/useStatsRows";
 import { useStatsView } from "./hooks/useStatsView";
 import type { SavedView } from "./savedViewsApi";
-import {
-	countFilters,
-	METRIC_KEYS,
-	type MetricKey,
-	type StatsTotals,
-} from "./types";
+import { countFilters, METRIC_KEYS } from "./types";
 import { firstFullDataDay } from "./utils/dates";
 import { groupByParam, parseGroupBy } from "./utils/groupBy";
 import { statsCsv } from "./utils/statsCsv";
-import { toggleMetricKey } from "./utils/summary";
 
 const PAGE_TEXT = {
 	title: "Statistics",
 	description: "Prebid auction events from this site; days are UTC days.",
 } as const;
 
-/** Before the first answer; the tiles then show dashes. */
-const NO_TOTALS: StatsTotals = {};
-
 /** The copy or export message. `signIn`: the export found the session gone. */
 type Notice = { text: string; signIn?: boolean };
 const NO_NOTICE: Notice = { text: "" };
-/** All metrics are requested once, so the tiles always have totals and a toggle does not refetch. */
+/** All metrics are requested once, so the cards always have totals and a column toggle does not refetch. */
 const ALL_METRICS = [...METRIC_KEYS];
 
 export default function StatsPage() {
 	useDocumentTitle(pageTitle(PAGE_TEXT.title));
 	const { view, applied, changeView } = useStatsView();
 	const { from, to, groupBy, filters, metrics: selectedMetrics } = view;
-	const { resetCount, firstFilterRef, phoneButtonRef, resetFilters } =
-		useFiltersReset(changeView);
+	const {
+		resetCount,
+		firstFilterRef,
+		phoneButtonRef,
+		clearFilters,
+		resetFilters,
+	} = useFiltersReset(changeView);
 	// One polite line for the copy and export messages; the latest one wins
 	const [notice, setNotice] = useState<Notice>(NO_NOTICE);
 
@@ -72,6 +66,7 @@ export default function StatsPage() {
 		tableRows,
 		error,
 		isFetching,
+		isPaused,
 		refetch,
 		waiting,
 		requestKey,
@@ -112,6 +107,8 @@ export default function StatsPage() {
 	);
 	// Only over rows already shown: the loading and error rows say their state themselves
 	const refreshing = !isLoading && !failed && (settling || isFetching);
+	// A turned page says so beside the pager
+	const updating = refreshing && !turningPage;
 
 	// The request a retry belongs to; a new range, grouping, filter or block is a new request
 	const requestKeyRef = useRef(requestKey);
@@ -168,12 +165,13 @@ export default function StatsPage() {
 			}),
 	});
 
-	function toggleMetric(m: MetricKey) {
-		changeView({ metrics: toggleMetricKey(selectedMetrics, m) });
-	}
+	// The pressed buttons above the cards go away with the filters
 	function showAllAds() {
 		changeView({ filters: { creativeId: undefined } });
-		// The pressed button goes away
+		titleRef.current?.focus();
+	}
+	function resetFromTop() {
+		clearFilters();
 		titleRef.current?.focus();
 	}
 	function applyView(v: SavedView) {
@@ -226,47 +224,51 @@ export default function StatsPage() {
 						exporting={exporting}
 						onExportCSV={exportCSV}
 						onCopyCSV={copyCSV}
-						notice={
-							// Sign in stands beside the polite line, not in it: only the message is read out
-							<p data-testid="export-notice">
-								<output>{notice.text}</output>
-								{notice.signIn && (
-									<>
-										{" "}
-										<SignInAgain variant="inline" />
-									</>
-								)}
-							</p>
-						}
 					/>
+				}
+				note={
+					// Sign in stands beside the polite line, not in it: only the message is read out
+					<p data-testid="export-notice">
+						<output>{notice.text}</output>
+						{notice.signIn && (
+							<>
+								{" "}
+								<SignInAgain variant="inline" />
+							</>
+						)}
+					</p>
 				}
 			/>
 
-			{/* `applied`, not `filters`: a click that leaves the typed ID applies it, and a line put here
-			    at once would move the button from under the pointer before the click ends */}
-			<OneAdLine adId={applied.filters.creativeId} onShowAll={showAllAds} />
-
-			<MetricTiles
-				meta={METRICS}
-				summary={data?.totals ?? NO_TOTALS}
-				selected={selectedMetrics}
-				toggle={toggleMetric}
+			<StatsOverview
+				dates={{ from, to }}
+				applied={applied}
+				onDates={(newFrom, newTo) => changeView({ from: newFrom, to: newTo })}
+				data={data}
 				isLoading={isLoading}
-				isError={failed}
+				failure={
+					failed
+						? {
+								expired: isSessionExpired(error),
+								retrying,
+								paused: isPaused,
+								onRetry: () => void retryStats(),
+							}
+						: undefined
+				}
 				allDeleted={allDeleted}
-				filtered={rowsFiltered}
+				updating={updating}
+				onResetFilters={resetFromTop}
+				onShowAllAds={showAllAds}
 			/>
 
 			<section className="space-y-3">
 				<Controls
-					from={from}
-					to={to}
 					groupBy={groupBy}
-					setRange={(newFrom, newTo) =>
-						changeView({ from: newFrom, to: newTo })
-					}
 					setGroupBy={(keys) => changeView({ groupBy: keys })}
-					updating={refreshing && !turningPage}
+					metrics={selectedMetrics}
+					setMetrics={(metrics) => changeView({ metrics })}
+					updating={updating}
 					savedViews={
 						<SavedViewsControls
 							metrics={selectedMetrics}
@@ -287,13 +289,6 @@ export default function StatsPage() {
 					}
 				/>
 
-				<StatsChart
-					from={applied.from}
-					to={applied.to}
-					filters={applied.filters}
-					allDeleted={allDeleted}
-				/>
-
 				{/* Outside the table: a line built anew with it would not be read out */}
 				<p role="status" className="sr-only">
 					{rowsStatus}
@@ -312,6 +307,7 @@ export default function StatsPage() {
 					onRetry={() => void retryStats()}
 					onResetFilters={rowsFiltered ? resetFilters : undefined}
 					retrying={retrying}
+					paused={isPaused}
 					refreshing={refreshing}
 					waiting={waiting}
 					turningPage={turningPage}

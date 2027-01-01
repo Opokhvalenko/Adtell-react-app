@@ -51,7 +51,7 @@ export function TablePager({
 	];
 
 	return (
-		<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2.5 sm:px-2 lg:px-3 text-sm">
+		<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2.5 sm:px-1.5 lg:px-3 text-sm">
 			<div className="flex items-center gap-2">
 				<label htmlFor={pageSizeId} className="text-muted">
 					{PAGER_TEXT.rows}
@@ -70,7 +70,7 @@ export function TablePager({
 				</select>
 			</div>
 
-			<div className="flex flex-wrap items-center gap-3">
+			<div className="ml-auto flex flex-wrap items-center gap-3">
 				{turningPage && <UpdatingSign />}
 				<span className="whitespace-nowrap tabular-nums text-muted">
 					{pageRangeLabel(pageIndex, pageSize, totalRows)}

@@ -4,10 +4,30 @@ import { NAV_TEXT } from "@/components/nav/navText";
 import { AUTH_ERROR_TEXT, apiLogin, authErrorMessage } from "@/lib/auth";
 import { authLinkTo, hasPendingRedirect } from "@/lib/redirect";
 import { useAuth } from "@/store/auth";
-import AuthForm, { AUTH_FIELD_TEXT, LOGIN_TEXT } from "./AuthForm";
+import AuthForm, {
+	AUTH_FIELD_TEXT,
+	type FieldConfig,
+	LOGIN_TEXT,
+} from "./AuthForm";
+import { DemoSignIn } from "./DemoSignIn";
 import { prefillEmailFrom } from "./prefillEmail";
 import { LoginSchema, type LoginValues } from "./schemas";
 import { useDemoSignIn } from "./useDemoSignIn";
+
+const FIELDS: FieldConfig<LoginValues>[] = [
+	{
+		name: "email",
+		label: AUTH_FIELD_TEXT.email,
+		type: "email",
+		autoComplete: "email",
+	},
+	{
+		name: "password",
+		label: AUTH_FIELD_TEXT.password,
+		type: "password",
+		autoComplete: "current-password",
+	},
+];
 
 export default function LoginForm() {
 	const location = useLocation();
@@ -44,55 +64,42 @@ export default function LoginForm() {
 			subtitle={LOGIN_TEXT.subtitle}
 			schema={LoginSchema}
 			submitLabel={LOGIN_TEXT.submit}
-			submitting={pending || demo.pending}
-			// One message under the form: the last of the two ways to sign in
-			error={err ?? demo.error}
+			submitting={pending}
+			locked={demo.pending}
+			submitVariant="secondary"
+			lead={
+				<DemoSignIn
+					pending={demo.pending}
+					locked={pending}
+					onStart={() => {
+						setErr(null);
+						void demo.start();
+					}}
+				/>
+			}
+			// Each way in has its message beside its own button; a new try clears both
+			error={demo.error}
+			submitError={err}
 			notice={
 				hasPendingRedirect(location.state, location.search)
 					? LOGIN_TEXT.continueNotice
 					: null
 			}
-			fields={[
-				{
-					name: "email",
-					label: AUTH_FIELD_TEXT.email,
-					type: "email",
-					autoComplete: "email",
-				},
-				{
-					name: "password",
-					label: AUTH_FIELD_TEXT.password,
-					type: "password",
-					autoComplete: "current-password",
-				},
-			]}
+			fields={FIELDS}
 			onSubmit={async (values) => {
 				await signIn(values.email.trim(), values.password);
 			}}
 			footer={
-				<>
-					<button
-						type="button"
-						onClick={() => {
-							setErr(null);
-							void demo.start();
-						}}
-						disabled={pending || demo.pending}
-						className="btn-ghost w-full"
+				<p className="text-sm text-muted text-center">
+					{LOGIN_TEXT.noAccount}{" "}
+					<Link
+						// Signing up instead keeps the page the visitor was going to
+						{...authLinkTo("/register", location)}
+						className="link"
 					>
-						{LOGIN_TEXT.demo}
-					</button>
-					<p className="text-sm text-muted text-center">
-						{LOGIN_TEXT.noAccount}{" "}
-						<Link
-							// Signing up instead keeps the page the visitor was going to
-							{...authLinkTo("/register", location)}
-							className="link"
-						>
-							{NAV_TEXT.signUp}
-						</Link>
-					</p>
-				</>
+						{NAV_TEXT.signUp}
+					</Link>
+				</p>
 			}
 		/>
 	);

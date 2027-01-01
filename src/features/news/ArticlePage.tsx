@@ -123,6 +123,7 @@ function ArticleView({
 				error={error}
 				url={url}
 				retrying={retrying}
+				paused={query.isPaused}
 				onRetry={canRetryArticle(error) ? retry : undefined}
 			/>
 		);

@@ -1,4 +1,5 @@
 import { NAV_TEXT } from "@/components/nav/navText";
+import { WHO_SEES_ADS } from "@/features/advertise/text";
 import { BUSY_TEXT } from "@/lib/requestError";
 
 export const MY_ADS_TEXT = {
@@ -8,12 +9,10 @@ export const MY_ADS_TEXT = {
 		"Only deleting an ad frees a place under your ad limit. A paused ad still counts.",
 	limitUsed: (used: number, limit: number) => `${used} of ${limit} ads used.`,
 	limitRule: "Only deleting an ad frees a place; a paused ad still counts.",
-	statesHint:
-		"Active ads take part in auctions. Paused ads are never shown. The site owner's ads are shown to everyone. Any other ad is shown only in the account that created it, while signed in.",
+	statesHint: `Active ads take part in auctions. Paused ads are never shown. ${WHO_SEES_ADS}`,
 	loading: "Loading your ads…",
 	emptyTitle: "You have no ads yet.",
 	emptyBody: "Create one and it will appear here.",
-	retry: "Try again",
 	columnAd: "Ad",
 	columnSize: "Size",
 	columnStatus: "Status",
@@ -55,10 +54,12 @@ export const DELETE_DIALOG_TEXT = {
 
 export const MY_ADS_ERROR_TEXT = {
 	session: "Your session has expired.",
-	sessionHint: "Sign in to see your ads.",
+	/** Shown in place of the list; the title above it is `loadTitle`. */
+	loadSession: "Your session has expired. Sign in to see your ads.",
 	busy: BUSY_TEXT,
 	loadFailed: "Couldn’t load your ads.",
-	loadFailedHint: "Check your connection and try again.",
+	loadTitle: "Couldn’t load your ads",
+	unavailable: "Your ads are temporarily unavailable.",
 	updateFailed: "Couldn’t update the ad. Try again.",
 	deleteFailed: "Couldn’t delete the ad. Try again.",
 	gone: "This ad no longer exists.",

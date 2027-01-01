@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { HTTP_TOO_MANY, HTTP_UNAUTHORIZED } from "@/lib/requestError";
 import { useAuth } from "@/store/auth";
@@ -200,8 +201,7 @@ describe("StatsTable", () => {
 	it("shows a message and a Try again button on an error", () => {
 		const onRetry = vi.fn();
 		render(<Table data={[]} error={new Error("x")} onRetry={onRetry} />);
-		const alert = screen.getByRole("alert");
-		fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 		expect(onRetry).toHaveBeenCalledTimes(1);
 	});
 });
@@ -222,13 +222,8 @@ describe("StatsTable on an expired session", () => {
 				onRetry={onRetry}
 			/>,
 		);
-		const alert = screen.getByRole("alert");
-		expect(
-			within(alert).queryByRole("button", { name: "Try again" }),
-		).toBeNull();
-		fireEvent.click(
-			within(alert).getByRole("button", { name: NAV_TEXT.signIn }),
-		);
+		expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: NAV_TEXT.signIn }));
 		expect(useAuth.getState().isLoggedIn).toBe(false);
 		expect(onRetry).not.toHaveBeenCalled();
 	});
@@ -238,7 +233,7 @@ describe("StatsTable on an expired session", () => {
 			<Table data={[]} error={new StatsRequestError(HTTP_UNAUTHORIZED)} />,
 		);
 		expect(
-			within(screen.getByRole("alert")).getByRole("button", {
+			screen.getByRole("button", {
 				name: NAV_TEXT.signIn,
 			}),
 		).toBeVisible();
@@ -254,12 +249,9 @@ describe("StatsTable on an expired session", () => {
 					onRetry={vi.fn()}
 				/>,
 			);
-			const alert = screen.getByRole("alert");
+			expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
 			expect(
-				within(alert).getByRole("button", { name: "Try again" }),
-			).toBeVisible();
-			expect(
-				within(alert).queryByRole("button", { name: NAV_TEXT.signIn }),
+				screen.queryByRole("button", { name: NAV_TEXT.signIn }),
 			).toBeNull();
 		},
 	);
@@ -320,7 +312,9 @@ describe("StatsTable footer under the error row", () => {
 		render(
 			<Table data={MANY_ROWS} error={FAILED} onRetry={vi.fn()} retrying />,
 		);
-		expect(screen.getByRole("alert")).toHaveTextContent(TABLE_TEXT.retrying);
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			LOAD_ERROR_TEXT.retrying,
+		);
 		expectNoPage();
 	});
 

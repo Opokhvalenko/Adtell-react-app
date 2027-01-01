@@ -448,7 +448,7 @@ test.describe("My ads", () => {
 		await page.goto("/ads/mine");
 		// Two retries with 1 s and 2 s waits come first
 		await expect(
-			page.getByRole("heading", { name: "Couldn’t load your ads." }),
+			page.getByRole("heading", { name: "Couldn’t load your ads" }),
 		).toBeVisible({ timeout: RETRIES_MS });
 		await expect(page.getByText("db down")).toHaveCount(0);
 
@@ -628,7 +628,7 @@ test.describe("My ads", () => {
 			body: {
 				rows: [],
 				totalRows: 0,
-				totals: { count: 0, wins: 0, cpmAvg: 0 },
+				totals: { count: 0, bids: 0, wins: 0, cpmAvg: 0 },
 			},
 		});
 		await page.goto("/ads/mine");
@@ -678,7 +678,7 @@ test.describe("My ads", () => {
 			body: {
 				rows: [],
 				totalRows: 0,
-				totals: { count: 0, wins: 0, cpmAvg: 0 },
+				totals: { count: 0, bids: 0, wins: 0, cpmAvg: 0 },
 			},
 		});
 		await page.goto("/stats");

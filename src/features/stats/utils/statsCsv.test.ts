@@ -11,6 +11,7 @@ const ROW: StatRow = {
 	creativeId: "ad-1",
 	cpm: 2.6,
 	count: 12345,
+	bids: 1600,
 	wins: 1500,
 	cpmAvg: 2.6,
 };
@@ -24,8 +25,8 @@ const lines = (csv: string) => csv.split("\n");
 describe("statsCsv", () => {
 	it("has the headers and words of the table; days, hours and counts stay values", () => {
 		expect(lines(statsCsv([ROW], ALL))).toEqual([
-			'Day (UTC),Hour (UTC),Event,Adapter,Creative ID,Ad,"CPM, USD",Events,Wins,"eCPM, USD","Revenue, USD"',
-			"2026-12-29,2026-12-29T12:00Z,Bid won,AdTell ad,ad-1,Зимовий розпродаж,2.60,12345,1500,2.60,3.900",
+			'Day (UTC),Hour (UTC),Event,Adapter,Creative ID,Ad,"CPM, USD",Events,Bids,Wins,"eCPM, USD","Revenue, USD"',
+			"2026-12-29,2026-12-29T12:00Z,Bid won,AdTell ad,ad-1,Зимовий розпродаж,2.60,12345,1600,1500,2.60,3.900",
 		]);
 	});
 
@@ -57,13 +58,14 @@ describe("statsCsv", () => {
 			creativeId: "",
 			cpm: null,
 			count: 1,
+			bids: null,
 			wins: 2,
 			cpmAvg: null,
 		};
 		// The first row lacks some keys: the columns do not depend on it
 		expect(lines(statsCsv([empty, ROW], ALL)).slice(1)).toEqual([
-			",,Page view,,,,,1,2,,",
-			"2026-12-29,2026-12-29T12:00Z,Bid won,AdTell ad,ad-1,Зимовий розпродаж,2.60,12345,1500,2.60,3.900",
+			",,Page view,,,,,1,,2,,",
+			"2026-12-29,2026-12-29T12:00Z,Bid won,AdTell ad,ad-1,Зимовий розпродаж,2.60,12345,1600,1500,2.60,3.900",
 		]);
 	});
 

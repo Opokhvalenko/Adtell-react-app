@@ -41,6 +41,21 @@ describe("chartDays", () => {
 		]);
 	});
 
+	it("adds up the events of a day; its price is the average over all its wins", () => {
+		const day = "2026-12-28";
+		const [only] = chartDays(
+			[
+				{ day, event: "pageLoad", count: 50, wins: 0, cpmAvg: null },
+				{ day, event: "bidWon", count: 30, wins: 30, cpmAvg: 1 },
+				{ day, event: "win", count: 10, wins: 10, cpmAvg: 3 },
+			],
+			day,
+			day,
+			TODAY,
+		);
+		expect(only).toEqual({ day, count: 90, wins: 40, cpmAvg: 1.5, part: null });
+	});
+
 	it("exactly 8 days: 8 places, only today is marked", () => {
 		const rows = [row("2026-12-25")];
 		expect(names(rows, FIRST_FULL, TODAY)).toHaveLength(8);

@@ -32,8 +32,8 @@ export default function RegisterForm() {
 			schema={RegisterSchema}
 			submitLabel={REGISTER_TEXT.submit}
 			submitting={pending || demo.pending}
-			// One message under the form: the last of the two ways in
-			error={
+			// One message above the two buttons: the last of the two ways in
+			submitError={
 				err?.message === AUTH_ERROR_TEXT.taken && err.email ? (
 					// The account exists: offer signing in, to the same page the visitor was going to,
 					// with the email it is about already filled in

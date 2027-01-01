@@ -237,6 +237,18 @@ html.dark {
 .prose :where(th, td):has(img) {
   min-width: --spacing(32);
 }
+/* A picture stands in a link of its own (ArticlePicture), so the link has the picture's margins:
+ * the plugin's rules for a neighbour, such as no gap after a heading, look at it. Layered on
+ * purpose: those rules are in a later layer and win. */
+@layer components {
+  .prose .story-picture {
+    margin-block: 2em;
+  }
+}
+.prose .story-picture > img,
+.prose :where(th, td) .story-picture {
+  margin-block: 0;
+}
 /* Users who ask for less motion get none: no hover slides, no spinners racing */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

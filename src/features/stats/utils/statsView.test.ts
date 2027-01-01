@@ -33,6 +33,14 @@ describe("a view in the address", () => {
 		expect(statsViewSearch(START)).toBe("");
 	});
 
+	it("an old link that names the three columns there were keeps them, without Bids", () => {
+		const old = "?metrics=count,wins,cpmAvg";
+		expect(readStatsView(old).metrics).toEqual(["count", "wins", "cpmAvg"]);
+		expect(statsViewSearch(readStatsView(old))).toContain(
+			"metrics=count%2Cwins%2CcpmAvg",
+		);
+	});
+
 	it("one ad: every day that still has all its events, not the start three", () => {
 		expect(readStatsView(adStatsSearch("a1"))).toEqual({
 			...START,

@@ -37,7 +37,7 @@ export function LeadStory({ item }: { item: FeedItem }) {
 					className={cn(
 						"mt-2 break-words text-2xl font-semibold leading-tight tracking-tight text-fg sm:text-3xl",
 						// Beside a picture the title has only half of the card
-						item.image && "lg:text-2xl",
+						item.image && "lg:text-balance lg:text-2xl",
 					)}
 					title={item.title}
 				>

@@ -127,6 +127,51 @@ test.describe("auth flow", () => {
 		await expect(page.getByText("server text")).toHaveCount(0);
 	});
 
+	for (const form of [
+		{
+			path: "/login",
+			submit: "Sign in",
+			last: "Password",
+			request: "POST /api/auth/login",
+			status: 401,
+		},
+		{
+			path: "/register",
+			submit: "Create account",
+			last: "Confirm password",
+			request: "POST /api/auth/register",
+			status: 409,
+		},
+	])
+		test(`${form.path} on a phone: a refusal is on the screen, and the focus is in the field above it`, async ({
+			page,
+			api,
+		}) => {
+			api.set(form.request, {
+				status: form.status,
+				body: { error: "server text" },
+			});
+			await page.setViewportSize({ width: 375, height: 667 });
+			await page.goto(form.path);
+			const main = page.getByRole("main");
+			const fields = main.getByRole("textbox");
+			await fields.first().fill("reader@example.com");
+			for (const input of await main.locator("input[type=password]").all())
+				await input.fill("wrong-password");
+			const last = main.getByLabel(form.last, { exact: true });
+			await main
+				.getByRole("button", { name: form.submit, exact: true })
+				.click();
+
+			await expect(main.getByRole("alert")).toBeInViewport({ ratio: 1 });
+			await expect(last).toBeFocused();
+			// Enter in a field sends the form too
+			await page.keyboard.press("Enter");
+			await expect.poll(() => api.count(form.request)).toBe(2);
+			await expect(last).toBeFocused();
+			await expect(main.getByRole("alert")).toBeInViewport({ ratio: 1 });
+		});
+
 	test("the demo account signs in and opens the advertiser tools", async ({
 		page,
 		api,

@@ -7,7 +7,7 @@ import {
 	AUCTION_WATCHDOG_MS,
 	EMPTY_SLOT_TEXT,
 } from "../../../modules/prebid.auction.js";
-import AuctionStats, { AUCTION_TEXT } from "./AuctionStats";
+import AuctionStats from "./AuctionStats";
 import {
 	answerAuction,
 	answerAuctionLater,
@@ -29,6 +29,7 @@ import {
 	WATCHDOG_MARGIN_MS,
 	WATCHDOG_MS,
 } from "./adsTestUtils";
+import { AUCTION_TEXT } from "./auctionText";
 
 const TOP = "ad-top-adtelligent";
 const SIDE = "ad-right-bidmatic";

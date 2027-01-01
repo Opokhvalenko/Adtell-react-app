@@ -20,8 +20,8 @@ import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
 import { BOM, nextTask, readBytes, stubDownload } from "@/test/stubDownload";
 import { STATS_ERROR_TEXT } from "./api";
+import { COLUMNS_TEXT } from "./components/Controls";
 import { EXPORT_NOTICE } from "./components/exportText";
-import { TILE_TEXT } from "./components/MetricTiles";
 import { PAGER_TEXT } from "./components/TablePager";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
@@ -30,7 +30,8 @@ const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 /** Above the wait for quick choices, so a slow runner does not flake. */
 const AFTER_DEBOUNCE = { timeout: 3000 };
-const HEADER = 'Day (UTC),Event,Adapter,Events,Wins,"eCPM, USD","Revenue, USD"';
+const HEADER =
+	'Day (UTC),Event,Adapter,Events,Bids,Wins,"eCPM, USD","Revenue, USD"';
 
 const json = (status: number, body: unknown): Response =>
 	new Response(JSON.stringify(body), {
@@ -84,7 +85,7 @@ beforeEach(() => {
 						id: "v1",
 						name: "Same",
 						groupBy: ["day", "event", "adapter"],
-						metrics: ["count", "wins", "cpmAvg"],
+						metrics: ["count", "bids", "wins", "cpmAvg"],
 					},
 				],
 			});
@@ -117,8 +118,8 @@ const copyButton = () =>
 	screen.getByRole("button", { name: "Copy CSV to clipboard" });
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 /** The table has a sorting button of the same name. */
-const winsTile = () =>
-	within(screen.getByRole("group", { name: TILE_TEXT.group })).getByRole(
+const winsColumn = () =>
+	within(screen.getByRole("group", { name: COLUMNS_TEXT.legend })).getByRole(
 		"button",
 		{ name: /^Wins/ },
 	);
@@ -224,7 +225,7 @@ describe("Stats CSV: the file", () => {
 		expect(download.clicked[0].download).toBe(
 			"stats_2026-12-28_2026-12-29.csv",
 		);
-		const text = `${HEADER}\r\n2026-12-29,Bid won,адаптер🙂,3,3,1.25,0.004`;
+		const text = `${HEADER}\r\n2026-12-29,Bid won,адаптер🙂,3,3,3,1.25,0.004`;
 		expect(Array.from(await savedBytes())).toEqual([
 			...BOM,
 			...new TextEncoder().encode(text),
@@ -484,9 +485,9 @@ describe("Stats CSV: while the first thousand is asked for", () => {
 		await openWithoutFirstThousand(answer.answer);
 		fireEvent.click(csvButton());
 		await waitFor(() => expect(rowRequests()).toHaveLength(1));
-		fireEvent.click(winsTile());
+		fireEvent.click(winsColumn());
 		expect(noticeLine()).toHaveTextContent("");
-		fireEvent.click(winsTile());
+		fireEvent.click(winsColumn());
 		await answer.send(firstRows());
 		await said(EXPORT_NOTICE.part(1000, 1001));
 		expect((await savedLines())[0]).toBe(HEADER);
@@ -528,7 +529,7 @@ describe("Stats CSV: the notice", () => {
 		fireEvent.change(views, { target: { value: same.getAttribute("value") } });
 		expect(noticeLine()).toHaveTextContent(EXPORT_NOTICE.done);
 
-		fireEvent.click(winsTile());
+		fireEvent.click(winsColumn());
 		expect(noticeLine()).toHaveTextContent("");
 		fireEvent.click(csvButton());
 		await said(EXPORT_NOTICE.done);
@@ -554,7 +555,7 @@ describe("Stats CSV: the notice", () => {
 		);
 		await openPage();
 		fireEvent.click(copyButton());
-		fireEvent.click(winsTile());
+		fireEvent.click(winsColumn());
 		await act(async () => copied());
 		expect(noticeLine()).toHaveTextContent("");
 	});

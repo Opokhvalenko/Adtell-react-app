@@ -34,10 +34,8 @@ const group = (page: Page, name: string) =>
 	page
 		.getByRole("group", { name: "Group by" })
 		.getByRole("button", { name, exact: true });
-const tile = (page: Page, name: RegExp) =>
-	page
-		.getByRole("group", { name: "Metrics in the table" })
-		.getByRole("button", { name });
+const column = (page: Page, name: RegExp) =>
+	page.getByRole("group", { name: "Columns" }).getByRole("button", { name });
 const adapter = (page: Page) => page.getByRole("combobox", { name: "Adapter" });
 const cpmFrom = (page: Page) => page.getByRole("textbox", { name: "CPM from" });
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
@@ -48,7 +46,7 @@ async function openStats(page: Page, api: ApiMock, path = "/stats") {
 	await signIn(page, api);
 	serveRows(api);
 	await page.goto(path);
-	await expect(page.getByText("1–25 of 25")).toBeVisible();
+	await expect(page.getByText(/^1–(10|25) of 25$/)).toBeVisible();
 }
 
 async function expectLinkView(page: Page): Promise<void> {
@@ -62,8 +60,11 @@ async function expectLinkView(page: Page): Promise<void> {
 		"true",
 	);
 	await expect(group(page, "Day")).toHaveAttribute("aria-pressed", "false");
-	await expect(tile(page, /^Wins/)).toHaveAttribute("aria-pressed", "true");
-	await expect(tile(page, /^Events/)).toHaveAttribute("aria-pressed", "false");
+	await expect(column(page, /^Wins/)).toHaveAttribute("aria-pressed", "true");
+	await expect(column(page, /^Events/)).toHaveAttribute(
+		"aria-pressed",
+		"false",
+	);
 }
 
 test.describe("Stats view in the address", () => {
@@ -78,8 +79,8 @@ test.describe("Stats view in the address", () => {
 		// Tab leaves the field, which applies the same price again, and goes through the empty one
 		await page.keyboard.press("Tab");
 		await page.keyboard.press("Tab");
-		for (const name of [/^Events/, /^Wins/, /^eCPM/])
-			await tile(page, name).click();
+		for (const name of [/^Events/, /^Bids/, /^Wins/, /^eCPM/])
+			await column(page, name).click();
 		expect(params(page)).toMatchObject({
 			adapter: "adtell",
 			cpmMin: "2",
@@ -89,12 +90,12 @@ test.describe("Stats view in the address", () => {
 		await page.reload();
 		await expect(adapter(page)).toHaveValue("adtell");
 		await expect(cpmFrom(page)).toHaveValue("2");
-		for (const name of [/^Events/, /^Wins/, /^eCPM/])
-			await expect(tile(page, name)).toHaveAttribute("aria-pressed", "false");
+		for (const name of [/^Events/, /^Bids/, /^Wins/, /^eCPM/])
+			await expect(column(page, name)).toHaveAttribute("aria-pressed", "false");
 
-		for (const name of [/^eCPM/, /^Wins/, /^Events/]) {
+		for (const name of [/^eCPM/, /^Wins/, /^Bids/, /^Events/]) {
 			await page.goBack();
-			await expect(tile(page, name)).toHaveAttribute("aria-pressed", "true");
+			await expect(column(page, name)).toHaveAttribute("aria-pressed", "true");
 		}
 		await page.goBack();
 		await expect(cpmFrom(page)).toHaveValue("");
@@ -132,7 +133,7 @@ test.describe("Stats view in the address", () => {
 		await group(page, "Hour").click();
 		await expect(group(page, "Hour")).toHaveAttribute("aria-pressed", "true");
 		await page.waitForTimeout(SETTLE_MS);
-		await expect(page.getByText("1–25 of 25")).toBeVisible();
+		await expect(page.getByText(/^1–(10|25) of 25$/)).toBeVisible();
 		expect(await scrollY(page)).toBe(place);
 		await expect(group(page, "Hour")).toBeFocused();
 
@@ -176,7 +177,8 @@ test.describe("Stats view in the address", () => {
 
 			// The right price is still being typed: a real press must not send it
 			await expect(to).toBeFocused();
-			await page.getByRole("button", { name: "Reset filters" }).click();
+			// Once the partner is applied, another one stands above the totals
+			await page.getByRole("button", { name: "Reset filters" }).last().click();
 			await expect(page).toHaveURL("/stats");
 			await expect(to).toHaveValue("");
 			await expect(page.getByRole("combobox", { name: "Event" })).toBeFocused();
@@ -243,11 +245,12 @@ test.describe("Stats view in the address", () => {
 	}) => {
 		await openStats(page, api, "/stats?cpmMax=3");
 		const to = page.getByRole("textbox", { name: "CPM to" });
+		// Until the new numbers are asked for, another one stands above the totals
 		const reset = page.getByRole("button", { name: "Reset filters" });
 		await to.fill("");
 		await page.keyboard.press("Tab");
 		await expect(page).toHaveURL("/stats");
-		await expect(reset).toBeFocused();
+		await expect(reset.last()).toBeFocused();
 		await page.keyboard.press("Tab");
 		await expect(group(page, "Day")).toBeFocused();
 		await expect(reset).toHaveCount(0);

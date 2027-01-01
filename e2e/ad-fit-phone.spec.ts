@@ -43,20 +43,22 @@ const DARK_CLASS = /(^|\s)dark(\s|$)/;
 const LAYOUT_TOLERANCE_PX = 0.5;
 /** The page gutter (`px-4`) and the column's give-back from `sm` on Ad Demo (`sm:-mx-2`). */
 const GUTTER = "16px";
+/** The page gutter from `sm` (`sm:px-6`). */
+const GUTTER_SM = "24px";
 const DEMO_COLUMN_MARGIN_SM = "-8px";
 /** A desktop: sidebars instead of the in-feed slot; the Ad Demo column takes 8 px back. */
 const WIDE_WIDTH = 1280;
 
 /**
- * The top banner box at widths where it already fitted, measured on main before the fix
- * (plan step 1): left and right of the slot's border box. Pinned on purpose: any move of the
+ * The top banner box at widths where it fits: in the middle of a phone, from sm at the left
+ * edge of the content. Left and right of the slot's border box. Pinned on purpose: any move of the
  * banner at these widths (header, page width, gutters) must be a decision, not a side effect.
  * Phone widths also show the in-feed slot; 1280 shows the sidebars instead.
  */
-const UNCHANGED_TOP = [
-	{ width: AD_FIT_WIDTH, left: 16, right: 338, inFeed: true },
-	{ width: 375, left: 26.5, right: 348.5, inFeed: true },
-	{ width: WIDE_WIDTH, left: 154, right: 1126, inFeed: false },
+const TOP_BOXES = [
+	{ width: AD_FIT_WIDTH, left: 16, right: 338, gutter: GUTTER, inFeed: true },
+	{ width: 375, left: 26.5, right: 348.5, gutter: GUTTER, inFeed: true },
+	{ width: WIDE_WIDTH, left: 24, right: 996, gutter: GUTTER_SM, inFeed: false },
 ];
 
 const STORIES = numberedStories("fit");
@@ -230,8 +232,8 @@ test.describe("ads fit a narrow phone (AFE-R86)", () => {
 		});
 	}
 
-	for (const { width, left, right, inFeed } of UNCHANGED_TOP) {
-		test(`at ${width} px Home keeps the gutters and the top banner box as before`, async ({
+	for (const { width, left, right, gutter, inFeed } of TOP_BOXES) {
+		test(`at ${width} px Home keeps the gutters and the top banner box`, async ({
 			page,
 			api,
 		}) => {
@@ -250,7 +252,7 @@ test.describe("ads fit a narrow phone (AFE-R86)", () => {
 			expect(Math.abs(box.right - right)).toBeLessThanOrEqual(
 				LAYOUT_TOLERANCE_PX,
 			);
-			await expectRow(top, "ASIDE", "paddingLeft", GUTTER);
+			await expectRow(top, "ASIDE", "paddingLeft", gutter);
 			await expectBannerFrame(top);
 			if (inFeed) {
 				const inline = page.locator(`#${INLINE_SLOT_ID}`);

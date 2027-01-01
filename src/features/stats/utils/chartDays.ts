@@ -24,10 +24,33 @@ function incompletePart(
 	return day < firstFull ? "partlyDeleted" : null;
 }
 
+type DayTotals = {
+	count: number;
+	wins: number;
+	/** The prices of all wins together. */
+	paid: number;
+};
+
+/** One total per day; the price is weighted by wins, so it is the average over them all. */
+function totalsByDay(rows: readonly StatRow[]): Map<string, DayTotals> {
+	const byDay = new Map<string, DayTotals>();
+	for (const { day, count = 0, wins = 0, cpmAvg } of rows) {
+		if (!day) continue;
+		const total = byDay.get(day) ?? { count: 0, wins: 0, paid: 0 };
+		byDay.set(day, {
+			count: total.count + count,
+			wins: total.wins + wins,
+			paid: total.paid + wins * (cpmAvg ?? 0),
+		});
+	}
+	return byDay;
+}
+
 /**
- * The chart's days for rows grouped by day. From the first day with all its events up to today,
- * every day of the range has a place, also one without events. Any other day has one only when
- * the answer has rows for it: a deleted day must not look like a day without events.
+ * The chart's days for rows grouped by day, or by day and event. From the first day with all its
+ * events up to today, every day of the range has a place, also one without events. Any other day
+ * has one only when the answer has rows for it: a deleted day must not look like a day without
+ * events.
  */
 export function chartDays(
 	rows: readonly StatRow[],
@@ -36,8 +59,7 @@ export function chartDays(
 	today: string,
 ): ChartDay[] {
 	const firstFull = firstFullDataDay(today);
-	const byDay = new Map<string, StatRow>();
-	for (const row of rows) if (row.day) byDay.set(row.day, row);
+	const byDay = totalsByDay(rows);
 
 	const days = new Set(byDay.keys());
 	const last = to < today ? to : today;
@@ -45,12 +67,16 @@ export function chartDays(
 	for (let day = first; day <= last; day = addDays(day, 1)) days.add(day);
 
 	return [...days].sort().map((day) => {
-		const row = byDay.get(day);
+		const { count, wins, paid } = byDay.get(day) ?? {
+			count: 0,
+			wins: 0,
+			paid: 0,
+		};
 		return {
 			day,
-			count: row?.count ?? 0,
-			wins: row?.wins ?? 0,
-			cpmAvg: row?.cpmAvg ?? null,
+			count,
+			wins,
+			cpmAvg: wins > 0 ? paid / wins : null,
 			part: incompletePart(day, firstFull, today),
 		};
 	});

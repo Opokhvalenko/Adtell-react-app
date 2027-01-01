@@ -137,7 +137,7 @@ const EDGE_PAGES: EdgePage[] = [
 		// A wrong shape is not retried, so the error shows at once
 		setup: (api) => api.set(FEED, { status: HTTP_OK, body: { items: null } }),
 		target: (main) =>
-			main.getByRole("heading", { level: 1, name: "Failed to load feed" }),
+			main.getByRole("heading", { level: 1, name: "Couldn’t load the news" }),
 	},
 	{
 		path: "/news/e2e-1",
@@ -583,6 +583,44 @@ test.describe("on a touch screen the header bar shows only where it fits", () =>
 			0,
 		);
 	});
+});
+
+test.describe("the actions of the phone menu fit the screen", () => {
+	test.use({ hasTouch: true, isMobile: true });
+
+	// 105 %: the fonts of Linux and Android are wider than a Mac's
+	for (const { width, stacked } of [
+		{ width: 320, stacked: true },
+		{ width: 360, stacked: true },
+		{ width: PHONE_WIDTH, stacked: false },
+	]) {
+		test(`at ${width}, text at 105 %`, async ({ page }) => {
+			await page.setViewportSize({ width, height: DESKTOP_HEIGHT });
+			await page.goto("/");
+			await page.evaluate(() => {
+				document.documentElement.style.fontSize = "105%";
+			});
+			await page.getByRole("button", { name: "Menu", exact: true }).click();
+			const menu = page.getByRole("navigation", { name: "Main menu" });
+			const demo = menu.getByRole("button", { name: "Try the demo account" });
+			await expect(demo).toBeVisible();
+			const actions = await menu
+				.getByTestId("header-actions")
+				.locator("a, button")
+				.evaluateAll((els) =>
+					els.map((el) => el.getBoundingClientRect().right),
+				);
+			expect(Math.max(...actions)).toBeLessThanOrEqual(width);
+
+			const theme = await menu.locator("fieldset").boundingBox();
+			const signUp = await menu
+				.getByRole("link", { name: "Sign up" })
+				.boundingBox();
+			expect(theme && signUp).toBeTruthy();
+			if (!theme || !signUp) return;
+			expect(signUp.y >= theme.y + theme.height).toBe(stacked);
+		});
+	}
 });
 
 test.describe("the open menu closes where the bar appears", () => {

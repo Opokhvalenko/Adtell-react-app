@@ -70,8 +70,14 @@ export default function ReaderLayout({
 			{auction && (
 				<aside
 					aria-label={AD_REGION_TEXT.top}
-					// Below ad-fit the phone banner needs the gutters (index.css)
-					className="flex justify-center px-4 pt-6 max-ad-fit:px-0"
+					// From sm at the left edge of the page's content, on a phone in the middle, as the ad in
+					// the feed. No right gutter from sm: 728 and 970 px need its room at their narrowest
+					// screens. Below ad-fit the phone banner needs both gutters (index.css)
+					className={cn(
+						"mx-auto flex w-full justify-center px-4 pt-6 max-ad-fit:px-0 sm:justify-start sm:pr-0",
+						// 91 = the page's gutter, the left ad (300 px) and the gap of the grid below
+						hasLeftAd ? "max-w-400 sm:pl-91" : "max-w-7xl sm:pl-6",
+					)}
 				>
 					<AdSlot id={TOP_SLOT_ID} sizes={bannerSizes} type="banner" />
 				</aside>

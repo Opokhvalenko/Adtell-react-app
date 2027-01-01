@@ -1,5 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+	onlineManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
+import {
+	act,
 	fireEvent,
 	render,
 	screen,
@@ -8,14 +13,16 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
+import { OFFLINE_TEXT } from "@/components/wakeUpText";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
 import { STATS_ERROR_TEXT } from "./api";
-import { RETENTION_TEXT } from "./components/Controls";
 import { CHART_TEXT } from "./components/chartText";
+import { RETENTION_TEXT } from "./components/DatesChoice";
 import { FILTER_TEXT } from "./components/filterText";
-import { TILE_TEXT } from "./components/MetricTiles";
 import { TABLE_TEXT } from "./components/tableText";
+import { TILE_TEXT } from "./components/tileText";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
 import { addDays, utcToday } from "./utils/dates";
@@ -101,11 +108,13 @@ describe("StatsPage chart", () => {
 		expect(now).toContain("Events 30, Wins 0, eCPM, USD —");
 	});
 
-	it("asks by day for all metrics; Group by and the tiles do not ask again", async () => {
+	it("asks by day for all metrics; Group by and Columns do not ask again", async () => {
 		openPage();
 		await waitFor(() => expect(dayTexts()).toHaveLength(3));
 		const [asked] = dayRequests();
-		expect(asked.searchParams.get("groupBy")).toBe("day");
+		// By event too: the auctions are counted from the same rows
+		expect(asked.searchParams.get("groupBy")).toBe("day,event");
+		expect(asked.searchParams.get("limit")).toBe("1000");
 		expect(asked.searchParams.get("metrics")).toBe("count,wins,cpmAvg");
 
 		fireEvent.click(
@@ -159,12 +168,14 @@ describe("StatsPage chart", () => {
 		const again = within(chart()).getByRole("button", { name: "Try again" });
 		again.focus();
 		fireEvent.click(again);
-		expect(await within(chart()).findByText(CHART_TEXT.retrying)).toBeVisible();
+		expect(
+			await within(chart()).findByText(LOAD_ERROR_TEXT.retrying),
+		).toBeVisible();
 		expect(again).toHaveFocus();
 		expect(again).toHaveAttribute("aria-disabled", "true");
 		// A second press changes nothing
 		fireEvent.click(again);
-		expect(within(chart()).getByText(CHART_TEXT.retrying)).toBeVisible();
+		expect(within(chart()).getByText(LOAD_ERROR_TEXT.retrying)).toBeVisible();
 		expect(again).toHaveFocus();
 		release(json(DAYS));
 		await waitFor(() => expect(dayTexts()).toHaveLength(3));
@@ -174,6 +185,23 @@ describe("StatsPage chart", () => {
 				screen.getByRole("heading", { name: CHART_TEXT.title }),
 			).toHaveFocus(),
 		);
+	});
+
+	it("a retry while offline says so and goes on when the network is back", async () => {
+		answerDays = async () => json({}, HTTP_BAD_REQUEST);
+		openPage();
+		await within(chart()).findByText(STATS_ERROR_TEXT.range);
+		answerDays = async () => json(DAYS);
+		try {
+			act(() => onlineManager.setOnline(false));
+			fireEvent.click(
+				within(chart()).getByRole("button", { name: LOAD_ERROR_TEXT.retry }),
+			);
+			expect(await within(chart()).findByText(OFFLINE_TEXT)).toBeVisible();
+		} finally {
+			act(() => onlineManager.setOnline(true));
+		}
+		await waitFor(() => expect(dayTexts()).toHaveLength(3));
 	});
 
 	it("bars from before an error do not come back while other filters load", async () => {
@@ -195,13 +223,13 @@ describe("StatsPage chart", () => {
 		// The retry never ends
 		answerDays = () => new Promise(() => {});
 		fireEvent.click(within(chart()).getByRole("button", { name: "Try again" }));
-		await within(chart()).findByText(CHART_TEXT.retrying);
+		await within(chart()).findByText(LOAD_ERROR_TEXT.retrying);
 
 		let answer: (r: Response) => void = () => {};
 		answerDays = () => new Promise((resolve) => (answer = resolve));
 		pickRange("Today");
 		expect(await within(chart()).findByText(CHART_TEXT.loading)).toBeVisible();
-		expect(within(chart()).queryByText(CHART_TEXT.retrying)).toBeNull();
+		expect(within(chart()).queryByText(LOAD_ERROR_TEXT.retrying)).toBeNull();
 		await waitFor(() => expect(dayRequests()).toHaveLength(3));
 		answer(json({}, HTTP_BAD_REQUEST));
 		expect(
@@ -273,6 +301,6 @@ describe("StatsPage with every date already deleted", () => {
 		expect(within(chart()).getByText(RETENTION_TEXT.deleted)).toBeVisible();
 		expect(screen.queryByText(TABLE_TEXT.empty)).toBeNull();
 		expect(screen.queryByText(CHART_TEXT.empty)).toBeNull();
-		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(4);
+		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(5);
 	});
 });

@@ -1,52 +1,17 @@
-import { Info, Trophy } from "lucide-react";
+import { Info } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import AuctionLog, { type LoggedEvent } from "./AuctionLog";
-import { bidderName, OWN_AD_SERVER_BIDDER, slotName } from "./auctionNames";
 import {
 	type BidInfo,
-	type LossReason,
-	lossReason,
 	recordBid,
 	recordWin,
 	summarizeBids,
 } from "./auctionSummary";
+import { AUCTION_TEXT, PILL } from "./auctionText";
+import { BidsTable } from "./BidsTable";
 import { type AuctionEvent, currencyOf } from "./describeEvent";
 
-/** The shape shared by the small labels (status, Won, Direct); each adds its own colours. */
-const PILL = "rounded-full px-2 py-0.5 text-xs font-medium";
-
-export const AUCTION_TEXT = {
-	title: "Auction",
-	live: "Live",
-	waiting: "Waiting for the first auction",
-	bids: "Bids",
-	wins: "Wins",
-	avgCpm: "Avg winning CPM",
-	won: "Won",
-	/** Next to «Won» for an AdTell ad: sold directly, not through Prebid. */
-	direct: "Direct",
-	notWon: "Bid",
-	// Keep in step with `pickWinner` in modules/prebid.auction.js (a test pins the rule)
-	howItWorks:
-		"An AdTell ad (yours from My ads or the site's own demo ad) always wins its slot, even when another bid pays more.",
-	lostToOwn: "Lost to an AdTell ad",
-	lostTo: (winner: string) => `Lost to ${winner}`,
-	mixedCurrencies: "Mixed currencies",
-	colBidder: "Bidder",
-	colSlot: "Slot",
-	colCpm: "CPM",
-	colStatus: "Status",
-	showing: (shown: number, total: number) =>
-		`Showing the latest ${shown} of ${total}`,
-	noBids: "No bids yet. They appear here after an auction.",
-	noWins: "No wins yet",
-	testMode: "Test accounts",
-	showLog: "Show event log",
-	hideLog: "Hide event log",
-} as const;
-
-/** The bids table shows the newest rows first. */
-const MAX_BID_ROWS = 10;
+/** How many events the page keeps; the log says how many there were in all. */
 const MAX_EVENTS = 100;
 
 function toStr(x: unknown, fallback = "unknown") {
@@ -55,13 +20,6 @@ function toStr(x: unknown, fallback = "unknown") {
 function toNum(x: unknown, fallback = 0) {
 	const n = Number(x);
 	return Number.isFinite(n) ? n : fallback;
-}
-
-function statusText(reason: LossReason | null): string {
-	if (!reason) return AUCTION_TEXT.notWon;
-	return reason.kind === "own"
-		? AUCTION_TEXT.lostToOwn
-		: AUCTION_TEXT.lostTo(bidderName(reason.winner));
 }
 
 export default function AuctionStats() {
@@ -216,7 +174,6 @@ export default function AuctionStats() {
 	}, [applyEvent]);
 
 	const summary = summarizeBids(bids);
-	const latestBids = bids.slice(-MAX_BID_ROWS).reverse();
 	const logId = useId();
 	const live = events.length > 0;
 	// Bids came in, but none won yet: say so instead of a bare 0 and dash
@@ -250,35 +207,24 @@ export default function AuctionStats() {
 
 	return (
 		<section aria-labelledby={`${logId}-title`} className="space-y-4">
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				<div className="flex items-center gap-3">
-					<h2 id={`${logId}-title`} className="text-lg font-semibold text-fg">
-						{AUCTION_TEXT.title}
-					</h2>
-					<span className="inline-flex items-center gap-1.5 text-xs text-muted">
-						<span aria-hidden="true" className="relative flex size-2">
-							{live && (
-								<span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />
-							)}
-							<span
-								className={`relative inline-flex size-2 rounded-full ${live ? "bg-accent" : "bg-border"}`}
-							/>
-						</span>
-						{live ? AUCTION_TEXT.live : AUCTION_TEXT.waiting}
+			<div className="flex flex-wrap items-center gap-3">
+				<h2 id={`${logId}-title`} className="text-lg font-semibold text-fg">
+					{AUCTION_TEXT.title}
+				</h2>
+				<span className="inline-flex items-center gap-1.5 text-xs text-muted">
+					<span aria-hidden="true" className="relative flex size-2">
+						{live && (
+							<span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />
+						)}
+						<span
+							className={`relative inline-flex size-2 rounded-full ${live ? "bg-accent" : "bg-border"}`}
+						/>
 					</span>
-					<span className={`${PILL} border border-border text-muted`}>
-						{AUCTION_TEXT.testMode}
-					</span>
-				</div>
-				<button
-					type="button"
-					aria-expanded={isExpanded}
-					aria-controls={`${logId}-log`}
-					onClick={() => setIsExpanded((v) => !v)}
-					className="link inline-flex items-center pointer-coarse:min-h-11 text-sm"
-				>
-					{isExpanded ? AUCTION_TEXT.hideLog : AUCTION_TEXT.showLog}
-				</button>
+					{live ? AUCTION_TEXT.live : AUCTION_TEXT.waiting}
+				</span>
+				<span className={`${PILL} border border-border text-muted`}>
+					{AUCTION_TEXT.testMode}
+				</span>
 			</div>
 
 			<dl className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -290,7 +236,7 @@ export default function AuctionStats() {
 						<dt className="wrap-break-word text-xs font-medium text-muted">
 							{tile.label}
 						</dt>
-						<dd className="truncate text-lg font-semibold tabular-nums text-fg sm:text-2xl">
+						<dd className="wrap-break-word text-lg font-semibold tabular-nums text-fg sm:text-2xl">
 							{tile.value}
 							{tile.unit && (
 								<>
@@ -313,88 +259,27 @@ export default function AuctionStats() {
 				{AUCTION_TEXT.howItWorks}
 			</p>
 
-			<div className="overflow-hidden rounded-card border border-border bg-surface">
-				{bids.length === 0 ? (
-					<p className="px-4 py-6 text-center text-sm text-muted">
-						{AUCTION_TEXT.noBids}
-					</p>
-				) : (
-					<section
-						aria-label={AUCTION_TEXT.bids}
-						// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable table must be reachable by keyboard (WCAG 2.1.1)
-						tabIndex={0}
-						className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-					>
-						<table className="min-w-full text-sm">
-							<thead className="bg-surface-2/60 text-left text-xs font-medium uppercase tracking-wider text-muted">
-								<tr>
-									<th scope="col" className="px-3 py-2 font-medium">
-										{AUCTION_TEXT.colBidder}
-									</th>
-									<th scope="col" className="px-3 py-2 font-medium">
-										{AUCTION_TEXT.colSlot}
-									</th>
-									<th scope="col" className="px-3 py-2 text-right font-medium">
-										{AUCTION_TEXT.colCpm}
-									</th>
-									<th scope="col" className="px-3 py-2 font-medium">
-										{AUCTION_TEXT.colStatus}
-									</th>
-								</tr>
-							</thead>
-							<tbody className="divide-y divide-border border-t border-border">
-								{latestBids.map((bid) => (
-									<tr key={`${bid.adUnitCode}-${bid.adapter}`}>
-										<th
-											scope="row"
-											className="whitespace-nowrap px-3 py-2.5 text-left font-medium text-fg"
-										>
-											{bidderName(bid.adapter)}
-										</th>
-										<td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">
-											{slotName(bid.adUnitCode)}
-										</td>
-										<td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-fg">
-											{bid.cpm.toFixed(2)}{" "}
-											<span className="text-xs text-muted">{bid.currency}</span>
-										</td>
-										<td className="whitespace-nowrap px-3 py-2.5">
-											{bid.winner ? (
-												<span className="inline-flex items-center gap-1.5">
-													<span
-														className={`${PILL} inline-flex items-center gap-1 bg-accent-soft text-accent-ink`}
-													>
-														<Trophy aria-hidden="true" className="size-3" />
-														{AUCTION_TEXT.won}
-													</span>
-													{bid.adapter === OWN_AD_SERVER_BIDDER && (
-														<span
-															className={`${PILL} border border-border text-fg`}
-														>
-															{AUCTION_TEXT.direct}
-														</span>
-													)}
-												</span>
-											) : (
-												<span className="text-xs text-muted">
-													{statusText(lossReason(bid, bids))}
-												</span>
-											)}
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</section>
+			<BidsTable bids={bids} />
+
+			<div className="space-y-2">
+				<button
+					type="button"
+					aria-expanded={isExpanded}
+					aria-controls={`${logId}-log`}
+					onClick={() => setIsExpanded((v) => !v)}
+					className="link inline-flex items-center pointer-coarse:min-h-11 text-sm"
+				>
+					{isExpanded ? AUCTION_TEXT.hideLog : AUCTION_TEXT.showLog}
+				</button>
+				{isExpanded && (
+					<AuctionLog
+						id={`${logId}-log`}
+						events={events}
+						// The newest event is first, and ids count every event, kept or not
+						total={events[0]?.id ?? 0}
+					/>
 				)}
 			</div>
-			{bids.length > MAX_BID_ROWS && (
-				<p className="text-xs text-muted">
-					{AUCTION_TEXT.showing(MAX_BID_ROWS, bids.length)}
-				</p>
-			)}
-
-			{isExpanded && <AuctionLog id={`${logId}-log`} events={events} />}
 		</section>
 	);
 }

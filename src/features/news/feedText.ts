@@ -6,7 +6,7 @@ export const FEED_TEXT = {
 	readMore: "Read more",
 	latest: "Latest",
 	topStory: "Top story",
-	errorTitle: "Failed to load feed",
+	errorTitle: "Couldn’t load the news",
 	errorBody: "The news server did not answer. It may still be waking up.",
 	malformedBody:
 		"The news server sent an answer we could not read. Try again in a moment.",

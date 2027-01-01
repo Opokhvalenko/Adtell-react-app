@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { fetchFeed, isMalformedResponse } from "@/lib/api";
 import { DEFAULT_RETRIES, DEFAULT_STALE_MS } from "@/lib/query";
 import type { FeedResponse } from "@/types/feed";
+import { leadFirst } from "./leadFirst";
 
 const FEED_KEY = ["feed"];
 
@@ -23,6 +24,8 @@ export function useFeed({ refresh = true }: Options = {}) {
 	const query = useQuery<FeedResponse, Error>({
 		queryKey: FEED_KEY,
 		queryFn: fetchFeed,
+		// Here, not in the feed: «Next stories» of a story goes on in the order the reader saw
+		select: leadFirst,
 		// "static" also stops the request when the network comes back, so only once there is a feed
 		staleTime: ({ state }) =>
 			refresh || state.data === undefined ? DEFAULT_STALE_MS : "static",

@@ -8,7 +8,7 @@ import { useAuth } from "@/store/auth";
 import { AudienceBlock } from "./AudienceBlock";
 import { FormatsBlock } from "./FormatsBlock";
 import { HowItWorks } from "./HowItWorks";
-import { ADVERTISE_TEXT } from "./text";
+import { ADVERTISE_TEXT, WHO_SEES_ADS } from "./text";
 
 /** The form is behind a guard: a guest goes to sign-in first and comes back to it. */
 function CreateAdLink({ label }: { label: string }) {
@@ -65,13 +65,16 @@ export default function AdvertisePage() {
 			<FormatsBlock />
 			<HowItWorks />
 
-			<section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
-				<div>
-					<h2 className="font-semibold text-fg">{cta.title}</h2>
-					<p className="mt-1 text-sm text-muted">{cta.text}</p>
-				</div>
-				<CreateAdLink label={cta.createAd} />
-			</section>
+			<div className="space-y-3">
+				<section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
+					<div>
+						<h2 className="font-semibold text-fg">{cta.title}</h2>
+						<p className="mt-1 text-sm text-muted">{cta.text}</p>
+					</div>
+					<CreateAdLink label={cta.createAd} />
+				</section>
+				<p className="text-sm text-muted">{WHO_SEES_ADS}</p>
+			</div>
 		</div>
 	);
 }

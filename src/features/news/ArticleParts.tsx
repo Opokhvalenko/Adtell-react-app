@@ -1,7 +1,7 @@
-import { ArrowLeft, ExternalLink, LoaderCircle } from "lucide-react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { type MouseEvent, type Ref, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/Button";
+import { LoadError } from "@/components/LoadError";
 import WakeUpNotice from "@/components/WakeUpNotice";
 import { articleErrorMessage } from "@/lib/api";
 import { sourceName } from "@/lib/format";
@@ -44,6 +44,7 @@ export function ArticleError({
 	error,
 	url,
 	retrying,
+	paused,
 	onRetry,
 }: {
 	titleRef: Ref<HTMLHeadingElement>;
@@ -51,44 +52,25 @@ export function ArticleError({
 	error: unknown;
 	url: string | undefined;
 	retrying: boolean;
+	/** The retry waits for the network and goes on by itself. */
+	paused: boolean;
 	/** Only when a second try can help (`canRetryArticle`). */
 	onRetry: (() => void) | undefined;
 }) {
 	return (
 		<div className="max-w-2xl">
 			<BackLink />
-			<h1
-				ref={titleRef}
-				tabIndex={-1}
-				className="mb-2 break-words text-2xl font-semibold tracking-tight text-fg focus:outline-none"
+			<LoadError
+				level={1}
+				titleRef={titleRef}
+				title={title}
+				message={articleErrorMessage(error)}
+				retrying={retrying}
+				paused={paused}
+				onRetry={onRetry}
 			>
-				{title}
-			</h1>
-			{/* One live element for the error and the retry status, so both are announced */}
-			<p
-				role="alert"
-				className={`mb-5 flex items-center gap-2 text-sm ${retrying ? "text-muted" : "text-danger"}`}
-			>
-				{retrying && (
-					<LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-				)}
-				{retrying ? ARTICLE_TEXT.retrying : articleErrorMessage(error)}
-			</p>
-			<div className="flex flex-wrap items-center gap-3">
-				{onRetry && (
-					<Button
-						variant="secondary"
-						size="sm"
-						aria-disabled={retrying || undefined}
-						onClick={() => {
-							if (!retrying) onRetry();
-						}}
-					>
-						{ARTICLE_TEXT.retry}
-					</Button>
-				)}
 				{url && <OriginalLink url={url} />}
-			</div>
+			</LoadError>
 		</div>
 	);
 }
@@ -230,7 +212,7 @@ export function OriginalLink({ url }: { url: string }) {
 	return (
 		<a
 			href={url}
-			className="btn-ghost h-9"
+			className="btn-ghost"
 			rel="noopener noreferrer"
 			target="_blank"
 		>

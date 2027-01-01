@@ -8,7 +8,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { useAuctionForSlots } from "@/lib/ads/boot";
 import { cn } from "@/lib/cn";
-import { formatAbsoluteDate, isTooFarAhead, parseDate } from "@/lib/format";
+import { formatAbsoluteDate } from "@/lib/format";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useRetryFocus } from "@/lib/useRetryFocus";
 import type { FeedItem } from "@/types/feed";
@@ -17,6 +17,7 @@ import { FeedHeader } from "./FeedHeader";
 import { FeedSkeleton } from "./FeedSkeleton";
 import { FEED_TEXT } from "./feedText";
 import { LeadStory } from "./LeadStory";
+import { newestStory } from "./leadFirst";
 import { RefreshFailed } from "./RefreshFailed";
 import { StoryRow } from "./StoryRow";
 import { useFeed } from "./useFeed";
@@ -37,17 +38,12 @@ const TOP_LINE = "border-t border-border";
 
 /**
  * The newest story date: shows honestly how fresh the feed is. It is not when the feed was
- * refreshed (the API does not say), and a date too far ahead is a bad value, not the newest.
+ * refreshed (the API does not say).
  */
 function newestDate(items: FeedItem[]): string | null {
-	let newest: { date: Date; value: string } | null = null;
-	for (const item of items) {
-		const date = parseDate(item.date);
-		if (!date || !item.date || isTooFarAhead(date)) continue;
-		if (!newest || date > newest.date) newest = { date, value: item.date };
-	}
 	// The raw value, so a day with no time stays a day
-	return newest ? formatAbsoluteDate(newest.value) : null;
+	const value = newestStory(items)?.date;
+	return value ? formatAbsoluteDate(value) : null;
 }
 
 function StoryList({
@@ -99,7 +95,9 @@ export default function Feed() {
 	// One section and header for loading, loaded and empty: the intro link in it stays the same
 	// element when the stories arrive, so a keyboard user who is on it keeps their place
 	return (
-		<section className="max-w-3xl" {...storyFocus}>
+		// Wider only from lg, where the lead's picture stands beside its text: above it, a wider
+		// picture would be taller and push the title down
+		<section className="max-w-3xl lg:max-w-4xl" {...storyFocus}>
 			<FeedHeader
 				titleRef={titleRef}
 				// isPending, not isLoading: a first load waiting offline is paused, not fetching,

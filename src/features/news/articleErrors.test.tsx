@@ -12,6 +12,7 @@ import {
 } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
 import { OFFLINE_TEXT, WAKE_UP_TEXT } from "@/components/wakeUpText";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import {
@@ -373,7 +374,7 @@ describe("article errors", () => {
 				return { answer: () => promise, send };
 			};
 			const retryButton = () =>
-				screen.findByRole("button", { name: ARTICLE_TEXT.retry });
+				screen.findByRole("button", { name: LOAD_ERROR_TEXT.retry });
 
 			it.each([
 				[502, ARTICLE_ERROR_TEXT.source],
@@ -407,7 +408,7 @@ describe("article errors", () => {
 				renderArticle(null);
 				expect(await screen.findByText(text)).toBeTruthy();
 				expect(
-					screen.queryByRole("button", { name: ARTICLE_TEXT.retry }),
+					screen.queryByRole("button", { name: LOAD_ERROR_TEXT.retry }),
 				).toBeNull();
 				expect(
 					screen.getByRole("link", { name: ARTICLE_TEXT.back }),
@@ -430,6 +431,22 @@ describe("article errors", () => {
 				},
 			);
 
+			it("a retry while offline says so and goes on when the network is back", async () => {
+				articleAnswers(fail(502), story("<p>Text</p>", "Back again"));
+				renderArticle(null);
+				const button = await retryButton();
+				try {
+					act(() => onlineManager.setOnline(false));
+					fireEvent.click(button);
+					expect(await screen.findByText(OFFLINE_TEXT)).toBeVisible();
+				} finally {
+					act(() => onlineManager.setOnline(true));
+				}
+				expect(
+					await screen.findByRole("heading", { name: "Back again" }),
+				).toBeVisible();
+			});
+
 			it("a retry keeps the box and the focused button, ignores a second press, then focuses the story title", async () => {
 				const second = deferred();
 				articleAnswers(fail(502), second.answer);
@@ -438,18 +455,18 @@ describe("article errors", () => {
 				button.focus();
 				fireEvent.click(button);
 
-				expect(await screen.findByText(ARTICLE_TEXT.retrying)).toBeTruthy();
-				expect(screen.getByRole("button", { name: ARTICLE_TEXT.retry })).toBe(
-					button,
-				);
+				expect(await screen.findByText(LOAD_ERROR_TEXT.retrying)).toBeTruthy();
+				expect(
+					screen.getByRole("button", { name: LOAD_ERROR_TEXT.retry }),
+				).toBe(button);
 				expect(button.getAttribute("aria-disabled")).toBe("true");
 				expect(document.activeElement).toBe(button);
 				fireEvent.click(button);
 				// Still the busy box: the second press neither asks again nor drops to the skeleton
-				expect(screen.getByText(ARTICLE_TEXT.retrying)).toBeTruthy();
-				expect(screen.getByRole("button", { name: ARTICLE_TEXT.retry })).toBe(
-					button,
-				);
+				expect(screen.getByText(LOAD_ERROR_TEXT.retrying)).toBeTruthy();
+				expect(
+					screen.getByRole("button", { name: LOAD_ERROR_TEXT.retry }),
+				).toBe(button);
 				expect(document.activeElement).toBe(button);
 				// Give a wrongly sent third request time to show up
 				await act(async () => {
@@ -487,7 +504,7 @@ describe("article errors", () => {
 				articleAnswers(fail(502), second.answer);
 				renderArticle(null, STORY_ID, <button type="button">Elsewhere</button>);
 				fireEvent.click(await retryButton());
-				await screen.findByText(ARTICLE_TEXT.retrying);
+				await screen.findByText(LOAD_ERROR_TEXT.retrying);
 				const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
 				elsewhere.focus();
 
@@ -508,9 +525,9 @@ describe("article errors", () => {
 				fireEvent.click(button);
 
 				expect(await screen.findByText(ARTICLE_ERROR_TEXT.busy)).toBeTruthy();
-				expect(screen.getByRole("button", { name: ARTICLE_TEXT.retry })).toBe(
-					button,
-				);
+				expect(
+					screen.getByRole("button", { name: LOAD_ERROR_TEXT.retry }),
+				).toBe(button);
 				expect(button.getAttribute("aria-disabled")).toBeNull();
 				expect(document.activeElement).toBe(button);
 
@@ -529,7 +546,7 @@ describe("article errors", () => {
 					await screen.findByText(ARTICLE_ERROR_TEXT.notInFeed),
 				).toBeTruthy();
 				expect(
-					screen.queryByRole("button", { name: ARTICLE_TEXT.retry }),
+					screen.queryByRole("button", { name: LOAD_ERROR_TEXT.retry }),
 				).toBeNull();
 				const title = screen.getByRole("heading", { level: 1 });
 				expect(title.textContent).toBe(ARTICLE_TEXT.unavailableTitle);
@@ -579,7 +596,7 @@ describe("article errors", () => {
 					articleAnswers(fail(502), second.answer);
 					const { unmount } = renderArticle(null);
 					fireEvent.click(await retryButton());
-					await screen.findByText(ARTICLE_TEXT.retrying);
+					await screen.findByText(LOAD_ERROR_TEXT.retrying);
 					unmount();
 					// The answer still reaches the cache because the request takes no AbortSignal; if
 					// it ever does, leaving the page cancels it and this check must change
@@ -629,7 +646,7 @@ describe("article errors", () => {
 						screen.getByRole("link", { name: ARTICLE_TEXT.original }),
 					).toBeTruthy();
 					expect(
-						screen.queryByRole("button", { name: ARTICLE_TEXT.retry }),
+						screen.queryByRole("button", { name: LOAD_ERROR_TEXT.retry }),
 					).toBeNull();
 				},
 			);
@@ -776,13 +793,13 @@ describe("article errors", () => {
 			</QueryClientProvider>,
 		);
 		fireEvent.click(
-			await screen.findByRole("button", { name: ARTICLE_TEXT.retry }),
+			await screen.findByRole("button", { name: LOAD_ERROR_TEXT.retry }),
 		);
-		expect(await screen.findByText(ARTICLE_TEXT.retrying)).toBeTruthy();
+		expect(await screen.findByText(LOAD_ERROR_TEXT.retrying)).toBeTruthy();
 
 		fireEvent.click(screen.getByText("next"));
 		expect(await screen.findByText(ARTICLE_TEXT.loading)).toBeTruthy();
-		expect(screen.queryByText(ARTICLE_TEXT.retrying)).toBeNull();
+		expect(screen.queryByText(LOAD_ERROR_TEXT.retrying)).toBeNull();
 	});
 
 	it("a late answer for the story left behind never shows", async () => {
@@ -902,7 +919,7 @@ describe("article offline", () => {
 		renderStory();
 
 		expect(
-			await screen.findByRole("button", { name: ARTICLE_TEXT.retry }),
+			await screen.findByRole("button", { name: LOAD_ERROR_TEXT.retry }),
 		).toBeTruthy();
 		expect(screen.queryByText(OFFLINE_TEXT)).toBeNull();
 	});

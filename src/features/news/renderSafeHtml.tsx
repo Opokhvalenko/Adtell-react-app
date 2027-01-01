@@ -1,6 +1,7 @@
 import type { JSX } from "react";
 import { createElement, Fragment } from "react";
 import { toHttpUrl } from "@/lib/url";
+import { ArticlePicture } from "./ArticlePicture";
 import { ArticleTable } from "./ArticleTable";
 import {
 	cellSpans,
@@ -367,14 +368,13 @@ export function renderArticleBody(
 		if (tag === "img") {
 			const src = safeImageSrc(el);
 			if (!src) return null;
-			props.src = src;
-			props.alt = el.getAttribute("alt") ?? "";
-			props.loading = "lazy";
-			props.decoding = "async";
-			// The image host learns nothing about the reader's page
-			props.referrerPolicy = "no-referrer";
-			props.style = { maxWidth: "100%", height: "auto", borderRadius: "8px" };
 			hasContent = true;
+			return createElement(ArticlePicture, {
+				key,
+				src,
+				alt: el.getAttribute("alt") ?? "",
+				inLink: el.closest("a") !== null,
+			});
 		}
 
 		if (tag === "table") {

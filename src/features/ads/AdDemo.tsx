@@ -6,7 +6,9 @@ import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { reportError } from "@/reporting/errors";
 import AuctionStats from "./AuctionStats";
 import DemoSlots from "./DemoSlots";
+import { eventTime } from "./describeEvent";
 import GoogleTestAd from "./GoogleTestAd";
+import { useAuctionEnd } from "./useAuctionEnd";
 
 export const AD_DEMO_TEXT = {
 	title: "Ad Demo",
@@ -18,6 +20,8 @@ export const AD_DEMO_TEXT = {
 	reload: "Reload page",
 	loadFailed: "The ad module did not load. Reload the page to try again.",
 	runFailed: "The auction did not finish. Try again.",
+	// Not «the auction»: the ads may still be on their way. The time makes each run's line new
+	finished: (time: string) => `Bidding finished at ${time}.`,
 	slotsNote:
 		"The auction fills the preview slots below: a banner and a 300×250 box.",
 } as const;
@@ -58,17 +62,20 @@ export default function AdDemo() {
 	 * meanwhile, not `disabled`: a disabled button drops the keyboard focus.
 	 */
 	const [busy, setBusy] = useState(false);
+	const { endedAt, watchNext, stopWatching } = useAuctionEnd();
 	const error = moduleState === "failed" ? AD_DEMO_TEXT.loadFailed : runError;
 
 	const runAgain = async () => {
 		if (busy) return;
 		setBusy(true);
 		setRunError(null);
+		watchNext();
 		try {
 			const ads = await import("virtual:ads-module");
 			await ads.requestAndDisplay?.();
 		} catch (e: unknown) {
 			// Shown in the page instead of an unhandled rejection, and reported like a failed load
+			stopWatching();
 			reportError(e, { where: "AdDemo:run" });
 			setRunError(AD_DEMO_TEXT.runFailed);
 		} finally {
@@ -107,10 +114,17 @@ export default function AdDemo() {
 				</p>
 			)}
 
-			<p className="flex items-start gap-2 text-sm text-muted">
-				<Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-				{AD_DEMO_TEXT.slotsNote}
-			</p>
+			<div className="space-y-1 text-sm text-muted">
+				<p className="flex items-start gap-2">
+					<Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+					{AD_DEMO_TEXT.slotsNote}
+				</p>
+				{/* Always on the page and one line high: it is read out when its text comes, and
+				    nothing below moves */}
+				<output className="block min-h-5 pl-6">
+					{endedAt === null ? "" : AD_DEMO_TEXT.finished(eventTime(endedAt))}
+				</output>
+			</div>
 
 			<DemoSlots />
 

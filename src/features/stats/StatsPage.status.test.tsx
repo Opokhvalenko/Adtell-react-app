@@ -9,12 +9,11 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
-import { GROUP_TEXT } from "./components/Controls";
-import { TILE_TEXT } from "./components/MetricTiles";
+import { COLUMNS_TEXT, GROUP_TEXT } from "./components/Controls";
 import { PAGER_TEXT } from "./components/TablePager";
-import { TABLE_TEXT } from "./components/tableText";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
 
@@ -236,10 +235,9 @@ describe("Stats: new results are announced", () => {
 		fireEvent.click(pager(PAGER_TEXT.previous));
 		await saysAfterChoice("Rows 1–25 of 30.");
 		fireEvent.click(
-			within(screen.getByRole("group", { name: TILE_TEXT.group })).getByRole(
-				"button",
-				{ name: /^Events/ },
-			),
+			within(
+				screen.getByRole("group", { name: COLUMNS_TEXT.legend }),
+			).getByRole("button", { name: /^Events/ }),
 		);
 		await act(async () => {});
 		expect(said).toEqual(["Rows 26–30 of 30.", "Rows 1–25 of 30."]);
@@ -262,10 +260,10 @@ describe("Stats: new results are announced", () => {
 		await openWithRows();
 		nextAnswer = async () => Response.json({}, { status: HTTP_BAD_REQUEST });
 		chooseAdapter("adtell");
-		const alert = await screen.findByRole("alert", {}, AFTER_DEBOUNCE);
+		await screen.findByRole("alert", {}, AFTER_DEBOUNCE);
 		expect(said).toEqual([]);
 		fireEvent.click(
-			within(alert).getByRole("button", { name: TABLE_TEXT.retry }),
+			screen.getAllByRole("button", { name: LOAD_ERROR_TEXT.retry })[0],
 		);
 		await saysAfterChoice("30 rows");
 	});
@@ -273,9 +271,9 @@ describe("Stats: new results are announced", () => {
 	it("a first load that failed: the rows after «Try again» are announced", async () => {
 		nextAnswer = async () => Response.json({}, { status: HTTP_BAD_REQUEST });
 		await openPage();
-		const alert = await screen.findByRole("alert");
+		await screen.findByRole("alert");
 		fireEvent.click(
-			within(alert).getByRole("button", { name: TABLE_TEXT.retry }),
+			screen.getAllByRole("button", { name: LOAD_ERROR_TEXT.retry })[0],
 		);
 		await saysAfterChoice("Statistics updated: 30 rows.");
 	});

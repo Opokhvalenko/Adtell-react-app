@@ -526,7 +526,7 @@ describe("advertiser shell", () => {
 			within(nav)
 				.getAllByRole("link")
 				.map((link) => link.textContent),
-		).toEqual([NAV_TEXT.news, NAV_TEXT.advertise]);
+		).toEqual([NAV_TEXT.news, NAV_TEXT.advertise, NAV_TEXT.about]);
 		expect(within(banner).queryByText(NAV_TEXT.advertiserBadge)).toBeNull();
 		expect(
 			within(banner).getByRole("link", { name: NAV_TEXT.signIn }),

@@ -151,7 +151,9 @@ test.describe("Stats", () => {
 				await cards.evaluateAll((items) =>
 					items.flatMap((item) => {
 						const right = item.getBoundingClientRect().right;
-						return Array.from(item.querySelectorAll("dt, dd, span"))
+						return Array.from(
+							item.querySelectorAll("dt:not(.sr-only), dd, span"),
+						)
 							.filter((el) => {
 								const range = document.createRange();
 								range.selectNodeContents(el);
@@ -175,7 +177,7 @@ test.describe("Stats", () => {
 	}
 
 	for (const size of [PHONE, DESKTOP]) {
-		test(`at ${size.width} px the page goes from saved views to dates, filters, Group by, chart, rows`, async ({
+		test(`at ${size.width} px the page goes from dates to totals, chart, saved views, filters, choices, rows`, async ({
 			page,
 			api,
 		}) => {
@@ -185,13 +187,14 @@ test.describe("Stats", () => {
 			if (isPhone) await filtersButton(page).click();
 			const blocks = [
 				page.getByRole("button", { name: "CSV", exact: true }),
-				page.getByRole("button", { name: /^Events/, pressed: true }),
-				page.getByRole("combobox", { name: "Saved views" }),
 				page.getByRole("button", { name: /Dates \(UTC\)/ }),
+				page.getByRole("list", { name: "Totals" }),
+				page.getByRole("region", { name: "Day by day" }),
+				page.getByRole("combobox", { name: "Saved views" }),
 				...(isPhone ? [filtersButton(page)] : []),
 				page.getByRole("combobox", { name: "Adapter" }),
 				page.getByRole("group", { name: "Group by" }),
-				page.getByRole("region", { name: "Day by day" }),
+				page.getByRole("group", { name: "Columns" }),
 				frame(page),
 				page.getByRole("combobox", { name: "Rows" }),
 			];
@@ -268,7 +271,7 @@ test.describe("Stats", () => {
 		).toHaveCount(0);
 	});
 
-	test("filters by value change the table and the tiles together, and go into the file", async ({
+	test("filters by value change the table and the totals together, and go into the file", async ({
 		page,
 		api,
 	}) => {
@@ -278,7 +281,14 @@ test.describe("Stats", () => {
 			const adapter = new URL(request.url()).searchParams.get("adapter");
 			const all = [
 				{ event: "bidWon", adapter: "adtell", count: 7, wins: 7, cpmAvg: 2.6 },
-				{ event: "noBid", adapter: "prebid", count: 30, wins: 0, cpmAvg: null },
+				{
+					event: "noBid",
+					adapter: "prebid",
+					count: 30,
+					bids: 30,
+					wins: 0,
+					cpmAvg: null,
+				},
 			];
 			return {
 				status: HTTP_OK,
@@ -288,11 +298,9 @@ test.describe("Stats", () => {
 			};
 		});
 		await page.goto("/stats");
-		const events = page.getByRole("button", {
-			name: /^Events/,
-			pressed: true,
-		});
-		await expect(events).toContainText("37");
+		const totals = page.getByRole("list", { name: "Totals" });
+		const bids = totals.getByRole("listitem").filter({ hasText: "Bids" });
+		await expect(bids).toContainText("37");
 
 		await page
 			.getByRole("combobox", { name: "Adapter" })
@@ -303,7 +311,7 @@ test.describe("Stats", () => {
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("cell", { name: "No bid" })).toHaveCount(0);
 		await expect(page.getByRole("cell", { name: "Bid won" })).toBeVisible();
-		await expect(events).not.toContainText("37");
+		await expect(bids).not.toContainText("37");
 		const asked = () => api.calls.filter((c) => c.startsWith(`${STATS}?`));
 		await expect
 			.poll(() => asked().at(-1) ?? "")
@@ -312,7 +320,7 @@ test.describe("Stats", () => {
 		const download = page.waitForEvent("download");
 		await csvButton(page).click();
 		const text = await readFile(await (await download).path(), "utf8");
-		expect(text).toContain("Bid won,AdTell ad,7,7,2.60,0.018");
+		expect(text).toContain("Bid won,AdTell ad,7,7,7,2.60,0.018");
 		expect(text).not.toContain("No bid");
 		await expect(page.getByText("CSV downloaded.")).toBeVisible();
 
@@ -426,7 +434,8 @@ test.describe("Stats", () => {
 		const adapter = group.getByRole("button", { name: "Adapter" });
 		const before = await tableTop(page);
 		await adapter.click();
-		const sign = page.getByText("Updating…");
+		// Another one stands above the totals, for a change of the dates
+		const sign = group.getByText("Updating…");
 		await expect(sign).toBeVisible();
 		await expect(sign).toBeInViewport();
 		expect(await tableTop(page)).toBe(before);
@@ -457,7 +466,7 @@ test.describe("Stats", () => {
 		}));
 		await page.goto("/stats");
 		await expect(
-			page.getByText("1–25 of 1,001", { exact: true }),
+			page.getByText("1–10 of 1,001", { exact: true }),
 		).toBeVisible();
 		await page.getByRole("combobox", { name: "Rows" }).selectOption("500");
 		const next = page.getByRole("button", { name: "Next page" });
@@ -521,7 +530,7 @@ test.describe("Stats", () => {
 		await signIn(page, api);
 		api.set(STATS, { status: 400, body: {} });
 		await page.goto("/stats");
-		const tryAgain = page.getByRole("button", { name: "Try again" });
+		const tryAgain = frame(page).getByRole("button", { name: "Try again" });
 		await expect(tryAgain).toBeVisible();
 
 		serveStats(api);
@@ -553,7 +562,7 @@ test.describe("Stats", () => {
 			"Statistics are temporarily unavailable.",
 		);
 		await expect(
-			alert.getByRole("button", { name: "Try again", exact: true }),
+			frame(page).getByRole("button", { name: "Try again", exact: true }),
 		).toBeVisible();
 		await expect(page.getByText("No data", { exact: true })).toHaveCount(0);
 		expect(api.count(STATS)).toBe(1);
@@ -592,7 +601,7 @@ test.describe("Stats", () => {
 			await expect(shown(page, "adapter-25")).toBeInViewport();
 
 			const headers = frame(page).getByRole("columnheader");
-			await expect(headers).toHaveCount(7);
+			await expect(headers).toHaveCount(8);
 			const looks = await headers.evaluateAll((cells) =>
 				cells.map((cell) => {
 					const box = cell.getBoundingClientRect();
@@ -639,7 +648,7 @@ test.describe("Stats", () => {
 		});
 		await page.goto("/stats");
 		const headers = frame(page).getByRole("columnheader");
-		await expect(headers).toHaveCount(7);
+		await expect(headers).toHaveCount(8);
 		// `useInnerText`: as drawn, so an upper-case style would show here
 		await expect(headers).toHaveText(
 			[
@@ -647,6 +656,7 @@ test.describe("Stats", () => {
 				"Event",
 				"Adapter",
 				"Events",
+				"Bids",
 				"Wins",
 				"eCPM, USD",
 				"Revenue, USD",
@@ -660,7 +670,7 @@ test.describe("Stats", () => {
 				return range.getClientRects().length;
 			}),
 		);
-		expect(lines).toEqual([1, 1, 1, 1, 1, 1, 1]);
+		expect(lines).toEqual(Array(8).fill(1));
 		expect((await overflow(page)).frameOverflow).toBeLessThanOrEqual(0);
 	});
 
@@ -671,7 +681,7 @@ test.describe("Stats", () => {
 		await page.setViewportSize(DESKTOP);
 		await openStats(page, api);
 		const buttons = frame(page).getByRole("columnheader").getByRole("button");
-		await expect(buttons).toHaveCount(7);
+		await expect(buttons).toHaveCount(8);
 		for (const button of await buttons.all()) {
 			const box = await button.boundingBox();
 			expect(box?.width).toBeGreaterThanOrEqual(MOUSE_TARGET_PX);
@@ -680,43 +690,40 @@ test.describe("Stats", () => {
 	});
 
 	for (const size of [SMALL_PHONE, ANDROID_PHONE, PHONE, SM_EDGE]) {
-		test(`at ${size.width} px a tile cuts nothing and keeps its size when its column goes`, async ({
+		test(`at ${size.width} px a total cuts nothing and keeps its place when its column goes`, async ({
 			page,
 			api,
 		}) => {
 			await page.setViewportSize(size);
 			await openStats(page, api);
-			const tiles = page.getByRole("group", { name: "Metrics in the table" });
-			const cut = () =>
-				tiles.locator("span").evaluateAll((spans) =>
+			const totals = page.getByRole("list", { name: "Totals" });
+			await expect(totals.getByText("2.1B").first()).toBeVisible();
+			const cut = await totals
+				.locator("span")
+				.evaluateAll((spans) =>
 					spans
 						.filter(
 							(el) =>
 								el.scrollWidth > el.clientWidth + 1 ||
 								el.scrollHeight > el.clientHeight + 1,
 						)
-						.filter((el) => getComputedStyle(el).display !== "inline")
 						.map((el) => el.textContent),
 				);
-			const look = () =>
-				tiles.getByRole("button").evaluateAll((buttons) =>
-					buttons.map((el) => ({
-						height: el.getBoundingClientRect().height,
-						border: getComputedStyle(el).borderColor,
-					})),
-				);
-			await expect(tiles.getByText("2.1B").first()).toBeVisible();
-			expect(await cut()).toEqual([]);
-			const before = await look();
-			for (const button of await tiles.getByRole("button").all()) {
-				await expect(button).toContainText("Shown in table");
+			expect(cut).toEqual([]);
+			const places = () =>
+				page.evaluate(() => {
+					const list = document.querySelector('ul[aria-label="Totals"]');
+					const { top = 0, height = 0 } = list?.getBoundingClientRect() ?? {};
+					return { top: top + window.scrollY, height };
+				});
+			const before = await places();
+			const columns = page.getByRole("group", { name: "Columns" });
+			for (const button of await columns.getByRole("button").all()) {
 				await button.click();
-				await expect(button).toContainText("Not in table");
+				await expect(button).toHaveAttribute("aria-pressed", "false");
 			}
-			// The pointer must not stand on a tile: its hover is another look
-			await page.mouse.move(0, 0);
-			expect(await cut()).toEqual([]);
-			expect(await look()).toEqual(before);
+			await expect(totals.getByText("2.1B").first()).toBeVisible();
+			expect(await places()).toEqual(before);
 		});
 	}
 
@@ -734,7 +741,7 @@ test.describe("Stats", () => {
 			]),
 		});
 		await page.goto("/stats");
-		const tiles = page.getByRole("group", { name: "Metrics in the table" });
+		const tiles = page.getByRole("list", { name: "Totals" });
 		await expect(tiles.getByText("1000.00")).toBeVisible();
 		for (const text of ["999,999", "1000.00"]) {
 			for (const value of await tiles.getByText(text).all()) {
@@ -829,7 +836,7 @@ async function openLongOnRow1001(page: Page, api: ApiMock): Promise<void> {
 		body: statsAnswerFor(request.url(), MANY_ROWS),
 	}));
 	await page.goto("/stats");
-	await expect(page.getByText("1–25 of 1,001", { exact: true })).toBeVisible();
+	await expect(page.getByText(/^1–(10|25) of 1,001$/)).toBeVisible();
 	await page.getByRole("combobox", { name: "Rows" }).selectOption("500");
 	const next = page.getByRole("button", { name: "Next page" });
 	await next.click();
@@ -866,10 +873,10 @@ test.describe("Stats CSV export", () => {
 		const saved = await readFile(await file.path());
 		expect([...saved.subarray(0, BOM.length)]).toEqual(BOM);
 		expect(saved.subarray(BOM.length).toString("utf8").split("\r\n")).toEqual([
-			'Day (UTC),Event,Adapter,Events,Wins,"eCPM, USD","Revenue, USD"',
-			"2026-12-13,Bid won,AdTell ad,2147483647,2147483647,999.99,2147462172.164",
-			"2026-12-13,Ad failed to show,Prebid,1,0,,0.000",
-			"2026-12-13,Page view,,300,0,,0.000",
+			'Day (UTC),Event,Adapter,Events,Bids,Wins,"eCPM, USD","Revenue, USD"',
+			"2026-12-13,Bid won,AdTell ad,2147483647,2147483647,2147483647,999.99,2147462172.164",
+			"2026-12-13,Ad failed to show,Prebid,1,0,0,,0.000",
+			"2026-12-13,Page view,,300,0,0,,0.000",
 		]);
 		await expect(page.getByText("CSV downloaded.")).toBeVisible();
 		expect(api.count(STATS)).toBe(asked);
@@ -927,7 +934,7 @@ test.describe("Stats CSV export", () => {
 	});
 
 	for (const size of [SMALL_PHONE, PHONE, SM_EDGE, DESKTOP]) {
-		test(`at ${size.width} px the longest notice stands under its buttons and moves nothing`, async ({
+		test(`at ${size.width} px the longest notice stands in its own place and moves nothing`, async ({
 			page,
 			api,
 		}) => {
@@ -940,7 +947,7 @@ test.describe("Stats CSV export", () => {
 test.describe("Stats CSV export on touch", () => {
 	test.use({ hasTouch: true, isMobile: true });
 	for (const size of [SMALL_PHONE, PHONE]) {
-		test(`at ${size.width} px the longest notice stands under its buttons and moves nothing`, async ({
+		test(`at ${size.width} px the longest notice stands in its own place and moves nothing`, async ({
 			page,
 			api,
 		}) => {
@@ -963,7 +970,7 @@ async function longestNoticeKeepsPlace(
 	});
 	const release = api.hold(STATS);
 	const title = page.getByRole("heading", { level: 1 });
-	const tiles = page.getByRole("group", { name: "Metrics in the table" });
+	const tiles = page.getByRole("list", { name: "Totals" });
 	const places = async () => [
 		await title.boundingBox(),
 		await csvButton(page).boundingBox(),
@@ -986,7 +993,12 @@ async function longestNoticeKeepsPlace(
 	expect(await places()).toEqual(before);
 
 	const line = await page.getByTestId("export-notice").boundingBox();
-	const button = await csvButton(page).boundingBox();
+	// On a phone the buttons share the line of the title, and the words start under both
+	const isPhone = size.width < SM_EDGE.width;
+	const above = isPhone
+		? page.getByText(/^Prebid auction events/)
+		: csvButton(page);
+	const button = await above.boundingBox();
 	const nextBlock = await tiles.boundingBox();
 	if (!line || !button || !nextBlock) throw new Error("not on screen");
 	const gap = line.y - (button.y + button.height);
@@ -999,7 +1011,7 @@ async function longestNoticeKeepsPlace(
 const LIST_VIEWS = `GET ${SAVED_VIEWS}`;
 const ADD_VIEW = `POST ${SAVED_VIEWS}`;
 const LAPTOP = { width: 1024, height: 768 };
-const ALL_METRICS = ["count", "wins", "cpmAvg"];
+const ALL_METRICS = ["count", "bids", "wins", "cpmAvg"];
 const ALL_GROUPS = ["day", "event", "adapter"];
 /** Every text the closed select can show in place of a view name. */
 const VIEW_PLACEHOLDERS = ["Load a view", "Loading views…", "No views yet"];
@@ -1334,9 +1346,9 @@ test.describe("Stats after the session ended", () => {
 
 		const alert = frame(page).getByRole("alert");
 		await expect(alert).toContainText(SESSION_TEXT);
-		await expect(signInIn(alert)).toBeVisible();
+		await expect(signInIn(frame(page))).toBeVisible();
 		await expect(
-			alert.getByRole("button", { name: "Try again", exact: true }),
+			frame(page).getByRole("button", { name: "Try again", exact: true }),
 		).toHaveCount(0);
 		await expect(savedViews(page)).toContainText(SESSION_TEXT);
 		await expect(signInIn(savedViews(page))).toBeVisible();
@@ -1347,7 +1359,7 @@ test.describe("Stats after the session ended", () => {
 		// The backend takes the new session
 		api.set(STATS, STATS_ROWS);
 		api.set(LIST_VIEWS, { status: HTTP_OK, body: { items: [] } });
-		await signInIn(alert).click();
+		await signInIn(frame(page)).click();
 		await expect(page).toHaveURL("/login");
 		// Through the form, as the reader does: a new page load would lose where they came from
 		const main = page.getByRole("main");
@@ -1382,7 +1394,10 @@ test.describe("Stats after the session ended", () => {
 				await page.goto("/stats");
 
 				const alert = frame(page).getByRole("alert");
-				const action = alert.getByRole("button", { name: button, exact: true });
+				const action = frame(page).getByRole("button", {
+					name: button,
+					exact: true,
+				});
 				await expect(action).toBeVisible();
 				const text = alert.getByText(message, { exact: true });
 				expect(await frame(page).evaluate((el) => el.scrollLeft)).toBe(0);

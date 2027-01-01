@@ -9,7 +9,8 @@ import type {
 import Form from "@/components/form/Form";
 import FormField from "@/components/form/FormField";
 import { NAV_TEXT } from "@/components/nav/navText";
-import { Button } from "@/components/ui/Button";
+import { Button, type Variant } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { PASSWORD_MIN } from "./schemas";
 
@@ -33,8 +34,17 @@ type AuthFormProps<T extends FieldValues> = {
 	subtitle: string;
 	defaultValues?: DefaultValues<T>;
 	footer?: React.ReactNode;
+	/** Shown under the heading: what went wrong with `lead`. */
 	error?: React.ReactNode;
+	/** Shown above the submit button, where a phone still has it on the screen after the press. */
+	submitError?: React.ReactNode;
 	submitting?: boolean;
+	/** Another way in is running: the form waits, its button keeps its label. */
+	locked?: boolean;
+	/** `secondary` when `lead` has the main button. */
+	submitVariant?: Variant;
+	/** Shown above the fields, e.g. a way in without them. */
+	lead?: React.ReactNode;
 	/** Shown under the heading, e.g. why the visitor was sent here. */
 	notice?: React.ReactNode;
 	/** A field to focus when the form appears. */
@@ -44,9 +54,10 @@ type AuthFormProps<T extends FieldValues> = {
 /** One pair of words across the site: «Sign in» / «Sign out» (+ «Sign up»), never «Login». */
 export const LOGIN_TEXT = {
 	title: "Sign in",
-	subtitle: "Welcome back. Sign in to your account.",
+	subtitle: "Use the demo account, or sign in with your own.",
 	submit: "Sign in",
 	demo: NAV_TEXT.tryDemo,
+	or: "or",
 	noAccount: "Don’t have an account?",
 	continueNotice: "Sign in to continue to the page you opened.",
 } as const;
@@ -66,6 +77,27 @@ export const REGISTER_TEXT = {
 	haveAccount: "Already have an account?",
 } as const;
 
+function ErrorBox({
+	className,
+	children,
+}: {
+	className?: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<div
+			role="alert"
+			className={cn(
+				"flex items-start gap-2 rounded-card border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200",
+				className,
+			)}
+		>
+			<CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+			<p className="font-medium">{children}</p>
+		</div>
+	);
+}
+
 export default function AuthForm<T extends FieldValues>({
 	schema,
 	fields,
@@ -76,7 +108,11 @@ export default function AuthForm<T extends FieldValues>({
 	defaultValues,
 	footer,
 	error,
+	submitError,
 	submitting,
+	locked,
+	submitVariant = "primary",
+	lead,
 	notice,
 	initialFocus,
 }: AuthFormProps<T>) {
@@ -91,7 +127,7 @@ export default function AuthForm<T extends FieldValues>({
 				>
 					{title}
 				</h1>
-				<p className="text-sm text-muted">{subtitle}</p>
+				<p className="text-sm text-balance text-muted">{subtitle}</p>
 				{notice ? (
 					<p className="mt-4 rounded-card bg-surface-2 px-4 py-3 text-sm text-fg">
 						{notice}
@@ -99,20 +135,16 @@ export default function AuthForm<T extends FieldValues>({
 				) : null}
 			</div>
 
-			{error ? (
-				<div
-					role="alert"
-					className="mb-6 flex items-start gap-2 rounded-card border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-				>
-					<CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-					<p className="font-medium">{error}</p>
-				</div>
-			) : null}
+			{error ? <ErrorBox className="mb-6">{error}</ErrorBox> : null}
+
+			{lead}
 
 			<Form<T>
 				schema={schema}
 				defaultValues={defaultValues}
 				initialFocus={initialFocus}
+				// The field right above `submitError`
+				focusAfterSubmit={fields.at(-1)?.name}
 				onSubmit={onSubmit}
 				className="space-y-6"
 			>
@@ -124,16 +156,18 @@ export default function AuthForm<T extends FieldValues>({
 						type={f.type}
 						autoComplete={f.autoComplete}
 						placeholder={f.placeholder}
-						disabled={submitting || f.disabled}
+						disabled={submitting || locked || f.disabled}
 						hint={f.hint}
 					/>
 				))}
 
+				{submitError ? <ErrorBox>{submitError}</ErrorBox> : null}
+
 				<Button
 					type="submit"
-					variant="primary"
+					variant={submitVariant}
 					className="w-full"
-					disabled={submitting}
+					disabled={submitting || locked}
 				>
 					{submitting ? (
 						<>

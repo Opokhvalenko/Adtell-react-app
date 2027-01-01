@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
+import { PHONE_QUERY } from "@/lib/useMediaQuery";
 import { StatsRequestError } from "../api";
 import { useColumns } from "../hooks/useColumns";
 import {
@@ -11,7 +13,7 @@ import {
 	type StatRow,
 } from "../types";
 import { SORT_TEXT } from "./StatsCards";
-import { PHONE_QUERY, StatsTable } from "./StatsTable";
+import { StatsTable } from "./StatsTable";
 import { TABLE_TEXT } from "./tableText";
 
 const HTTP_BAD_REQUEST = 400;
@@ -106,7 +108,7 @@ describe("Stats rows on a phone", () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
-	it("shows each row as a card: the group values, then the shown numbers, all with labels", () => {
+	it("shows each row as group values, then the shown numbers, all with a name for a screen reader", () => {
 		render(
 			<Rows
 				groupKeys={GROUP_KEYS}
@@ -133,21 +135,32 @@ describe("Stats rows on a phone", () => {
 			"Event: Bid won",
 			"Adapter: —",
 			"Creative ID: cr-1",
-			"CPM, USD: 2.60",
+			"CPM: 2.60",
 			"Events: 1,234",
 			"Wins: 7",
-			"eCPM, USD: —",
-			"Revenue, USD: —",
+			"eCPM: —",
+			"Rev.: —",
 		]);
+	});
+
+	it("a value speaks for itself; a price and a «—» have their name on screen", () => {
+		render(
+			<Rows
+				groupKeys={["event", "adapter", "creativeId", "cpm"]}
+				data={[{ event: "bidWon", adapter: "", creativeId: "cr-1", cpm: 2.6 }]}
+			/>,
+		);
+		const named = within(cards()[0])
+			.getAllByRole("term")
+			.slice(0, 4)
+			.filter((term) => !term.classList.contains("sr-only"));
+		expect(named.map((term) => term.textContent)).toEqual(["Adapter", "CPM"]);
 	});
 
 	it("shows only the chosen groups and numbers, and always the revenue", () => {
 		const data = [{ event: "bidWon", count: 2000, wins: 2000, cpmAvg: 1.5 }];
 		render(<Rows groupKeys={["event"]} metrics={[]} data={data} />);
-		expect(linesOf(cards()[0])).toEqual([
-			"Event: Bid won",
-			"Revenue, USD: 3.000",
-		]);
+		expect(linesOf(cards()[0])).toEqual(["Event: Bid won", "Rev.: 3.000"]);
 	});
 
 	it("sorts the revenue from the largest", () => {
@@ -198,9 +211,9 @@ describe("Stats rows on a phone", () => {
 		);
 		sortBy("CPM, USD");
 		expect(cards().map((card) => linesOf(card)[0])).toEqual([
-			"CPM, USD: 10.00",
-			"CPM, USD: 2.60",
-			"CPM, USD: 0.00",
+			"CPM: 10.00",
+			"CPM: 2.60",
+			"CPM: 0.00",
 		]);
 	});
 
@@ -212,6 +225,50 @@ describe("Stats rows on a phone", () => {
 		expect(adapters()).toEqual(["c"]);
 		sortBy("Events");
 		expect(adapters()).toEqual(["c", "b"]);
+	});
+
+	describe("Next and Previous", () => {
+		const data = [row("a", 1), row("b", 2), row("c", 3)];
+		const press = (name: string) => {
+			const button = screen.getByRole("button", { name });
+			button.focus();
+			fireEvent.click(button);
+			return button;
+		};
+		const list = () => screen.getByRole("list", { name: TABLE_TEXT.rows });
+		let scrolled: ReturnType<typeof vi.spyOn>;
+		beforeEach(() => {
+			scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+		});
+		afterEach(() => scrolled.mockRestore());
+
+		it("give the list the focus and the first new row the screen", () => {
+			render(<Rows pageSize={2} data={data} />);
+			expect(document.body).toHaveFocus();
+			press("Next page");
+			expect(adapters()).toEqual(["c"]);
+			expect(list()).toHaveFocus();
+			expect(scrolled.mock.contexts).toEqual([list()]);
+			press("Previous page");
+			expect(adapters()).toEqual(["a", "b"]);
+			expect(list()).toHaveFocus();
+			expect(scrolled).toHaveBeenCalledTimes(2);
+		});
+
+		it("at the end move nothing", () => {
+			render(<Rows data={data} />);
+			const next = press("Next page");
+			expect(next).toHaveFocus();
+			expect(scrolled).not.toHaveBeenCalled();
+		});
+
+		it("leave a table alone", () => {
+			isPhone = false;
+			render(<Rows pageSize={2} data={data} />);
+			const next = press("Next page");
+			expect(next).toHaveFocus();
+			expect(scrolled).not.toHaveBeenCalled();
+		});
 	});
 
 	it("a phone turned upright keeps the table's sort, in the list's own direction", () => {
@@ -258,14 +315,16 @@ describe("Stats rows on a phone", () => {
 		// A failed refetch keeps the old rows in `data`; they must not show under the error
 		rerender(<Rows data={old} error={failed} onRetry={onRetry} />);
 		expect(cards()).toHaveLength(0);
-		const button = within(screen.getByRole("alert")).getByRole("button", {
-			name: TABLE_TEXT.retry,
+		const button = screen.getByRole("button", {
+			name: LOAD_ERROR_TEXT.retry,
 		});
 		button.focus();
 		fireEvent.click(button);
 		expect(onRetry).toHaveBeenCalledTimes(1);
 		rerender(<Rows data={old} error={failed} onRetry={onRetry} retrying />);
-		expect(screen.getByRole("alert")).toHaveTextContent(TABLE_TEXT.retrying);
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			LOAD_ERROR_TEXT.retrying,
+		);
 		expect(button).toHaveFocus();
 		fireEvent.click(button);
 		expect(onRetry).toHaveBeenCalledTimes(1);

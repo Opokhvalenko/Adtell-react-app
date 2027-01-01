@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { OFFLINE_TEXT } from "../src/components/wakeUpText";
 import { statsAnswer } from "../src/test/statsAnswer";
 import type { ApiMock } from "./fixtures";
 import {
@@ -167,15 +168,42 @@ test.describe("Stats chart", () => {
 		});
 		await open(page, api);
 		const failed = chart(page).getByRole("alert");
-		await expect(failed).toHaveText(/^The chart did not load\./);
+		await expect(failed).toHaveText(/^Part of the page did not load\./);
 		await expect(page.getByRole("cell", { name: "Bid won" })).toBeVisible();
 		const days = api.count(STATS_BY_DAY);
 		const before = asked;
 		await chart(page).getByRole("button", { name: "Try again" }).click();
 		await expect.poll(() => asked).toBeGreaterThan(before);
-		await expect(failed).toHaveText(/^The chart did not load\./);
+		await expect(failed).toHaveText(/^Part of the page did not load\./);
 		// The numbers are there: only the file is asked for again
 		expect(api.count(STATS_BY_DAY)).toBe(days);
+	});
+
+	test("Try again for the chart file while offline says so, asks for nothing, and draws once back online", async ({
+		page,
+		api,
+		context,
+	}) => {
+		let asked = 0;
+		let broken = true;
+		await page.route(CHART_FILE, (route) => {
+			asked += 1;
+			return broken ? route.abort() : route.continue();
+		});
+		await open(page, api);
+		const failed = chart(page).getByRole("alert");
+		await expect(failed).toHaveText(/^Part of the page did not load\./);
+		broken = false;
+		const before = asked;
+
+		await context.setOffline(true);
+		await chart(page).getByRole("button", { name: "Try again" }).click();
+		await expect(chart(page).getByText(OFFLINE_TEXT)).toBeVisible();
+		expect(asked).toBe(before);
+
+		await context.setOffline(false);
+		await expect(counts(page)).toBeVisible();
+		expect(asked).toBeGreaterThan(before);
 	});
 
 	test("today is lighter, and the pointer and the arrow keys name the day in both charts", async ({

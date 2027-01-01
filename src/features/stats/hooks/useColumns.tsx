@@ -21,6 +21,16 @@ const column = createColumnHelper<StatRow>();
 /** Labels sort the same for every visitor, whatever the browser language. */
 const SORT_LOCALE = "en";
 const CPM_DECIMALS = 2;
+const UNKNOWN_RANK = -1;
+
+/** An unknown number («—») stands below 0; as `null` it would have no fixed place beside it. */
+const byNumber: SortingFn<StatRow> = (a, b, id) => {
+	const [left, right] = [a, b].map((row) => {
+		const value = row.getValue(id);
+		return typeof value === "number" ? value : UNKNOWN_RANK;
+	});
+	return left - right;
+};
 
 /** "13 Dec 2026" for a stored day; a value that is not a real day shows as it is. */
 function dayLabel(raw: string): string {
@@ -163,6 +173,7 @@ export function useColumns(
 				column.accessor((row): StatCell => row[k] ?? null, {
 					id: k,
 					header: METRICS[k].label,
+					sortingFn: byNumber,
 					cell: (info) => {
 						const value = info.getValue();
 						return (

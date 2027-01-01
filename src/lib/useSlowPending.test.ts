@@ -15,6 +15,14 @@ describe("useSlowPending", () => {
 		expect(result.current).toBe(true);
 	});
 
+	it("by default waits 8 s: a slow answer of a few seconds is not a wake-up", () => {
+		const { result } = renderHook(() => useSlowPending(true));
+		act(() => vi.advanceTimersByTime(7_999));
+		expect(result.current).toBe(false);
+		act(() => vi.advanceTimersByTime(1));
+		expect(result.current).toBe(true);
+	});
+
 	it("resets when the request settles and starts over on the next one", () => {
 		const { result, rerender } = renderHook(
 			({ pending }) => useSlowPending(pending),

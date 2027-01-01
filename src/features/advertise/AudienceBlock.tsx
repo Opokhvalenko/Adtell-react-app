@@ -11,7 +11,7 @@ import {
 	audienceErrorMessage,
 	isEmptySummary,
 } from "./api";
-import { ADVERTISE_TEXT } from "./text";
+import { ADVERTISE_TEXT, WINS_NOTE } from "./text";
 import { useAudienceSummary } from "./useAudienceSummary";
 
 const COUNT_LABEL: Record<AudienceCount, string> = {
@@ -53,7 +53,7 @@ function AudienceTiles({ summary }: { summary: AudienceSummary }) {
 					/>
 				))}
 			</ul>
-			<p className="mt-3 text-sm text-muted">{ADVERTISE_TEXT.winsNote}</p>
+			<p className="mt-3 text-sm text-muted">{WINS_NOTE}</p>
 		</>
 	);
 }

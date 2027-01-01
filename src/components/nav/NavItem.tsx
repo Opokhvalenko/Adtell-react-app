@@ -38,6 +38,7 @@ type NavItemProps = {
 	label: string;
 	isActive: boolean;
 	layout: NavLayout;
+	className?: string;
 	onSelect?: () => void;
 };
 
@@ -73,6 +74,7 @@ export function NavItem({
 	label,
 	isActive,
 	layout,
+	className,
 	onSelect,
 }: NavItemProps) {
 	return (
@@ -80,7 +82,7 @@ export function NavItem({
 			to={to}
 			onClick={onSelect}
 			aria-current={isActive ? "page" : undefined}
-			className={navItemClasses(isActive, layout)}
+			className={cn(navItemClasses(isActive, layout), className)}
 		>
 			<Icon aria-hidden="true" className="size-4 shrink-0" />
 			<span>{label}</span>

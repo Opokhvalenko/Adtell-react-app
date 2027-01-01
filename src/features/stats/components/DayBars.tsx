@@ -10,8 +10,8 @@ import {
 	YAxis,
 } from "recharts";
 import { formatAbsoluteDate, formatCount, formatDayMonth } from "@/lib/format";
+import type { ChartMetric } from "../api";
 import { METRICS } from "../constants/metrics";
-import type { MetricKey } from "../types";
 import type { ChartDay } from "../utils/chartDays";
 import { CHART_TEXT, SERIES_COLORS } from "./chartText";
 
@@ -59,7 +59,7 @@ function DayBar(props: BarShapeProps) {
 
 type OneChartProps = {
 	days: ChartDay[];
-	metrics: readonly MetricKey[];
+	metrics: readonly ChartMetric[];
 	label: string;
 	/** The lower chart names the days for both. */
 	showDays: boolean;

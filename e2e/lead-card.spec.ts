@@ -31,8 +31,8 @@ const MAX_CLS = 0.01;
 const LAYOUTS = [
 	{ width: 375, sideBySide: false, box: 301, ratio: 16 / 9 },
 	{ width: 1023, sideBySide: false, box: 718, ratio: 2 },
-	{ width: 1024, sideBySide: true, box: 347, ratio: 1.91 },
-	{ width: 1440, sideBySide: true, box: 347, ratio: 1.91 },
+	{ width: 1024, sideBySide: true, box: 411, ratio: 1.91 },
+	{ width: 1440, sideBySide: true, box: 409, ratio: 1.91 },
 ] as const;
 
 function feedWithLead(

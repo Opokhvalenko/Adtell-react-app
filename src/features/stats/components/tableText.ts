@@ -5,10 +5,11 @@ import { BLOCK_ROWS } from "../utils/statsBlock";
 export const TABLE_TEXT = {
 	loading: "Loading…",
 	empty: "No data",
-	retry: "Try again",
-	retrying: "Trying again…",
+	errorTitle: "Couldn’t load the statistics",
 	tooManyToSort: `Sorting works up to ${formatFullCount(BLOCK_ROWS)} rows. Choose fewer days or groups.`,
 	frame: "Statistics table",
+	/** The list of rows on a phone. */
+	rows: "Rows",
 } as const;
 
 /** Read out by a screen reader, not shown. */

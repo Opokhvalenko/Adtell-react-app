@@ -1,10 +1,7 @@
-import { LoaderCircle } from "lucide-react";
-import { NAV_TEXT } from "@/components/nav/navText";
-import { Button } from "@/components/ui/Button";
+import { LoadError } from "@/components/LoadError";
 import { isSessionExpired } from "@/lib/requestError";
-import { useAuth } from "@/store/auth";
 import { statsErrorMessage } from "../api";
-import { RETENTION_TEXT } from "./Controls";
+import { RETENTION_TEXT } from "./DatesChoice";
 import { FILTER_TEXT } from "./filterText";
 import { ResetFilters } from "./ResetFilters";
 import { TABLE_TEXT } from "./tableText";
@@ -18,6 +15,8 @@ type Props = {
 	allDeleted: boolean;
 	onRetry?: () => void;
 	retrying: boolean;
+	/** The retry waits for the network and goes on by itself. */
+	paused: boolean;
 	/** There when the rows are filtered: no rows then means that nothing matches. */
 	onResetFilters?: () => void;
 };
@@ -44,46 +43,23 @@ export function TableMessage(props: Props) {
 	);
 }
 
-/** One element for the error and for «Trying again…», so the button keeps its focus. */
 function ErrorMessage({
 	error,
 	onRetry,
 	retrying,
-}: Pick<Props, "error" | "onRetry" | "retrying">) {
-	const endExpiredSession = useAuth((s) => s.endExpiredSession);
-	// A retry cannot bring a dead session back: Sign in is offered instead
-	const expired = !retrying && isSessionExpired(error);
+	paused,
+}: Pick<Props, "error" | "onRetry" | "retrying" | "paused">) {
 	return (
-		<div
-			role="alert"
-			className={`table-message flex flex-wrap items-center gap-3 ${retrying ? "text-muted" : "text-danger"}`}
-		>
-			<span className="flex items-center gap-2">
-				{retrying && (
-					<LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-				)}
-				{retrying ? TABLE_TEXT.retrying : statsErrorMessage(error)}
-			</span>
-			{/* Both branches are a Button in the same place, so a focused Try again
-			    whose retry ends in a 401 keeps focus as Sign in */}
-			{expired ? (
-				<Button variant="secondary" size="sm" onClick={endExpiredSession}>
-					{NAV_TEXT.signIn}
-				</Button>
-			) : (
-				onRetry && (
-					<Button
-						variant="secondary"
-						size="sm"
-						aria-disabled={retrying || undefined}
-						onClick={() => {
-							if (!retrying) onRetry();
-						}}
-					>
-						{TABLE_TEXT.retry}
-					</Button>
-				)
-			)}
+		<div className="table-message">
+			<LoadError
+				level={2}
+				title={TABLE_TEXT.errorTitle}
+				message={statsErrorMessage(error)}
+				expired={isSessionExpired(error)}
+				retrying={retrying}
+				paused={paused}
+				onRetry={onRetry}
+			/>
 		</div>
 	);
 }
