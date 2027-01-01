@@ -10,7 +10,7 @@ A news application with a built-in advertising platform: a Prebid.js auction in 
 
 [Live Demo](https://adtell-react-app.vercel.app/) | [API Docs](https://adtell-api.onrender.com/docs) | [Backend Repo](https://github.com/Opokhvalenko/addtell-parser)
 
-To look around without registering, press **Try the demo account**: it is in the header (on narrow windows and touch screens, behind the menu button), or in the **Sign in** and **Sign up** forms. The server signs you into a shared demo account, no password needed.
+To look around without registering, press **Try the demo account**: it is in the header (on narrow windows and touch screens, behind the menu button), on the **Sign in** page above the form, and in the **Sign up** form. The server signs you into a shared demo account, no password needed.
 
 The demo account is shared and public: do not store anything private in it. At each demo sign-in the server tries, for up to a few seconds, to put the sample ads and saved views back, to remove visitors' ads and views older than 2 hours, and to make room for the samples by removing the oldest ones; if that fails, it signs you in anyway.
 
@@ -68,15 +68,15 @@ The UI is in English only; translations (i18n) are out of scope for this demo.
 - **Header Bidding** — Prebid.js auction with two live demand partners on test accounts, Adtelligent on every slot and Bidmatic on one 300×250 slot of each page; line items from AdTell's own ad server outrank them (see [what is real and what is demo](#ads-what-is-real-and-what-is-demo))
 - **Virtual Modules** — Vite virtual modules for dynamic ad system loading (`virtual:ads-config`, `virtual:ads-module`, `virtual:ads-analytics`, `virtual:ads-bridge`)
 - **Ad Slot Management** — responsive auction slots (top banner, sidebars, mobile) on the feed, article pages, About and Advertise, and on Ad Demo (`/ads/demo`) with manual refresh and no timer; sign-in, sign-up, Privacy, 404, Stats, Create ad and My ads show two slots from AdTell's own ad server only and never download Prebid
-- **Ad Demo** — the page runs an auction when it opens and "Run again" runs another; see bids, wins, an event log in plain words and the average winning CPM, which counts AdTell's own direct-sold wins (marked "Direct") like any other, so it can read 0.00; apart from the auction, "Load a Google test ad" shows one ad from Google's public sample unit (see [Ads: what is real](#ads-what-is-real-and-what-is-demo))
+- **Ad Demo** — the page runs an auction when it opens and "Run again" runs another; see bids, wins, an event log in plain words and the average winning CPM, which counts AdTell's own direct-sold wins (marked "Direct") like any other, so it can read 0.00; a note above the bids says why a cheaper bid can win; apart from the auction, "Load a Google test ad" shows one ad from Google's public sample unit (see [Ads: what is real](#ads-what-is-real-and-what-is-demo))
 - **Auction Debug Page** (development builds only) — real-time auction logs, bid responses, CPM tracking
-- **Stats Dashboard** — events, wins and eCPM by day in a chart on the page (Recharts), metric tiles with revenue, a table grouped by day, hour, event, adapter, creative or CPM (cards on phones) with the names of your own ads, filters by value, a view kept in the address, CSV export of the table's first 1,000 rows, and saved views
+- **Stats Dashboard** — totals first (auctions, bids, wins, eCPM, revenue), then events, wins and eCPM by day in a chart (Recharts), then filters by value and a table grouped by day, hour, event, adapter, creative or CPM (two-line rows on phones) with the names of your own ads; a view kept in the address, CSV export of the table's first 1,000 rows, and saved views
 - **Create ad** and **My ads** — create a line item, then list, pause, resume or delete your own ads; each shows a small preview, its price, countries and daily cap, and a link to its rows on Stats
 - **Advertise page** — public page with the ad formats and audience totals
 - **Authentication** — login/register, session in httpOnly cookies refreshed once on 401, protected routes, auth state hydration
 - **Who can open what** — public: feed, article pages (`/news/:id`), Advertise, Ad Demo, About, Privacy, login, register; sign-in needed: Create ad, My ads, Stats
 - **Privacy** — `/privacy` lists what the app stores and shares. The demo has no real consent management: a stub tells ad partners that GDPR does not apply; a production site needs a real CMP
-- **News Feed** — article list and full article pages with points, comments, a link to the Hacker News discussion and the next stories
+- **News Feed** — article list and full article pages with points, comments, a link to the Hacker News discussion and the next stories; a picture shown smaller than it is opens at full size
 - **Dark/Light Theme** — toggle with Tailwind CSS class-based dark mode
 - **Error Monitoring** — Sentry with error boundaries and PII scrubbing; off when `VITE_SENTRY_DSN` is empty
 - **Security Headers** — strict CSP on the site pages (no `unsafe-inline`); creatives run in a sandboxed frame page with its own policy
