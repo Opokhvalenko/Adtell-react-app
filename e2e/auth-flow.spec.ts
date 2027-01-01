@@ -127,7 +127,7 @@ test.describe("auth flow", () => {
 		await expect(page.getByText("server text")).toHaveCount(0);
 	});
 
-	for (const form of [
+	const REFUSED = [
 		{
 			path: "/login",
 			submit: "Sign in",
@@ -142,7 +142,8 @@ test.describe("auth flow", () => {
 			request: "POST /api/auth/register",
 			status: 409,
 		},
-	])
+	];
+	for (const form of REFUSED)
 		test(`${form.path} on a phone: a refusal is on the screen, and the focus is in the field above it`, async ({
 			page,
 			api,
@@ -171,6 +172,60 @@ test.describe("auth flow", () => {
 			await expect(last).toBeFocused();
 			await expect(main.getByRole("alert")).toBeInViewport({ ratio: 1 });
 		});
+
+	for (const form of REFUSED)
+		for (const { width, height, moves } of [
+			{ width: 375, height: 667, moves: true },
+			{ width: 1440, height: 900, moves: false },
+		])
+			test(`${form.path} at ${width}×${height}: a refusal of a form sent with Enter is on the screen, and the page ${moves ? "goes to it" : "stays"}`, async ({
+				page,
+				api,
+			}) => {
+				api.set(form.request, {
+					status: form.status,
+					body: { error: "server text" },
+				});
+				await page.setViewportSize({ width, height });
+				await page.goto(form.path);
+				const main = page.getByRole("main");
+				await main.getByRole("textbox").first().fill("reader@example.com");
+				for (const input of await main.locator("input[type=password]").all())
+					await input.fill("wrong-password");
+				const last = main.getByLabel(form.last, { exact: true });
+				await expect(last).toBeFocused();
+				const before = await page.evaluate(() => window.scrollY);
+				await page.keyboard.press("Enter");
+
+				await expect(main.getByRole("alert")).toBeInViewport({ ratio: 1 });
+				await expect(last).toBeFocused();
+				const after = await page.evaluate(() => window.scrollY);
+				if (moves) expect(after).toBeGreaterThan(before);
+				else expect(after).toBe(before);
+			});
+
+	test("on sign-up a demo account that fails says so under the header, not behind it", async ({
+		page,
+		api,
+	}) => {
+		api.set("POST /api/auth/demo", { status: 404, body: { error: "x" } });
+		// The same small phone with the bars of Safari on the screen
+		await page.setViewportSize({ width: 375, height: 553 });
+		await page.goto("/register");
+		const main = page.getByRole("main");
+		const demo = main.getByRole("button", { name: "Try the demo account" });
+		const header = await page.getByRole("banner").boundingBox();
+		const button = await demo.boundingBox();
+		if (!header || !button) throw new Error("no box");
+		// The button right under the header: the message comes above it, out of view
+		await page.evaluate((y) => window.scrollTo(0, y), button.y - header.height);
+		await demo.click();
+
+		const alert = main.getByRole("alert");
+		await expect(alert).toBeVisible();
+		const message = await alert.boundingBox();
+		expect(message?.y).toBeGreaterThanOrEqual(header.height);
+	});
 
 	test("the demo account signs in and opens the advertiser tools", async ({
 		page,

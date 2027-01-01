@@ -49,6 +49,8 @@ const TEXT_PAIRS: [string, string][] = [
 	["accent", "surface"],
 	["on-accent", "accent-solid"],
 	["accent-ink", "accent-soft"],
+	// Links in a story, on About and Privacy
+	["accent-ink", "page"],
 	["danger", "page"],
 	["danger", "surface"],
 	// The quiet Delete on hover

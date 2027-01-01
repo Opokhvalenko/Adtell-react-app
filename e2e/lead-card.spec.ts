@@ -13,6 +13,8 @@ const LONG_TEXT = `<p>${"A sentence of the story's own text. ".repeat(20)}</p>`;
 const HEIGHT = 900;
 const ROUNDING_PX = 1;
 const MAX_EXCERPT_LINES = 3;
+/** The longest line of a text that has the whole card. */
+const MAX_LINE_PX = 672;
 /**
  * A story without a picture. `inset` is the card's padding and border on one side. The title does
  * not get smaller on a wide screen: the text has the whole card there, not half of it.
@@ -230,6 +232,31 @@ test.describe("lead story card", () => {
 			expect(Math.abs(label.y - card.y - inset)).toBeLessThanOrEqual(
 				ROUNDING_PX,
 			);
+		});
+	}
+
+	for (const width of [375, 768, 1023, 1024, 1279, 1440]) {
+		test(`at ${width} px the lines of a text are not too long, and beside or under a picture they fill their place`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize({ width, height: HEIGHT });
+			for (const image of [null, PICTURE_URL]) {
+				api.set("GET /api/feed", {
+					status: 200,
+					body: feedWithLead(TITLE, LONG_TEXT, image),
+				});
+				await page.goto("/");
+				await expect(leadCard(page).locator("img")).toHaveCount(image ? 1 : 0);
+				const text = await leadCard(page)
+					.getByText("A sentence of the story")
+					.boundingBox();
+				const title = await boxOf(page, "article h2");
+				const place = image ? title.width : Math.min(title.width, MAX_LINE_PX);
+				expect(Math.abs((text?.width ?? 0) - place)).toBeLessThanOrEqual(
+					ROUNDING_PX,
+				);
+			}
 		});
 	}
 

@@ -44,7 +44,13 @@ export function LeadStory({ item }: { item: FeedItem }) {
 					{title}
 				</h2>
 				{item.excerpt && (
-					<p className="mt-3 line-clamp-3 break-words text-base leading-relaxed text-muted">
+					<p
+						className={cn(
+							"mt-3 line-clamp-3 break-words text-base leading-relaxed text-muted",
+							// The text has the whole card: its lines would be too long to read
+							!item.image && "max-w-2xl",
+						)}
+					>
 						{item.excerpt}
 					</p>
 				)}

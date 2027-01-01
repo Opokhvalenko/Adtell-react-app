@@ -123,7 +123,7 @@ export default function Feed() {
 					<span className="mx-auto mb-3 flex size-10 items-center justify-center rounded-full bg-surface-2">
 						<Inbox aria-hidden="true" className="size-5 text-muted" />
 					</span>
-					<h2 className="mb-1 text-base font-semibold text-fg">
+					<h2 className="mb-1 text-xl font-semibold text-fg">
 						{FEED_TEXT.emptyTitle}
 					</h2>
 					<p className="mb-5 text-sm text-muted">{FEED_TEXT.emptyBody}</p>

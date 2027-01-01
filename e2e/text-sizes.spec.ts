@@ -2,7 +2,12 @@ import type { Page } from "@playwright/test";
 import { statsAnswer } from "../src/test/statsAnswer";
 import type { ApiMock } from "./fixtures";
 import { expect, STATS_BY_DAY, signIn, test } from "./fixtures";
-import { numberedStories, PNG_1X1, STORY_IMAGE_ORIGIN } from "./mockData";
+import {
+	EMPTY_FEED,
+	numberedStories,
+	PNG_1X1,
+	STORY_IMAGE_ORIGIN,
+} from "./mockData";
 
 /** One size for every page title and one for every section title. */
 const TITLE_PHONE = "30px";
@@ -27,6 +32,13 @@ const PAGES: {
 	prepare?: (api: ApiMock) => void;
 }[] = [
 	{ path: "/", title: "Latest news" },
+	{
+		path: "/",
+		title: "Latest news",
+		sections: ["Nothing here yet"],
+		prepare: (api) =>
+			api.set("GET /api/feed", { status: 200, body: EMPTY_FEED }),
+	},
 	{
 		path: "/",
 		title: "Couldn’t load the news",
@@ -80,7 +92,7 @@ for (const { width, height, size } of SCREENS) {
 	test.describe(`titles at ${width} px`, () => {
 		test.use({ viewport: { width, height } });
 		for (const { path, title, sections, signedIn, prepare } of PAGES) {
-			test(`${path} «${title}»`, async ({ page, api }) => {
+			test(`${path} «${title}» ${sections ?? ""}`, async ({ page, api }) => {
 				if (signedIn) await signIn(page, api);
 				prepare?.(api);
 				await page.goto(path);
@@ -97,36 +109,53 @@ for (const { width, height, size } of SCREENS) {
 				}
 			});
 		}
+
+		test("the screen of a page that could not be shown", async ({ page }) => {
+			await page.route("**/assets/About*.js", (route) => route.abort());
+			await page.goto("/about");
+			const h1 = main(page).getByRole("heading", { level: 1 });
+			await expect(h1).toHaveText("Something went wrong");
+			await expect(h1).toHaveCSS("font-size", size);
+		});
 	});
 }
 
-test("a link in a story is underlined before the pointer comes, a picture in a link has no line", async ({
-	page,
-	api,
-}) => {
-	const src = `${STORY_IMAGE_ORIGIN}/big.png`;
-	api.set(`GET ${src}`, {
-		status: 200,
-		contentType: "image/png",
-		body: PNG_1X1,
+for (const [colorScheme, color] of [
+	["light", "rgb(75, 47, 214)"],
+	["dark", "rgb(201, 190, 255)"],
+] as const)
+	test(`a link in a story looks as on About, a picture in a link has no line, ${colorScheme}`, async ({
+		page,
+		api,
+	}) => {
+		await page.emulateMedia({ colorScheme });
+		const src = `${STORY_IMAGE_ORIGIN}/big.png`;
+		api.set(`GET ${src}`, {
+			status: 200,
+			contentType: "image/png",
+			body: PNG_1X1,
+		});
+		api.set("GET /api/article/links", {
+			status: 200,
+			body: {
+				title: "Links",
+				html: `<p>Read <a href="https://news.example/a">the report</a> first.</p><p><img src="${src}" alt="A chart"></p>`,
+				url: "https://news.example/links",
+			},
+		});
+		await page.goto("/news/links");
+		const link = main(page).getByRole("link", { name: "the report" });
+		await expect(link).toHaveCSS("text-decoration-line", "underline");
+		await expect(link).toHaveCSS("color", color);
+		const picture = main(page).locator(".story-picture");
+		await expect(picture).toHaveCount(1);
+		await expect(picture).toHaveCSS("text-decoration-line", "none");
+
+		await page.goto("/about");
+		const about = main(page).getByRole("link").first();
+		await expect(about).toHaveCSS("text-decoration-line", "underline");
+		await expect(about).toHaveCSS("color", color);
 	});
-	api.set("GET /api/article/links", {
-		status: 200,
-		body: {
-			title: "Links",
-			html: `<p>Read <a href="https://news.example/a">the report</a> first.</p><p><img src="${src}" alt="A chart"></p>`,
-			url: "https://news.example/links",
-		},
-	});
-	await page.goto("/news/links");
-	await expect(main(page).getByRole("link", { name: "the report" })).toHaveCSS(
-		"text-decoration-line",
-		"underline",
-	);
-	const picture = main(page).locator(".story-picture");
-	await expect(picture).toHaveCount(1);
-	await expect(picture).toHaveCSS("text-decoration-line", "none");
-});
 
 for (const width of [1024, 1279]) {
 	test(`at ${width} px the feed ends where the header does`, async ({
@@ -153,25 +182,3 @@ for (const width of [1024, 1279]) {
 		).toBeLessThanOrEqual(SUBPIXEL);
 	});
 }
-
-test("after a wrong password the message is on the screen of a small phone", async ({
-	page,
-	api,
-}) => {
-	await page.setViewportSize({ width: 375, height: 667 });
-	api.set("POST /api/auth/login", {
-		status: 401,
-		body: { error: "Invalid credentials", statusCode: 401 },
-	});
-	await page.goto("/login");
-	await main(page).getByLabel("Email").fill("someone@example.com");
-	await main(page)
-		.getByLabel("Password", { exact: true })
-		.fill("wrong-password");
-	await main(page)
-		.getByRole("button", { name: "Sign in", exact: true })
-		.click();
-	await expect(main(page).getByRole("alert").first()).toBeInViewport({
-		ratio: 1,
-	});
-});
