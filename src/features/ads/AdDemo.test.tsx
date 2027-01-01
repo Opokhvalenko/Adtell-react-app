@@ -248,6 +248,11 @@ describe("AdDemo page load", () => {
 		expect(screen.queryByText(AD_DEMO_TEXT.initializing)).toBeNull();
 		expect(reportError).toHaveBeenCalledTimes(1);
 		expect(reportError).toHaveBeenCalledWith(failure, { where: "AdDemo:load" });
+		// No auction will come: neither the words nor their dot, and nothing else in their place
+		expect(screen.queryByText(AUCTION_TEXT.waiting)).toBeNull();
+		const line = screen.getByRole("status");
+		expect(line.parentElement?.children).toHaveLength(1);
+		expect(line).toBeEmptyDOMElement();
 		fireEvent.click(screen.getByRole("button", { name: AD_DEMO_TEXT.reload }));
 		expect(reload).toHaveBeenCalledTimes(1);
 	});

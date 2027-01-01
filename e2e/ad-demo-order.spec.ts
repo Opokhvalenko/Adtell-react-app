@@ -63,7 +63,7 @@ for (const { width, height, tableTop, below } of SCREENS) {
 			await openAndFinish(page);
 			const main = page.getByRole("main");
 			await expect(
-				main.getByText("No bids yet.", { exact: false }),
+				main.getByText("No bids this time. Run the auction again."),
 			).toBeVisible();
 			const slots = main.getByRole("heading", { name: "Preview slots" });
 			const before = await slots.boundingBox();
@@ -189,3 +189,55 @@ for (const width of [320, 375, 1440]) {
 		expect(await totals.boundingBox()).toEqual(before);
 	});
 }
+
+for (const width of [320, 375, 1440]) {
+	test(`an auction without bids says so, and nothing moves, at ${width}`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 812 });
+		await openAndFinish(page);
+		const main = page.getByRole("main");
+		const turn = (type: string) =>
+			send(page, type, [{ adUnitCode: TOP_SLOT_ID, bidder: "", cpm: 0 }]);
+		const noBids = main.getByText("No bids this time. Run the auction again.");
+		// The page's own first auction is over: its end may not come between the two events below
+		await expect(noBids).toBeVisible();
+		await turn("hb:addAdUnits");
+		await expect(
+			main.getByText("No bids yet. They appear here after an auction."),
+		).toBeVisible();
+		const slots = main.getByRole("heading", { name: "Preview slots" });
+		const before = await slots.boundingBox();
+		await turn("hb:bidsBackHandler:none");
+		await expect(noBids).toBeVisible();
+		expect(await slots.boundingBox()).toEqual(before);
+	});
+}
+
+test("while our own ad is on its way the table does not say that there were no bids", async ({
+	page,
+	api,
+}) => {
+	await openAndFinish(page);
+	const main = page.getByRole("main");
+	const noBids = main.getByText("No bids this time. Run the auction again.");
+	await expect(noBids).toBeVisible();
+
+	// The second auction: Prebid is there already, so its bidding ends well before our server's 2 s
+	// limit. The box gets our ad, the banner nothing
+	api.set("GET /api/bid", (request) =>
+		new URL(request.url()).searchParams.get("size") === "300x250"
+			? ownAdAtAskedSize(request)
+			: { status: 204 },
+	);
+	const release = api.hold("GET /api/bid");
+	await page.getByRole("button", { name: "Run again", exact: true }).click();
+	await expect(main.getByText(/^Bidding finished at/)).toBeVisible();
+	await expect(
+		main.getByText("No bids yet. They appear here after an auction."),
+	).toBeVisible();
+	release();
+	await expect(main.getByRole("table").getByRole("rowheader")).toHaveCount(1, {
+		timeout: AUCTION_DONE_MS,
+	});
+});

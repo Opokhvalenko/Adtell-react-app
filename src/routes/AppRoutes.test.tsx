@@ -165,7 +165,9 @@ describe("page frame", () => {
 		expect(logos).toHaveLength(1);
 		// jsdom draws no CSS: a plain `hidden` ancestor is what hides it below `lg`
 		expect(logos[0].closest(".hidden")).toBeNull();
-		expect(within(main).getAllByText(AUTH_TEXT.lead)).toHaveLength(1);
+		// The query reads the no-break space of the tagline as a plain one
+		const tagline = AUTH_TEXT.lead.replace("\u00a0", " ");
+		expect(within(main).getAllByText(tagline)).toHaveLength(1);
 	});
 
 	it("sign-in pages claim only what the site does", async () => {

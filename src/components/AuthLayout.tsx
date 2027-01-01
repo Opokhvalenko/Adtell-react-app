@@ -8,7 +8,8 @@ import { Logo } from "./Logo";
 import SkipLink, { MAIN_CONTENT_CLASS, MAIN_CONTENT_ID } from "./SkipLink";
 
 export const AUTH_TEXT = {
-	lead: "News with a live ad auction next to the stories.",
+	// A no-break space: «ad» and «auction» stay on one line
+	lead: "News with a live ad\u00a0auction next to the stories.",
 	benefits: [
 		"Read full articles from the feed",
 		"Run a live header-bidding auction",
@@ -42,7 +43,7 @@ export default function AuthLayout() {
 				{/* One logo and one tagline at every width: centred above the card on phones */}
 				<section className="text-center lg:text-left">
 					<Logo className="justify-center text-xl lg:justify-start" />
-					<p className="mt-3 text-sm text-muted lg:mt-4 lg:text-2xl lg:font-semibold lg:tracking-tight lg:text-fg">
+					<p className="mt-3 text-balance text-sm text-muted lg:mt-4 lg:text-2xl lg:font-semibold lg:tracking-tight lg:text-fg">
 						{AUTH_TEXT.lead}
 					</p>
 					<ul className="mt-6 hidden space-y-3 text-sm text-muted lg:block">

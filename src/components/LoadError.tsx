@@ -29,7 +29,7 @@ type Props = {
 
 /** Smaller inside a part that has its own title, so the two do not read as two parts. */
 const TITLE_SIZES = {
-	1: "text-2xl tracking-tight",
+	1: "text-3xl tracking-tight sm:text-4xl",
 	2: "text-base",
 	3: "text-sm",
 } as const;

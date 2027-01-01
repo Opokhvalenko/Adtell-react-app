@@ -114,6 +114,7 @@ export default function AdDemo() {
 			)}
 
 			<AuctionStats
+				unavailable={moduleState === "failed"}
 				status={
 					endedAt === null ? "" : AD_DEMO_TEXT.finished(eventTime(endedAt))
 				}

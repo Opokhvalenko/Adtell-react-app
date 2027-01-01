@@ -23,6 +23,7 @@ export const AUCTION_TEXT = {
 	showing: (shown: number, total: number) =>
 		`Showing the latest ${shown} of ${total}`,
 	noBids: "No bids yet. They appear here after an auction.",
+	noBidsThisTime: "No bids this time. Run the auction again.",
 	noWins: "No wins yet",
 	testMode: "Test accounts",
 	showLog: "Show event log",

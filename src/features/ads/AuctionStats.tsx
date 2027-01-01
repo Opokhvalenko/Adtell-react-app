@@ -4,6 +4,7 @@ import AuctionLog, { type LoggedEvent } from "./AuctionLog";
 import { AuctionTitle } from "./AuctionTitle";
 import {
 	type BidInfo,
+	endedWithNothing,
 	recordBid,
 	recordWin,
 	summarizeBids,
@@ -26,9 +27,14 @@ function toNum(x: unknown, fallback = 0) {
 type Props = {
 	/** What the visitor's own run came to, shown with the heading. */
 	status?: string;
+	/** The ad module did not load. */
+	unavailable?: boolean;
 };
 
-export default function AuctionStats({ status = "" }: Props) {
+export default function AuctionStats({
+	status = "",
+	unavailable = false,
+}: Props) {
 	const [events, setEvents] = useState<LoggedEvent[]>([]);
 	const nextEventId = useRef(0);
 	const [bids, setBids] = useState<BidInfo[]>([]);
@@ -182,6 +188,7 @@ export default function AuctionStats({ status = "" }: Props) {
 	const summary = summarizeBids(bids);
 	const logId = useId();
 	const live = events.length > 0;
+	const nothingCame = bids.length === 0 && endedWithNothing(events);
 	// Bids came in, but none won yet: say so instead of a bare 0 and dash
 	const winsHint =
 		summary.bids > 0 && summary.wins === 0 ? AUCTION_TEXT.noWins : null;
@@ -213,7 +220,12 @@ export default function AuctionStats({ status = "" }: Props) {
 
 	return (
 		<section aria-labelledby={`${logId}-title`} className="space-y-4">
-			<AuctionTitle id={`${logId}-title`} live={live} status={status} />
+			<AuctionTitle
+				id={`${logId}-title`}
+				live={live}
+				idle={unavailable || nothingCame}
+				status={status}
+			/>
 
 			{/* Closer together below ad-fit: an average and its currency stay on one line there */}
 			<dl className="grid grid-cols-3 gap-x-2 max-ad-fit:gap-x-1 sm:gap-x-3">
@@ -248,9 +260,9 @@ export default function AuctionStats({ status = "" }: Props) {
 				))}
 			</dl>
 
-			<BidsTable bids={bids} />
+			<BidsTable bids={bids} nothingCame={nothingCame} />
 
-			<p className="flex items-start gap-2 text-sm text-muted">
+			<p className="flex max-w-2xl items-start gap-2 text-sm text-muted">
 				<Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
 				{AUCTION_TEXT.howItWorks}
 			</p>

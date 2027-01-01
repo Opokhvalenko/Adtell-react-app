@@ -21,7 +21,7 @@ export function InfoArticle({
 		<article className="max-w-2xl space-y-6 py-4 text-fg">
 			<h1
 				tabIndex={-1}
-				className="text-2xl font-semibold tracking-tight focus:outline-none"
+				className="text-3xl font-semibold tracking-tight focus:outline-none sm:text-4xl"
 			>
 				{title}
 			</h1>
@@ -40,7 +40,7 @@ export function InfoSection({
 	const id = useId();
 	return (
 		<section aria-labelledby={id} className="space-y-2">
-			<h2 id={id} className="text-lg font-semibold">
+			<h2 id={id} className="text-xl font-semibold">
 				{title}
 			</h2>
 			{children}

@@ -89,7 +89,7 @@ function ListError({
 function EmptyList() {
 	return (
 		<StateBox>
-			<h2 className="text-base font-semibold text-fg">
+			<h2 className="text-xl font-semibold text-fg">
 				{MY_ADS_TEXT.emptyTitle}
 			</h2>
 			<p className="mt-1 mb-4 text-sm text-muted">{MY_ADS_TEXT.emptyBody}</p>

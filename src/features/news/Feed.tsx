@@ -95,9 +95,9 @@ export default function Feed() {
 	// One section and header for loading, loaded and empty: the intro link in it stays the same
 	// element when the stories arrive, so a keyboard user who is on it keeps their place
 	return (
-		// Wider only from lg, where the lead's picture stands beside its text: above it, a wider
-		// picture would be taller and push the title down
-		<section className="max-w-3xl lg:max-w-4xl" {...storyFocus}>
+		// The whole column only from lg, where the lead's picture stands beside its text: above it, a
+		// wider picture would be taller and push the title down
+		<section className="max-w-3xl lg:max-w-none" {...storyFocus}>
 			<FeedHeader
 				titleRef={titleRef}
 				// isPending, not isLoading: a first load waiting offline is paused, not fetching,

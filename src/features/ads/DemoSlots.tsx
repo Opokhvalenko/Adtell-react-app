@@ -30,7 +30,7 @@ export default function DemoSlots({ note }: Props) {
 	return (
 		<section aria-labelledby={titleId} className="space-y-4">
 			<div className="space-y-1">
-				<h2 id={titleId} className="text-base font-semibold text-fg">
+				<h2 id={titleId} className="text-xl font-semibold text-fg">
 					{DEMO_SLOTS_TEXT.title}
 				</h2>
 				{note && <p className="text-sm text-muted">{note}</p>}

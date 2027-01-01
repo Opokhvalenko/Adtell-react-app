@@ -123,7 +123,7 @@ export default function AuthForm<T extends FieldValues>({
 			<div className="mb-6">
 				<h1
 					tabIndex={-1}
-					className="mb-1 text-2xl font-semibold tracking-tight text-fg focus:outline-none"
+					className="mb-1 text-3xl font-semibold tracking-tight text-fg focus:outline-none sm:text-4xl"
 				>
 					{title}
 				</h1>

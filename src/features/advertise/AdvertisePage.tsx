@@ -40,7 +40,8 @@ export default function AdvertisePage() {
 	useDocumentTitle(pageTitle(NAV_TEXT.advertise));
 	const cta = useCtaText();
 	return (
-		<div className="space-y-12">
+		// text-pretty for every text of the page: no last line of a single word
+		<div className="space-y-12 text-pretty">
 			<header>
 				<p className="text-sm font-semibold text-accent">
 					{ADVERTISE_TEXT.eyebrow}
@@ -68,7 +69,7 @@ export default function AdvertisePage() {
 			<div className="space-y-3">
 				<section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
 					<div>
-						<h2 className="font-semibold text-fg">{cta.title}</h2>
+						<h2 className="text-xl font-semibold text-fg">{cta.title}</h2>
 						<p className="mt-1 text-sm text-muted">{cta.text}</p>
 					</div>
 					<CreateAdLink label={cta.createAd} />

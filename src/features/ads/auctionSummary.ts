@@ -181,3 +181,25 @@ export function summarizeBids(bids: BidInfo[]): AuctionSummary {
 		mixedCurrencies,
 	};
 }
+
+/** Our own ad or a partner's is on its way to a slot: its win comes once the ad has been drawn. */
+const AD_CHOSEN = new Set<string>([
+	"hb:directSold:shown",
+	"hb:bidsBackHandler",
+	"hb:bidsBackHandler:late",
+]);
+
+/**
+ * The last auction is over and brought no ad at all. Not by Prebid's `auctionEnd`: our own ad server
+ * is not part of Prebid's auction and may answer later. The ad module says `none` after both.
+ * @param events the newest first
+ */
+export function endedWithNothing(events: readonly { type: string }[]): boolean {
+	// The module logs its units right before it asks the bidders
+	const start = events.findIndex(({ type }) => type === "hb:addAdUnits");
+	const round = events.slice(0, Math.max(start, 0));
+	return (
+		round.some(({ type }) => type === "hb:bidsBackHandler:none") &&
+		!round.some(({ type }) => AD_CHOSEN.has(type))
+	);
+}

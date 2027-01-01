@@ -39,7 +39,14 @@ function BidStatus({ bid, bids }: { bid: BidInfo; bids: BidInfo[] }) {
 }
 
 /** The newest bids first. On a phone the status stands under the bidder's name: four columns do not fit. */
-export function BidsTable({ bids }: { bids: BidInfo[] }) {
+export function BidsTable({
+	bids,
+	nothingCame,
+}: {
+	bids: BidInfo[];
+	/** The last auction is over and there is nothing more to wait for. */
+	nothingCame: boolean;
+}) {
 	const isPhone = useMediaQuery(PHONE_QUERY);
 	const latestBids = bids.slice(-MAX_BID_ROWS).reverse();
 	return (
@@ -49,8 +56,8 @@ export function BidsTable({ bids }: { bids: BidInfo[] }) {
 			    «Direct» may stand one under the other, and the rows are higher */}
 			<div className="flex min-h-58.25 flex-col overflow-hidden rounded-card border border-border bg-surface max-ad-fit:min-h-76.25 sm:min-h-40.25">
 				{bids.length === 0 ? (
-					<p className="my-auto px-4 py-6 text-center text-sm text-muted">
-						{AUCTION_TEXT.noBids}
+					<p className="my-auto text-balance px-4 py-6 text-center text-sm text-muted">
+						{nothingCame ? AUCTION_TEXT.noBidsThisTime : AUCTION_TEXT.noBids}
 					</p>
 				) : (
 					<section

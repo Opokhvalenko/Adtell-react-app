@@ -55,6 +55,62 @@ function openLog() {
 }
 
 describe("AuctionStats", () => {
+	describe("the table without bids", () => {
+		const shown = () =>
+			[AUCTION_TEXT.noBids, AUCTION_TEXT.noBidsThisTime].filter((text) =>
+				screen.queryByText(text),
+			);
+		const turns = (...types: string[]) => {
+			for (const type of types) emit(type, "");
+		};
+
+		it("says so only when the auction is over, and waits again in the next one", () => {
+			expect(AUCTION_TEXT.noBidsThisTime).toBe(
+				"No bids this time. Run the auction again.",
+			);
+			render(<AuctionStats />);
+			expect(shown()).toEqual([AUCTION_TEXT.noBids]);
+			turns("hb:addAdUnits", "hb:auctionInit", "hb:noBid");
+			expect(shown()).toEqual([AUCTION_TEXT.noBids]);
+			// Our own ad server can still answer
+			turns("hb:auctionEnd");
+			expect(shown()).toEqual([AUCTION_TEXT.noBids]);
+			expect(screen.getByText(AUCTION_TEXT.live)).toBeInTheDocument();
+			turns("hb:bidsBackHandler:none");
+			expect(shown()).toEqual([AUCTION_TEXT.noBidsThisTime]);
+			expect(screen.queryByText(AUCTION_TEXT.live)).toBeNull();
+
+			turns("hb:addAdUnits");
+			expect(shown()).toEqual([AUCTION_TEXT.noBids]);
+			expect(screen.getByText(AUCTION_TEXT.live)).toBeInTheDocument();
+			emit("hb:bidResponse", "adtelligent", 5);
+			turns("hb:bidsBackHandler:none");
+			expect(shown()).toEqual([]);
+		});
+
+		it.each([
+			"hb:directSold:shown",
+			"hb:bidsBackHandler",
+			"hb:bidsBackHandler:late",
+		])(
+			"waits for the win of an ad that is being drawn (%s), also when the other slot stays empty",
+			(chosen) => {
+				render(<AuctionStats />);
+				turns("hb:addAdUnits", "hb:auctionEnd", chosen);
+				turns("hb:bidsBackHandler:none");
+				expect(shown()).toEqual([AUCTION_TEXT.noBids]);
+				emit("hb:bidWon", OWN_AD_SERVER_BIDDER);
+				expect(shown()).toEqual([]);
+			},
+		);
+
+		it("does not take the end of another page's auction for its own", () => {
+			render(<AuctionStats />);
+			turns("hb:auctionEnd", "hb:bidsBackHandler:none");
+			expect(shown()).toEqual([AUCTION_TEXT.noBids]);
+		});
+	});
+
 	it("shows the newest bids first and says how many are hidden", () => {
 		render(<AuctionStats />);
 		for (let i = 1; i <= 12; i++) emit("bidResponse", `bidder-${i}`);
