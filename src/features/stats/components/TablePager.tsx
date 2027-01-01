@@ -70,7 +70,7 @@ export function TablePager({
 				</select>
 			</div>
 
-			<div className="flex flex-wrap items-center gap-3">
+			<div className="ml-auto flex flex-wrap items-center gap-3">
 				{turningPage && <UpdatingSign />}
 				<span className="whitespace-nowrap tabular-nums text-muted">
 					{pageRangeLabel(pageIndex, pageSize, totalRows)}

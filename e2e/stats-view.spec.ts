@@ -46,7 +46,7 @@ async function openStats(page: Page, api: ApiMock, path = "/stats") {
 	await signIn(page, api);
 	serveRows(api);
 	await page.goto(path);
-	await expect(page.getByText("1–25 of 25")).toBeVisible();
+	await expect(page.getByText(/^1–(10|25) of 25$/)).toBeVisible();
 }
 
 async function expectLinkView(page: Page): Promise<void> {
@@ -133,7 +133,7 @@ test.describe("Stats view in the address", () => {
 		await group(page, "Hour").click();
 		await expect(group(page, "Hour")).toHaveAttribute("aria-pressed", "true");
 		await page.waitForTimeout(SETTLE_MS);
-		await expect(page.getByText("1–25 of 25")).toBeVisible();
+		await expect(page.getByText(/^1–(10|25) of 25$/)).toBeVisible();
 		expect(await scrollY(page)).toBe(place);
 		await expect(group(page, "Hour")).toBeFocused();
 
@@ -177,7 +177,8 @@ test.describe("Stats view in the address", () => {
 
 			// The right price is still being typed: a real press must not send it
 			await expect(to).toBeFocused();
-			await page.getByRole("button", { name: "Reset filters" }).click();
+			// Once the partner is applied, another one stands above the totals
+			await page.getByRole("button", { name: "Reset filters" }).last().click();
 			await expect(page).toHaveURL("/stats");
 			await expect(to).toHaveValue("");
 			await expect(page.getByRole("combobox", { name: "Event" })).toBeFocused();

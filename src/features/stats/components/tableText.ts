@@ -9,6 +9,8 @@ export const TABLE_TEXT = {
 	retrying: "Trying again…",
 	tooManyToSort: `Sorting works up to ${formatFullCount(BLOCK_ROWS)} rows. Choose fewer days or groups.`,
 	frame: "Statistics table",
+	/** The list of rows on a phone. */
+	rows: "Rows",
 } as const;
 
 /** Read out by a screen reader, not shown. */

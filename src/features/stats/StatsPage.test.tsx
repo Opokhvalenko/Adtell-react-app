@@ -11,6 +11,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
+import { PHONE_QUERY } from "@/lib/useMediaQuery";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswer, statsAnswerFor } from "@/test/statsAnswer";
 import { STATS_ERROR_TEXT } from "./api";
@@ -1030,6 +1031,100 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 			target: { value: "25" },
 		});
 		await rangeLabel("501–525 of 1,001");
+	});
+
+	describe("on a phone", () => {
+		let isPhone = true;
+		const listeners = new Set<() => void>();
+		const turn = (toPhone: boolean) =>
+			act(() => {
+				isPhone = toPhone;
+				for (const listener of listeners) listener();
+			});
+		const openOnPhone = (count: number) => {
+			mockFetch.mockImplementation(async (input) =>
+				jsonResponse(HTTP_OK, statsAnswerFor(String(input), manyRows(count))),
+			);
+			renderPage();
+		};
+		beforeEach(() => {
+			isPhone = true;
+			vi.stubGlobal("matchMedia", (query: string) => ({
+				matches: query === PHONE_QUERY && isPhone,
+				addEventListener: (_: string, listener: () => void) =>
+					listeners.add(listener),
+				removeEventListener: (_: string, listener: () => void) =>
+					listeners.delete(listener),
+			}));
+		});
+
+		it("a page has 10 rows; turned on its side 25, with the first row kept, and 10 again", async () => {
+			openOnPhone(60);
+			await rangeLabel("1–10 of 60");
+			for (const range of ["11–20 of 60", "21–30 of 60", "31–40 of 60"]) {
+				fireEvent.click(pagerButton(PAGER_TEXT.next));
+				await rangeLabel(range);
+			}
+			turn(false);
+			await rangeLabel("26–50 of 60");
+			turn(true);
+			await rangeLabel("31–40 of 60");
+		});
+
+		/** Next at row 1,000, with the answer held back; returns the function that sends it. */
+		async function turnAtRow1000() {
+			openOnPhone(1001);
+			await rangeLabel("1–10 of 1,001");
+			const size = screen.getByRole("combobox", { name: PAGER_TEXT.rows });
+			fireEvent.change(size, { target: { value: "500" } });
+			fireEvent.click(pagerButton(PAGER_TEXT.next));
+			await rangeLabel("501–1,000 of 1,001");
+			let send = () => {};
+			const held = new Promise<void>((done) => {
+				send = done;
+			});
+			mockFetch.mockImplementation(async (input) => {
+				await held;
+				return jsonResponse(
+					HTTP_OK,
+					statsAnswerFor(String(input), manyRows(1001)),
+				);
+			});
+			const next = pagerButton(PAGER_TEXT.next);
+			next.focus();
+			fireEvent.click(next);
+			await screen.findByText(UPDATING_TEXT);
+			expect(next).toHaveFocus();
+			return send;
+		}
+		const rowList = () => screen.getByRole("list", { name: TABLE_TEXT.rows });
+
+		it("a slow turn: the focus waits on Next and goes to the list with the rows", async () => {
+			const send = await turnAtRow1000();
+			send();
+			await rangeLabel("1,001–1,001 of 1,001");
+			expect(rowList()).toHaveFocus();
+		});
+
+		it("other dates chosen during a slow turn: page 1, and the focus is not taken to the list", async () => {
+			const send = await turnAtRow1000();
+			pickRange("Yesterday");
+			send();
+			await rangeLabel("1–500 of 1,001");
+			expect(rowList()).not.toHaveFocus();
+		});
+
+		it("the reader's own number of rows wins, on both sides", async () => {
+			openOnPhone(60);
+			await rangeLabel("1–10 of 60");
+			fireEvent.change(
+				screen.getByRole("combobox", { name: PAGER_TEXT.rows }),
+				{ target: { value: "50" } },
+			);
+			await rangeLabel("1–50 of 60");
+			turn(false);
+			await rangeLabel("1–50 of 60");
+		});
 	});
 });
 

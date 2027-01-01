@@ -151,7 +151,9 @@ test.describe("Stats", () => {
 				await cards.evaluateAll((items) =>
 					items.flatMap((item) => {
 						const right = item.getBoundingClientRect().right;
-						return Array.from(item.querySelectorAll("dt, dd, span"))
+						return Array.from(
+							item.querySelectorAll("dt:not(.sr-only), dd, span"),
+						)
 							.filter((el) => {
 								const range = document.createRange();
 								range.selectNodeContents(el);
@@ -464,7 +466,7 @@ test.describe("Stats", () => {
 		}));
 		await page.goto("/stats");
 		await expect(
-			page.getByText("1–25 of 1,001", { exact: true }),
+			page.getByText("1–10 of 1,001", { exact: true }),
 		).toBeVisible();
 		await page.getByRole("combobox", { name: "Rows" }).selectOption("500");
 		const next = page.getByRole("button", { name: "Next page" });
@@ -834,7 +836,7 @@ async function openLongOnRow1001(page: Page, api: ApiMock): Promise<void> {
 		body: statsAnswerFor(request.url(), MANY_ROWS),
 	}));
 	await page.goto("/stats");
-	await expect(page.getByText("1–25 of 1,001", { exact: true })).toBeVisible();
+	await expect(page.getByText(/^1–(10|25) of 1,001$/)).toBeVisible();
 	await page.getByRole("combobox", { name: "Rows" }).selectOption("500");
 	const next = page.getByRole("button", { name: "Next page" });
 	await next.click();

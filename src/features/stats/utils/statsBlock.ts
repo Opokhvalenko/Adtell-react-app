@@ -8,7 +8,10 @@
 export const BLOCK_ROWS = 1000;
 
 /** «Rows» choices. Each divides `BLOCK_ROWS`, so a table page never lies in two blocks. */
-export const PAGE_SIZES = [25, 50, 100, 200, 500] as const;
+export const PAGE_SIZES = [10, 25, 50, 100, 200, 500] as const;
+export const DEFAULT_PAGE_SIZE = 25;
+/** On a phone the rows stand one under another and make the page long. */
+export const PHONE_PAGE_SIZE = 10;
 
 /** The block that holds a table page. */
 export function blockOf(pageIndex: number, pageSize: number): number {

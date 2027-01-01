@@ -12,6 +12,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { REVENUE_KEY } from "../constants/metrics";
+import { useFirstRowAfterTurn } from "../hooks/useFirstRowAfterTurn";
 import { useScrollToTop } from "../hooks/useScrollToTop";
 import type { GroupKey, MetricKey, StatCell, StatRow } from "../types";
 import { BLOCK_ROWS, pageInBlock } from "../utils/statsBlock";
@@ -98,8 +99,9 @@ export function StatsTable({
 	onPageSize,
 }: Props) {
 	const sortHintId = useId();
-	// A table would show two columns there: rows are cards instead
+	// A table would show two columns there: rows are a list instead
 	const isPhone = useMediaQuery(PHONE_QUERY);
+	const { listRef, onTurn } = useFirstRowAfterTurn({ pageIndex, waiting });
 	/**
 	 * The body shows only its message row. A failed refetch keeps the old rows in `data`, so the
 	 * pager must not count or page through them.
@@ -181,7 +183,6 @@ export function StatsTable({
 				<section
 					aria-label={TABLE_TEXT.frame}
 					aria-busy={refreshing || undefined}
-					className="@container"
 				>
 					<StatsCards
 						table={table}
@@ -190,6 +191,7 @@ export function StatsTable({
 						sortable={sortable}
 						sortHintId={sortHintId}
 						message={message}
+						listRef={listRef}
 					/>
 				</section>
 			) : (
@@ -321,7 +323,10 @@ export function StatsTable({
 				totalRows={showsMessage || isLoading ? 0 : totalRows}
 				waiting={waiting}
 				turningPage={turningPage}
-				onPage={onPage}
+				onPage={(index) => {
+					onTurn(index);
+					onPage(index);
+				}}
 				onPageSize={onPageSize}
 			/>
 		</div>
