@@ -187,11 +187,15 @@ export default function MyAdsPage() {
 	}
 
 	async function retry() {
+		const pressed = document.activeElement;
 		setRetryingAfter(query.error);
 		const result = await query.refetch();
 		setRetryingAfter(null);
-		// The button that had focus is replaced by the list
-		if (result.isSuccess) titleRef.current?.focus();
+		// The focused «Try again» is replaced by the list; never pull focus from elsewhere
+		const focusLeft =
+			document.activeElement === pressed ||
+			document.activeElement === document.body;
+		if (result.isSuccess && focusLeft) titleRef.current?.focus();
 	}
 
 	const ads = query.data?.ads;

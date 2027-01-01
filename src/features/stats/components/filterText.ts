@@ -18,5 +18,7 @@ export const FILTER_TEXT = {
 	noneOn: "All events of these dates.",
 	countOn: (count: number) =>
 		count === 1 ? "1 filter is on." : `${count} filters are on.`,
+	/** Above the cards when they have no numbers; the table below says why. */
+	totalsFailed: "The totals did not load.",
 	noMatch: "No events match these filters.",
 } as const;

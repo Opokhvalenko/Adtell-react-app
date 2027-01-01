@@ -3,7 +3,8 @@ export const TILE_TEXT = {
 	list: "Totals",
 	auctions: "Auctions",
 	noEvents: "No events in this range",
-	/** The chart and the table below say why in full. */
+	/** The chart and the table below say these two in full. */
+	noMatch: "No matches",
 	deleted: "Already deleted",
 	noAuctions: "No auctions yet",
 	noBids: "No bids yet",

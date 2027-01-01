@@ -147,7 +147,7 @@ describe("Stats rows on a phone", () => {
 		render(
 			<Rows
 				groupKeys={["event", "adapter", "creativeId", "cpm"]}
-				data={[{ event: "bidWon", adapter: "", creativeId: "cr-1", cpm: 0 }]}
+				data={[{ event: "bidWon", adapter: "", creativeId: "cr-1", cpm: 2.6 }]}
 			/>,
 		);
 		const named = within(cards()[0])

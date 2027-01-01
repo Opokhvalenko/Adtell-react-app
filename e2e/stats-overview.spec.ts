@@ -93,6 +93,22 @@ for (const width of [320, 375, PHONE_BELOW, 768, 1440]) {
 	});
 }
 
+for (const width of [PHONE_BELOW, 768, 1440]) {
+	test(`at ${width} px «Run again» on Ad Demo stands level with the title too`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto("/ads/demo");
+		const title = await page.getByRole("heading", { level: 1 }).boundingBox();
+		const run = await page
+			.getByRole("button", { name: "Run again" })
+			.boundingBox();
+		if (!title || !run) throw new Error("not on screen");
+		const middle = (box: typeof title) => box.y + box.height / 2;
+		expect(Math.abs(middle(title) - middle(run))).toBeLessThanOrEqual(LEVEL_PX);
+	});
+}
+
 for (const width of [320, 375, PHONE_BELOW, 768, 1024, 1280, 1440, 1700]) {
 	test(`at ${width} px a filter by event explains the dashes and does not move the filters`, async ({
 		page,
@@ -141,6 +157,19 @@ for (const width of [320, 375, PHONE_BELOW, 768, 1024, 1280, 1440, 1700]) {
 	});
 }
 
+test("on a 320 px phone filters with no result do not move the chart", async ({
+	page,
+	api,
+}) => {
+	await page.setViewportSize({ width: 320, height: 667 });
+	await open(page, api);
+	const top = async () => (await chart(page).boundingBox())?.y;
+	const before = await top();
+	await page.goto("/stats?event=pageLoad");
+	await expect(card(page, "Wins")).toContainText("No matches");
+	expect(await top()).toBe(before);
+});
+
 test("«Reset filters» above the totals keeps the page at its top, with the focus on the title", async ({
 	page,
 	api,
@@ -153,4 +182,29 @@ test("«Reset filters» above the totals keeps the page at its top, with the foc
 	await expect(page.getByText("All events of these dates.")).toBeVisible();
 	await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 	expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("at 1440 × 900 and on a phone a failed table is said beside the dashes, and «Try again» there brings the totals", async ({
+	page,
+	api,
+}) => {
+	for (const size of [LAPTOP, { width: 320, height: 667 }]) {
+		await page.setViewportSize(size);
+		await open(page, api);
+		api.set("GET /api/analytics/stats", { status: 429, body: {} });
+		await page.reload();
+		await expect(card(page, "Wins")).toContainText("—");
+		const said = page.getByText("The totals did not load.", { exact: true });
+		await expect(said).toBeInViewport({ ratio: 1 });
+		const retry = page.getByRole("button", { name: "Try again" }).first();
+		await expect(retry).toBeInViewport({ ratio: 1 });
+		api.set("GET /api/analytics/stats", {
+			status: HTTP_OK,
+			body: statsAnswer(ROWS),
+		});
+		await retry.click();
+		await expect(card(page, "Wins")).toContainText("2,337");
+		await expect(said).toBeHidden();
+		await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+	}
 });

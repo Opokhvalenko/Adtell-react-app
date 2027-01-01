@@ -1,7 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { StatsTotals } from "../types";
-import { FILTER_TEXT } from "./filterText";
 import { MetricTiles, tileHint } from "./MetricTiles";
 import { TILE_TEXT } from "./tileText";
 
@@ -78,7 +77,7 @@ describe("MetricTiles", () => {
 			auctions: { value: null, hint: TILE_TEXT.noFiltersOnly },
 		});
 		expect(cards().map(([, , hint]) => hint)).toEqual(
-			Array(5).fill(FILTER_TEXT.noMatch),
+			Array(5).fill(TILE_TEXT.noMatch),
 		);
 	});
 
@@ -111,7 +110,7 @@ describe("tileHint", () => {
 		const none = { ...NO_EVENTS, bids: null };
 		expect(tileHint("wins", none, range)).toBe(TILE_TEXT.noEvents);
 		expect(tileHint("bids", none, { ...range, filters })).toBe(
-			FILTER_TEXT.noMatch,
+			TILE_TEXT.noMatch,
 		);
 		expect(tileHint("bids", none, { filters, allDeleted: true })).toBe(
 			TILE_TEXT.deleted,

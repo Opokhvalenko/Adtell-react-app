@@ -25,6 +25,14 @@ describe("withKnownBids", () => {
 		expect(totals.bids).toBe(120);
 	});
 
+	it("a row with wins of both kinds: its bids are only a part, so no number", () => {
+		const { rows } = withKnownBids(
+			answer({ event: "bidWon", count: 1779, bids: 1762, wins: 1779 }),
+			{},
+		);
+		expect(bidsOf(rows)).toEqual([null]);
+	});
+
 	it("an event without a name is a row of one event too", () => {
 		const { rows } = withKnownBids(answer({ ...won, event: null }), {});
 		expect(bidsOf(rows)).toEqual([null]);

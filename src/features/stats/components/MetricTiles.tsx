@@ -9,7 +9,6 @@ import {
 } from "../types";
 import type { AuctionTotal } from "../utils/auctions";
 import { revenueOf } from "../utils/revenue";
-import { FILTER_TEXT } from "./filterText";
 import { TILE_TEXT } from "./tileText";
 
 /** «Events» is a column of the table only: page views and technical events are in it too. */
@@ -37,7 +36,7 @@ function noEventsHint(
 ): string | null {
 	if (totals.count !== 0) return null;
 	if (allDeleted) return TILE_TEXT.deleted;
-	return countFilters(filters) > 0 ? FILTER_TEXT.noMatch : TILE_TEXT.noEvents;
+	return countFilters(filters) > 0 ? TILE_TEXT.noMatch : TILE_TEXT.noEvents;
 }
 
 /** Why a tile shows 0 or —, so an empty range does not read as an error. */

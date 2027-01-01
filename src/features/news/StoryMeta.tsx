@@ -1,4 +1,5 @@
 import { ArrowUp, MessageSquare } from "lucide-react";
+import { Fragment } from "react";
 import { formatArticleDate, parseDate, sourceName } from "@/lib/format";
 import { sourceHue } from "@/lib/sourceHue";
 import type { FeedItem } from "@/types/feed";
@@ -28,7 +29,18 @@ export function StoryMeta({
 						{Array.from(source)[0]}
 					</span>
 					<span className="min-w-0 break-words font-medium text-fg sm:truncate">
-						{source}
+						{source.split(".").map((part, i) => (
+							// A long name breaks after a dot first, inside a word only when it must
+							// biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed name
+							<Fragment key={i}>
+								{i > 0 && (
+									<>
+										.<wbr />
+									</>
+								)}
+								{part}
+							</Fragment>
+						))}
 					</span>
 					{/* Not on a phone: it would stay alone at the end of the line when the time moves down */}
 					<span aria-hidden="true" className="max-sm:hidden">

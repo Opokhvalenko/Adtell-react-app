@@ -180,10 +180,11 @@ describe("StatsPage filters by value", () => {
 			await within(table).findByText(FILTER_TEXT.noMatch, { exact: false }),
 		).toBeVisible();
 		expect(screen.queryByText(TABLE_TEXT.empty)).toBeNull();
-		// The table, five cards and the chart
+		// The table and the chart say it in full, the five cards in short
 		await waitFor(() =>
-			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(7),
+			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(2),
 		);
+		expect(screen.getAllByText(TILE_TEXT.noMatch)).toHaveLength(5);
 		const cards = screen.getByRole("list", { name: TILE_TEXT.list });
 		expect(within(cards).getByText("Wins").parentElement).toHaveTextContent(
 			/^Wins0/,
@@ -206,7 +207,7 @@ describe("StatsPage filters by value", () => {
 	it("until the rows without filters come, the empty answer keeps its true words", async () => {
 		renderPage("?creativeId=nothing");
 		await waitFor(() =>
-			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(7),
+			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(2),
 		);
 		const release = holdAnswers();
 		typeAndLeave(FILTER_TEXT.creativeId, "");

@@ -246,7 +246,16 @@ export default function StatsPage() {
 				onDates={(newFrom, newTo) => changeView({ from: newFrom, to: newTo })}
 				data={data}
 				isLoading={isLoading}
-				failed={failed}
+				failure={
+					failed
+						? {
+								expired: isSessionExpired(error),
+								retrying,
+								paused: isPaused,
+								onRetry: () => void retryStats(),
+							}
+						: undefined
+				}
 				allDeleted={allDeleted}
 				updating={updating}
 				onResetFilters={resetFromTop}

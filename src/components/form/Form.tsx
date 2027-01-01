@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type React from "react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
 	type DefaultValues,
 	type FieldPath,
@@ -26,6 +26,8 @@ type Props<TFieldValues extends FieldValues> = {
 	mode?: "onSubmit" | "onBlur" | "onChange" | "onTouched" | "all";
 	/** A field to focus once, when the form appears (e.g. Password when Email is already filled). */
 	initialFocus?: FieldPath<TFieldValues>;
+	/** A field to focus when a submit ends and the disabled controls have lost the focus. */
+	focusAfterSubmit?: FieldPath<TFieldValues>;
 };
 
 export default function Form<TFieldValues extends FieldValues>({
@@ -36,6 +38,7 @@ export default function Form<TFieldValues extends FieldValues>({
 	children,
 	mode = "onTouched",
 	initialFocus,
+	focusAfterSubmit,
 }: Props<TFieldValues>) {
 	const methods = useForm<TFieldValues, unknown, TFieldValues>({
 		resolver: zodResolver(schema),
@@ -48,6 +51,16 @@ export default function Form<TFieldValues extends FieldValues>({
 	useEffect(() => {
 		if (initialFocus) setFocus(initialFocus);
 	}, [initialFocus, setFocus]);
+
+	const { isSubmitting } = methods.formState;
+	const wasSubmitting = useRef(false);
+	useEffect(() => {
+		const ended = wasSubmitting.current && !isSubmitting;
+		wasSubmitting.current = isSubmitting;
+		// Never from elsewhere: the visitor may have moved on while the answer was on its way
+		if (ended && focusAfterSubmit && document.activeElement === document.body)
+			setFocus(focusAfterSubmit);
+	}, [isSubmitting, focusAfterSubmit, setFocus]);
 
 	const rendered =
 		typeof children === "function" ? children(methods) : children;

@@ -30,7 +30,7 @@ export function PageHeader({
 				"border-b border-border pb-5",
 				hasNote
 					? "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1"
-					: "flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between",
+					: "flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between",
 			)}
 		>
 			<div className={hasNote ? "contents" : "min-w-0"}>

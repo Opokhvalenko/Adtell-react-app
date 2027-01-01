@@ -231,6 +231,30 @@ describe("MyAdsPage — states", () => {
 		expect(await waitFor(() => nameOf(UNICODE))).toBeVisible();
 	});
 
+	it("a retry that succeeds after the reader moved on leaves the focus where it is", async () => {
+		renderPage();
+		await server.answer("GET", MY_ADS_URL, json(HTTP_TOO_MANY, {}));
+		const retry = await screen.findByRole("button", {
+			name: LOAD_ERROR_TEXT.retry,
+		});
+		retry.focus();
+		fireEvent.click(retry);
+		const elsewhere = document.createElement("button");
+		document.body.append(elsewhere);
+		try {
+			elsewhere.focus();
+			await server.answer(
+				"GET",
+				MY_ADS_URL,
+				json(HTTP_OK, { items: [UNICODE] }),
+			);
+			expect(await waitFor(() => nameOf(UNICODE))).toBeVisible();
+			expect(elsewhere).toHaveFocus();
+		} finally {
+			elsewhere.remove();
+		}
+	});
+
 	it("429: the shared busy text, asked once (not retried)", async () => {
 		renderPage();
 		await server.answer("GET", MY_ADS_URL, json(HTTP_TOO_MANY, {}));

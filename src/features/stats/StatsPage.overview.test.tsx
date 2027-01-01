@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	onlineManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import {
 	act,
 	fireEvent,
@@ -9,12 +13,17 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
+import { NAV_TEXT } from "@/components/nav/navText";
+import { OFFLINE_TEXT } from "@/components/wakeUpText";
+import { WINS_NOTE } from "@/features/advertise/text";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
 import { CHART_TEXT } from "./components/chartText";
 import { FILTER_TEXT } from "./components/filterText";
 import { TABLE_TEXT } from "./components/tableText";
 import { TILE_TEXT } from "./components/tileText";
+import { UPDATING_TEXT } from "./components/UpdatingSign";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
 import { addDays, utcToday } from "./utils/dates";
@@ -212,6 +221,111 @@ describe("Statistics: the cards", () => {
 		expect(card("Wins")).toEqual(["45", ""]);
 		answerTable();
 		await cardSays("Auctions", "7");
+	});
+
+	describe("the note about wins and auctions", () => {
+		const note = () => screen.getByText(WINS_NOTE);
+
+		it("is there before the numbers, and stays with them", async () => {
+			openPage();
+			expect(note()).not.toHaveClass("invisible");
+			await cardSays("Auctions", "40");
+			expect(note()).not.toHaveClass("invisible");
+		});
+
+		it("is hidden from the start with a filter: no auctions to compare", async () => {
+			openPage("?adapter=adtell");
+			expect(note()).toHaveClass("invisible");
+			await cardSays("Auctions", "—", TILE_TEXT.noFiltersOnly);
+			expect(note()).toHaveClass("invisible");
+		});
+
+		it("is hidden when the chart's rows could not be loaded", async () => {
+			answerDays = () => json({}, HTTP_BAD_REQUEST);
+			openPage();
+			await cardSays("Wins", "45");
+			await waitFor(() => expect(note()).toHaveClass("invisible"));
+		});
+	});
+
+	it("new dates: «Updating…» stands above the cards while they have the old numbers", async () => {
+		openPage();
+		await cardSays("Wins", "45");
+		mockFetch.mockImplementation(() => new Promise(() => {}));
+		fireEvent.click(screen.getByRole("button", { name: /Dates \(UTC\)/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Yesterday" }));
+		const signs = await screen.findAllByText(UPDATING_TEXT);
+		const cards = screen.getByRole("list", { name: TILE_TEXT.list });
+		expect(
+			signs[0].compareDocumentPosition(cards) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(card("Wins")[0]).toBe("45");
+	});
+
+	describe("when the table could not be loaded, above the cards", () => {
+		const said = () => screen.getByText(FILTER_TEXT.totalsFailed);
+		// The table has the second one
+		const action = () =>
+			screen.getAllByRole("button", { name: LOAD_ERROR_TEXT.retry })[0];
+		let status: number;
+		beforeEach(() => {
+			status = HTTP_BAD_REQUEST;
+			mockFetch.mockImplementation(async (input) => {
+				const url = new URL(String(input), "http://x");
+				if (isDayRequest(url)) return answerDays(url);
+				return status === 200
+					? json(statsAnswerFor(String(input), rows.filter(matches(url))))
+					: json({}, status);
+			});
+		});
+
+		it("it says so and «Try again» brings the numbers, with the focus on the title", async () => {
+			openPage();
+			await screen.findByText(FILTER_TEXT.totalsFailed);
+			expect(screen.getByText(WINS_NOTE)).toHaveClass("invisible");
+			expect(screen.queryByText(FILTER_TEXT.noneOn)).toBeNull();
+			const button = action();
+			button.focus();
+			status = 200;
+			fireEvent.click(button);
+			expect(button).toHaveAttribute("aria-disabled", "true");
+			await cardSays("Wins", "45");
+			expect(screen.queryByText(FILTER_TEXT.totalsFailed)).toBeNull();
+			expect(screen.getByText(FILTER_TEXT.noneOn)).toBeVisible();
+			expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+		});
+
+		it("the filters stay named, and a retry without a network says so", async () => {
+			openPage("?adapter=adtell");
+			await screen.findByText(FILTER_TEXT.totalsFailed);
+			expect(screen.getByText(FILTER_TEXT.countOn(1))).toBeVisible();
+			const line = said();
+			try {
+				act(() => onlineManager.setOnline(false));
+				fireEvent.click(action());
+				await waitFor(() => expect(line).toHaveTextContent(OFFLINE_TEXT));
+				status = 200;
+			} finally {
+				act(() => onlineManager.setOnline(true));
+			}
+			await cardSays("Wins", "30");
+		});
+
+		it("a retry that ends in a 401 keeps its button and focus as «Sign in»", async () => {
+			openPage();
+			await screen.findByText(FILTER_TEXT.totalsFailed);
+			const button = action();
+			button.focus();
+			status = 401;
+			fireEvent.click(button);
+			await waitFor(() => expect(button).toHaveTextContent(NAV_TEXT.signIn));
+			expect(button).toHaveFocus();
+			const endExpiredSession = vi.fn();
+			act(() => useAuth.setState({ endExpiredSession }));
+			fireEvent.click(button);
+			expect(endExpiredSession).toHaveBeenCalledOnce();
+		});
 	});
 
 	it("a failed table leaves no number of an earlier answer", async () => {

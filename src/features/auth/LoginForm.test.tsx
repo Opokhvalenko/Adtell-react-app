@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import {
 	type InitialEntry,
 	MemoryRouter,
@@ -8,6 +14,8 @@ import {
 	useNavigate,
 } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WAKE_UP_TEXT } from "@/components/wakeUpText";
+import { COLD_START_HINT_MS } from "@/config/timing";
 import { AUTH_ERROR_TEXT } from "@/lib/auth";
 import { focusTick } from "@/test/focusTick";
 import { AUTH_FIELD_TEXT, LOGIN_TEXT } from "./AuthForm";
@@ -135,7 +143,7 @@ describe("LoginForm Component", () => {
 		await waitFor(() =>
 			expect(demo).toHaveTextContent(AUTH_FIELD_TEXT.pending),
 		);
-		expect(screen.getByRole("status")).toHaveTextContent(
+		expect(screen.getAllByRole("status")[0]).toHaveTextContent(
 			AUTH_FIELD_TEXT.pending,
 		);
 		expect(demo).toHaveAttribute("aria-disabled", "true");
@@ -145,6 +153,20 @@ describe("LoginForm Component", () => {
 			screen.getByRole("button", { name: LOGIN_TEXT.submit }),
 		).toBeDisabled();
 		expect(screen.getByLabelText(/email/i)).toBeDisabled();
+	});
+
+	it("a demo sign-in that lasts says that the server is waking up", () => {
+		vi.useFakeTimers();
+		try {
+			mockFetch.mockReturnValue(new Promise(() => {}));
+			renderLogin();
+			fireEvent.click(screen.getByRole("button", { name: LOGIN_TEXT.demo }));
+			expect(screen.queryByText(WAKE_UP_TEXT)).toBeNull();
+			act(() => vi.advanceTimersByTime(COLD_START_HINT_MS));
+			expect(screen.getByText(WAKE_UP_TEXT)).toBeVisible();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("shows validation errors for empty fields", async () => {
@@ -230,6 +252,29 @@ describe("LoginForm Component", () => {
 
 		expect(await screen.findByText(text)).toBeInTheDocument();
 		expect(screen.queryByText("server text")).toBeNull();
+	});
+
+	it("a refusal after the visitor moved on leaves the focus where it is", async () => {
+		let refuse = (_: Response) => {};
+		mockFetch.mockReturnValueOnce(
+			new Promise<Response>((resolve) => {
+				refuse = resolve;
+			}),
+		);
+		renderLogin();
+		fillAndSubmit();
+		await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+		const link = screen.getByRole("link", { name: "Sign up" });
+		link.focus();
+		refuse(await reply(401, {}));
+		await screen.findByText(AUTH_ERROR_TEXT.credentials);
+		await waitFor(() =>
+			expect(
+				screen.getByLabelText("Password", { selector: "input" }),
+			).toBeEnabled(),
+		);
+		await focusTick();
+		expect(link).toHaveFocus();
 	});
 
 	it("keeps the password hidden and the toggle disabled while signing in", async () => {

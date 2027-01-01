@@ -10,6 +10,7 @@ import Form from "@/components/form/Form";
 import FormField from "@/components/form/FormField";
 import { NAV_TEXT } from "@/components/nav/navText";
 import { Button, type Variant } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { PASSWORD_MIN } from "./schemas";
 
@@ -33,7 +34,10 @@ type AuthFormProps<T extends FieldValues> = {
 	subtitle: string;
 	defaultValues?: DefaultValues<T>;
 	footer?: React.ReactNode;
+	/** Shown under the heading: what went wrong with `lead`. */
 	error?: React.ReactNode;
+	/** Shown above the submit button, where a phone still has it on the screen after the press. */
+	submitError?: React.ReactNode;
 	submitting?: boolean;
 	/** Another way in is running: the form waits, its button keeps its label. */
 	locked?: boolean;
@@ -73,6 +77,27 @@ export const REGISTER_TEXT = {
 	haveAccount: "Already have an account?",
 } as const;
 
+function ErrorBox({
+	className,
+	children,
+}: {
+	className?: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<div
+			role="alert"
+			className={cn(
+				"flex items-start gap-2 rounded-card border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200",
+				className,
+			)}
+		>
+			<CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+			<p className="font-medium">{children}</p>
+		</div>
+	);
+}
+
 export default function AuthForm<T extends FieldValues>({
 	schema,
 	fields,
@@ -83,6 +108,7 @@ export default function AuthForm<T extends FieldValues>({
 	defaultValues,
 	footer,
 	error,
+	submitError,
 	submitting,
 	locked,
 	submitVariant = "primary",
@@ -109,15 +135,7 @@ export default function AuthForm<T extends FieldValues>({
 				) : null}
 			</div>
 
-			{error ? (
-				<div
-					role="alert"
-					className="mb-6 flex items-start gap-2 rounded-card border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-				>
-					<CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-					<p className="font-medium">{error}</p>
-				</div>
-			) : null}
+			{error ? <ErrorBox className="mb-6">{error}</ErrorBox> : null}
 
 			{lead}
 
@@ -125,6 +143,8 @@ export default function AuthForm<T extends FieldValues>({
 				schema={schema}
 				defaultValues={defaultValues}
 				initialFocus={initialFocus}
+				// The field right above `submitError`
+				focusAfterSubmit={fields.at(-1)?.name}
 				onSubmit={onSubmit}
 				className="space-y-6"
 			>
@@ -140,6 +160,8 @@ export default function AuthForm<T extends FieldValues>({
 						hint={f.hint}
 					/>
 				))}
+
+				{submitError ? <ErrorBox>{submitError}</ErrorBox> : null}
 
 				<Button
 					type="submit"

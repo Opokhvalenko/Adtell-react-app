@@ -263,7 +263,7 @@ describe("Stats: new results are announced", () => {
 		await screen.findByRole("alert", {}, AFTER_DEBOUNCE);
 		expect(said).toEqual([]);
 		fireEvent.click(
-			screen.getByRole("button", { name: LOAD_ERROR_TEXT.retry }),
+			screen.getAllByRole("button", { name: LOAD_ERROR_TEXT.retry })[0],
 		);
 		await saysAfterChoice("30 rows");
 	});
@@ -273,7 +273,7 @@ describe("Stats: new results are announced", () => {
 		await openPage();
 		await screen.findByRole("alert");
 		fireEvent.click(
-			screen.getByRole("button", { name: LOAD_ERROR_TEXT.retry }),
+			screen.getAllByRole("button", { name: LOAD_ERROR_TEXT.retry })[0],
 		);
 		await saysAfterChoice("Statistics updated: 30 rows.");
 	});

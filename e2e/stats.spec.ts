@@ -530,7 +530,7 @@ test.describe("Stats", () => {
 		await signIn(page, api);
 		api.set(STATS, { status: 400, body: {} });
 		await page.goto("/stats");
-		const tryAgain = page.getByRole("button", { name: "Try again" });
+		const tryAgain = frame(page).getByRole("button", { name: "Try again" });
 		await expect(tryAgain).toBeVisible();
 
 		serveStats(api);
