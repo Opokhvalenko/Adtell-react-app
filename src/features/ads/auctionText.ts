@@ -24,6 +24,8 @@ export const AUCTION_TEXT = {
 		`Showing the latest ${shown} of ${total}`,
 	noBids: "No bids yet. They appear here after an auction.",
 	noBidsThisTime: "No bids this time. Run the auction again.",
+	/** For a screen reader, when an auction ends with no bids. */
+	noBidsSpoken: "No bids this time.",
 	noWins: "No wins yet",
 	testMode: "Test accounts",
 	showLog: "Show event log",

@@ -50,7 +50,11 @@ export function LoadError({
 	const Title = `h${level}` as const;
 	const progress = paused ? OFFLINE_TEXT : retryingText;
 	return (
-		<div className="max-w-2xl">
+		// In place of the whole page: a retry that works brings a longer one, so the page's end waits
+		<div
+			data-page-loading={(retrying && level === 1) || undefined}
+			className="max-w-2xl"
+		>
 			<Title
 				ref={titleRef}
 				tabIndex={level === 1 ? -1 : undefined}

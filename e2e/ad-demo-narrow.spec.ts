@@ -96,11 +96,12 @@ test("«Run again» says when its bidding is over, and nothing moves", async ({
 }) => {
 	const runAgain = await openAndFinish(page);
 	const status = page.getByRole("main").getByRole("status").first();
-	await expect(status).toHaveText("");
+	// The page's own first auction may only say that it brought no bids
+	await expect(status).not.toContainText("Bidding finished");
 	const slots = page.getByRole("heading", { name: "Preview slots" });
 	const before = await slots.boundingBox();
 	await runAgain.press("Enter");
-	await expect(status).toHaveText(/^Bidding finished at \d{2}:\d{2}:\d{2}\.$/, {
+	await expect(status).toHaveText(/^Bidding finished at \d{2}:\d{2}:\d{2}\./, {
 		timeout: AUCTION_DONE_MS,
 	});
 	expect(await slots.boundingBox()).toEqual(before);

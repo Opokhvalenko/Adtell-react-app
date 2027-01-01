@@ -38,9 +38,10 @@ export default function Footer() {
 					</div>
 					<AuthorCredit linkClassName={CREDIT_LINK_CLASSES} />
 				</div>
-				<nav aria-label={FOOTER_TEXT.nav}>
-					{/* Two lines of three below lg, so no link stands alone on the last one */}
-					<ul className="grid grid-cols-[repeat(3,auto)] justify-start gap-x-5 gap-y-2 max-md:gap-y-0 pointer-coarse:gap-y-0 lg:flex">
+				<nav aria-label={FOOTER_TEXT.nav} className="max-md:@container">
+					{/* Two lines of three below lg, so no link stands alone on the last one. They wrap
+					    as they can only when the reader's text is too large for three on a phone */}
+					<ul className="grid grid-cols-[repeat(3,auto)] @max-[13rem]:flex @max-[13rem]:flex-wrap justify-start gap-x-5 gap-y-2 max-md:gap-y-0 pointer-coarse:gap-y-0 lg:flex">
 						<li>
 							<Link to="/" className={NAV_LINK_CLASSES}>
 								{FOOTER_TEXT.news}

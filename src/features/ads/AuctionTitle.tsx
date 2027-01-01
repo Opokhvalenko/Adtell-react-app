@@ -6,12 +6,14 @@ type Props = {
 	live: boolean;
 	/** Nothing runs and nothing is waited for: the module did not load, or the auction brought no ad. */
 	idle: boolean;
+	/** The auction is over and brought no bid. The table shows it, here it is read out. */
+	nothingCame: boolean;
 	/** What the visitor's own run came to; empty until it ends. */
 	status: string;
 };
 
 /** The heading of the auction block and its state. */
-export function AuctionTitle({ id, live, idle, status }: Props) {
+export function AuctionTitle({ id, live, idle, nothingCame, status }: Props) {
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 			<h2 id={id} className="text-xl font-semibold text-fg">
@@ -38,7 +40,12 @@ export function AuctionTitle({ id, live, idle, status }: Props) {
 					</span>
 				)}
 				{/* Always on the page: it is read out when its text comes */}
-				<output className="text-xs text-muted">{status}</output>
+				<output className="text-xs text-muted">
+					{status}
+					{nothingCame && (
+						<span className="sr-only"> {AUCTION_TEXT.noBidsSpoken}</span>
+					)}
+				</output>
 			</div>
 		</div>
 	);

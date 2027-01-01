@@ -76,11 +76,15 @@ describe("AuctionStats", () => {
 			turns("hb:auctionEnd");
 			expect(shown()).toEqual([AUCTION_TEXT.noBids]);
 			expect(screen.getByText(AUCTION_TEXT.live)).toBeInTheDocument();
+			const spoken = screen.getByRole("status");
+			expect(spoken).toBeEmptyDOMElement();
 			turns("hb:bidsBackHandler:none");
 			expect(shown()).toEqual([AUCTION_TEXT.noBidsThisTime]);
+			expect(spoken).toHaveTextContent("No bids this time.");
 			expect(screen.queryByText(AUCTION_TEXT.live)).toBeNull();
 
 			turns("hb:addAdUnits");
+			expect(spoken).toBeEmptyDOMElement();
 			expect(shown()).toEqual([AUCTION_TEXT.noBids]);
 			expect(screen.getByText(AUCTION_TEXT.live)).toBeInTheDocument();
 			emit("hb:bidResponse", "adtelligent", 5);
@@ -219,7 +223,10 @@ describe("AuctionStats", () => {
 	it("says «No wins yet» when bids came in but none won", () => {
 		render(<AuctionStats />);
 		emit("bidResponse", "solo");
-		expect(screen.getAllByText(AUCTION_TEXT.noWins)).toHaveLength(2);
+		const hints = screen.getAllByText(AUCTION_TEXT.noWins);
+		expect(hints).toHaveLength(2);
+		for (const hint of hints)
+			expect(hint).toHaveAttribute("aria-hidden", "false");
 		emit("bidWon", "solo", 2);
 		expect(screen.queryByText(AUCTION_TEXT.noWins)).toBeNull();
 	});

@@ -224,6 +224,7 @@ export default function AuctionStats({
 				id={`${logId}-title`}
 				live={live}
 				idle={unavailable || nothingCame}
+				nothingCame={nothingCame}
 				status={status}
 			/>
 

@@ -61,6 +61,25 @@ test.describe("footer links", () => {
 		});
 	}
 
+	for (const { width, size } of [
+		{ width: 320, size: "175%" },
+		{ width: 320, size: "200%" },
+		{ width: 375, size: "200%" },
+		{ width: 412, size: "200%" },
+	]) {
+		test(`at ${width} px with text of ${size}: no sideways scroll`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width, height: HEIGHT });
+			await linkHeights(page);
+			const sideways = await page.evaluate((fontSize) => {
+				document.documentElement.style.fontSize = fontSize;
+				return document.documentElement.scrollWidth - window.innerWidth;
+			}, size);
+			expect(sideways).toBeLessThanOrEqual(0);
+		});
+	}
+
 	test("from 768 px with a mouse: one text line high", async ({ page }) => {
 		await page.setViewportSize({ width: 768, height: HEIGHT });
 		expect(Math.max(...(await linkHeights(page)))).toBe(LINE_PX);

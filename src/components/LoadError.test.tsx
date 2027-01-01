@@ -37,6 +37,22 @@ describe("LoadError", () => {
 		expect(title.hasAttribute("tabindex")).toBe(level === 1);
 	});
 
+	it.each([
+		[1, true],
+		// A part of a page tries again: the page's end stays on the screen
+		[2, false],
+		[3, false],
+	] as const)(
+		"level %i: a running retry hides the end of the page: %s",
+		(level, hides) => {
+			const { container, rerender } = render(view({ level }));
+			const mark = () => container.querySelector("[data-page-loading]");
+			expect(mark()).toBeNull();
+			rerender(view({ level, retrying: true }));
+			expect(mark() !== null).toBe(hides);
+		},
+	);
+
 	it("reads out why, without the title and the button", () => {
 		render(view({ onRetry: vi.fn() }));
 		expect(alert().textContent).toBe(MESSAGE);

@@ -127,6 +127,7 @@ test.describe("auth flow", () => {
 		await expect(page.getByText("server text")).toHaveCount(0);
 	});
 
+	const ROOM_UNDER_MESSAGE_PX = 12;
 	const REFUSED = [
 		{
 			path: "/login",
@@ -202,6 +203,11 @@ test.describe("auth flow", () => {
 				const after = await page.evaluate(() => window.scrollY);
 				if (moves) expect(after).toBeGreaterThan(before);
 				else expect(after).toBe(before);
+				// Its red frame does not touch the edge of the screen
+				const message = await main.getByRole("alert").boundingBox();
+				expect(
+					height - (message?.y ?? height) - (message?.height ?? 0),
+				).toBeGreaterThanOrEqual(ROOM_UNDER_MESSAGE_PX);
 			});
 
 	test("on sign-up a demo account that fails says so under the header, not behind it", async ({

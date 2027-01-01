@@ -45,9 +45,19 @@ function LoadingList() {
 	);
 }
 
-function StateBox({ children }: { children: React.ReactNode }) {
+function StateBox({
+	loading = false,
+	children,
+}: {
+	/** The list can still come and be longer than this box: the page's end waits for it. */
+	loading?: boolean;
+	children: React.ReactNode;
+}) {
 	return (
-		<div className="rounded-card border border-border bg-surface p-6">
+		<div
+			data-page-loading={loading || undefined}
+			className="rounded-card border border-border bg-surface p-6"
+		>
 			{children}
 		</div>
 	);
@@ -72,7 +82,7 @@ function ListError({
 	onRetry: () => void;
 }) {
 	return (
-		<StateBox>
+		<StateBox loading={retrying}>
 			<LoadError
 				level={2}
 				title={MY_ADS_ERROR_TEXT.loadTitle}

@@ -137,6 +137,63 @@ function serveShortStory(api: ApiMock): void {
 	});
 }
 
+/** The app's own second tries of a failed request come before the error. */
+const RETRIES_MS = 15_000;
+const AFTER_CLICK_MS = 700;
+const FEED_ANSWER = {
+	status: 200,
+	body: { items: numberedStories("s"), cursor: null },
+};
+const ONE_AD = {
+	id: "65a1b2c3d4e5f60718293a01",
+	name: "Winter banner",
+	sizes: ["300x250"],
+	adType: "banner",
+	geo: [],
+	minCpm: null,
+	maxCpm: null,
+	frequencyPerDay: null,
+	active: true,
+	creativeId: "c-1",
+	createdAt: "2026-12-14T06:27:00.000Z",
+	preview: { kind: "none" },
+};
+const MANY_ADS = [1, 2, 3, 4, 5, 6].map((n) => ({
+	...ONE_AD,
+	id: `65a1b2c3d4e5f60718293a0${n}`,
+}));
+/** A short error takes the place of the whole page, and the answer brings a long one. */
+const RETRIED = [
+	{
+		name: "Home",
+		path: "/",
+		key: FEED,
+		ok: FEED_ANSWER,
+		arrived: "main article",
+	},
+	{
+		name: "a story",
+		path: `/news/${STORY}`,
+		key: `GET /api/article/${STORY}`,
+		ok: {
+			status: 200,
+			body: {
+				url: "https://news.example/a",
+				title: "A",
+				html: "<p>A line of the story.</p>".repeat(40),
+			},
+		},
+		arrived: "main article p",
+	},
+	{
+		name: "My ads",
+		path: "/ads/mine",
+		key: MY_ADS_LIST,
+		ok: { status: 200, body: { items: MANY_ADS, limit: 20 } },
+		arrived: "main table",
+	},
+];
+
 /** From the end of the page's last text or button to the lower ad. */
 async function gapToLowerAd(page: Page): Promise<number> {
 	return page.evaluate((selector) => {
@@ -198,6 +255,7 @@ for (const viewport of VIEWPORTS) {
 					await expect(footer(page)).toBeHidden();
 					if (hasLowerAd) await expect(page.locator(LOWER_AD)).toBeHidden();
 				}
+				if (house) await expect(page.locator("#ad-house-top")).toBeVisible();
 
 				// Waits for a frame too, so the loading state is painted before the page comes
 				expect(await readShifts(page)).toBeLessThanOrEqual(CLS_LIMIT);
@@ -263,6 +321,40 @@ for (const viewport of VIEWPORTS) {
 			).toBeVisible();
 			expect(await readShifts(page)).toBeLessThanOrEqual(CLS_LIMIT);
 		});
+
+		for (const { name, path, key, ok, arrived } of RETRIED) {
+			test(`${name}: «Try again» moves nothing when it works or fails again`, async ({
+				page,
+				api,
+			}) => {
+				api.set("GET /api/bid", ownAdAtAskedSize);
+				api.set(FEED, FEED_ANSWER);
+				if (path === "/ads/mine") await signIn(page, api);
+				const fails = { status: 503, body: { error: "Busy" } };
+				api.set(key, fails);
+				await trackShifts(page);
+				await page.goto(path);
+				const again = main(page).getByRole("button", { name: "Try again" });
+				await expect(again).toBeVisible({ timeout: RETRIES_MS });
+				await expect(footer(page)).toBeVisible();
+
+				for (const answer of [fails, ok]) {
+					let release = () => {};
+					const gate = new Promise<void>((resolve) => {
+						release = resolve;
+					});
+					api.set(key, { ...answer, gate });
+					await again.click();
+					await expect(footer(page)).toBeHidden();
+					// Later than the half a second in which a shift counts as the click's own
+					await page.waitForTimeout(AFTER_CLICK_MS);
+					release();
+					await expect(footer(page)).toBeVisible({ timeout: RETRIES_MS });
+				}
+				await expect(page.locator(arrived).first()).toBeVisible();
+				expect(await readShifts(page)).toBeLessThanOrEqual(CLS_LIMIT);
+			});
+		}
 	});
 }
 
@@ -311,23 +403,9 @@ test("My ads after the last ad is deleted: the lower ad is right under the text"
 	page,
 	api,
 }) => {
-	const only = {
-		id: "65a1b2c3d4e5f60718293a01",
-		name: "Winter banner",
-		sizes: ["300x250"],
-		adType: "banner",
-		geo: [],
-		minCpm: null,
-		maxCpm: null,
-		frequencyPerDay: null,
-		active: true,
-		creativeId: "c-1",
-		createdAt: "2026-12-14T06:27:00.000Z",
-		preview: { kind: "none" },
-	};
-	let items = [only];
+	let items = [ONE_AD];
 	api.set(MY_ADS_LIST, () => ({ status: 200, body: { items, limit: 20 } }));
-	api.set(`DELETE /api/adserver/line-items/${only.id}`, () => {
+	api.set(`DELETE /api/adserver/line-items/${ONE_AD.id}`, () => {
 		items = [];
 		return { status: 204 };
 	});
@@ -335,7 +413,7 @@ test("My ads after the last ad is deleted: the lower ad is right under the text"
 	await signIn(page, api);
 	await page.goto("/ads/mine");
 	await main(page)
-		.getByRole("button", { name: `Delete ad ${only.name}` })
+		.getByRole("button", { name: `Delete ad ${ONE_AD.name}` })
 		.click();
 	await page
 		.getByRole("dialog")

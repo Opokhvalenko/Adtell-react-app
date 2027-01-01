@@ -170,8 +170,8 @@ export default function AuthForm<T extends FieldValues>({
 				))}
 
 				{submitError ? (
-					// The margin keeps it clear of the sticky header
-					<ErrorBox ref={showWhole} className="scroll-mt-20">
+					// The margins keep it clear of the sticky header and off the screen's bottom edge
+					<ErrorBox ref={showWhole} className="scroll-mt-20 scroll-mb-4">
 						{submitError}
 					</ErrorBox>
 				) : null}
