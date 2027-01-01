@@ -8,8 +8,8 @@ export const FOOTER_TEXT = {
 	nav: "Footer",
 	tagline: "News with a live header-bidding auction.",
 	news: "News",
-	advertise: "Advertise",
 	adDemo: "Ad Demo",
+	advertise: "Advertise",
 	about: "About",
 	privacy: "Privacy",
 	sourceCode: "Source code",
@@ -36,20 +36,21 @@ export default function Footer() {
 					<AuthorCredit linkClassName={CREDIT_LINK_CLASSES} />
 				</div>
 				<nav aria-label={FOOTER_TEXT.nav}>
-					<ul className="flex flex-wrap gap-x-5 gap-y-2 max-md:gap-y-0 pointer-coarse:gap-y-0">
+					{/* Two lines of three below lg, so no link stands alone on the last one */}
+					<ul className="grid grid-cols-[repeat(3,auto)] justify-start gap-x-5 gap-y-2 max-md:gap-y-0 pointer-coarse:gap-y-0 lg:flex">
 						<li>
 							<Link to="/" className={NAV_LINK_CLASSES}>
 								{FOOTER_TEXT.news}
 							</Link>
 						</li>
 						<li>
-							<Link to={PATHS.advertise} className={NAV_LINK_CLASSES}>
-								{FOOTER_TEXT.advertise}
+							<Link to={PATHS.adDemo} className={NAV_LINK_CLASSES}>
+								{FOOTER_TEXT.adDemo}
 							</Link>
 						</li>
 						<li>
-							<Link to={PATHS.adDemo} className={NAV_LINK_CLASSES}>
-								{FOOTER_TEXT.adDemo}
+							<Link to={PATHS.advertise} className={NAV_LINK_CLASSES}>
+								{FOOTER_TEXT.advertise}
 							</Link>
 						</li>
 						<li>

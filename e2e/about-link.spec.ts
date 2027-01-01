@@ -3,6 +3,9 @@ import { expect, signIn, test } from "./fixtures";
 
 const HEIGHT = 900;
 
+/** Larger text takes the bar's room first: it must still fit. */
+const LARGER_TEXT = "110%";
+
 const barLink = (page: Page) =>
 	page
 		.getByRole("banner")
@@ -79,8 +82,57 @@ for (const width of [1024, 1279]) {
 	});
 }
 
+/** 1279 is the last width without icons in the bar, 1280 the first with them. */
+for (const { width, icons } of [
+	{ width: 1024, icons: false },
+	{ width: 1279, icons: false },
+	{ width: 1280, icons: true },
+]) {
+	for (const reader of ["guest", "signed-in reader"]) {
+		test(`the bar of a ${reader} fits at ${width} px with larger text, icons: ${icons}`, async ({
+			page,
+			api,
+		}) => {
+			await page.setViewportSize({ width, height: HEIGHT });
+			if (reader !== "guest") await signIn(page, api);
+			await page.goto("/");
+			await page.evaluate((size) => {
+				document.documentElement.style.fontSize = size;
+			}, LARGER_TEXT);
+			const bar = page
+				.getByRole("banner")
+				.getByRole("navigation", { name: "Main", exact: true });
+			const adDemo = bar.getByRole("link", { name: "Ad Demo", exact: true });
+			await expect(adDemo).toBeVisible();
+			await expect(
+				page
+					.getByRole("banner")
+					.getByText(reader === "guest" ? "Try the demo account" : "Sign out"),
+			).toBeVisible();
+			await expect(adDemo.locator("svg")).toBeVisible({ visible: icons });
+			await expectHeaderFits(page);
+
+			await adDemo.click();
+			await expect(page).toHaveURL("/ads/demo");
+		});
+	}
+}
+
 test.describe("in the phone menu", () => {
 	test.use({ hasTouch: true, isMobile: true });
+
+	test("a guest opens Ad Demo from it, with its icon", async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await page.goto("/");
+		await page.getByRole("button", { name: "Menu", exact: true }).click();
+		const link = page
+			.getByRole("navigation", { name: "Main menu" })
+			.getByRole("link", { name: "Ad Demo", exact: true });
+		await expect(link.locator("svg")).toBeVisible();
+		await link.click();
+		await expect(page).toHaveURL("/ads/demo");
+	});
+
 	for (const signedIn of [false, true]) {
 		test(`About is there, signed in: ${signedIn}`, async ({ page, api }) => {
 			await page.setViewportSize({ width: 320, height: 568 });

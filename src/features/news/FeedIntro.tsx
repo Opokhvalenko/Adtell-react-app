@@ -15,11 +15,11 @@ export const FEED_INTRO_TEXT = {
 const INTRO_LINK =
 	"rounded-control font-medium text-accent-ink underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-/** One line under the Home heading: what the ads are, and where to read how they work. */
+/** One line under the Home heading: what the ads are, and the way to run the auction. */
 export function FeedIntro() {
 	return (
 		<p className="mt-1 text-sm">
-			<Link to={PATHS.about} className={INTRO_LINK}>
+			<Link to={PATHS.adDemo} className={INTRO_LINK}>
 				{FEED_INTRO_TEXT.link}
 			</Link>
 		</p>

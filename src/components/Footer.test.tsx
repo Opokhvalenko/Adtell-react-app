@@ -22,16 +22,21 @@ function renderFooter() {
 }
 
 describe("Footer", () => {
-	it("links to the Advertise page", () => {
-		render(
-			<MemoryRouter>
-				<Footer />
-			</MemoryRouter>,
-		);
+	it("lists the site's pages in the header's order, then Privacy and the code", () => {
+		renderFooter();
 		const nav = screen.getByRole("navigation", { name: FOOTER_TEXT.nav });
 		expect(
-			within(nav).getByRole("link", { name: FOOTER_TEXT.advertise }),
-		).toHaveAttribute("href", "/advertise");
+			within(nav)
+				.getAllByRole("link")
+				.map((link) => [link.textContent, link.getAttribute("href")]),
+		).toEqual([
+			["News", "/"],
+			["Ad Demo", "/ads/demo"],
+			["Advertise", "/advertise"],
+			["About", "/about"],
+			["Privacy", "/privacy"],
+			["Source code", FRONTEND_REPO_URL],
+		]);
 	});
 
 	it("names the author", () => {

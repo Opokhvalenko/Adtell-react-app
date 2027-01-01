@@ -100,6 +100,25 @@ describe("Header navigation", () => {
 		).not.toHaveAttribute("aria-current");
 	});
 
+	it("offers a guest the auction right after the news, in the bar and in the phone menu", () => {
+		useAuth.setState({ isLoggedIn: false, isLoading: false });
+		renderHeaderAt("/");
+		openMenu();
+		const links = (name: string) =>
+			within(screen.getByRole("navigation", { name }))
+				.getAllByRole("link")
+				.map((link) => [link.textContent, link.getAttribute("href")]);
+
+		const pages = [
+			[NAV_TEXT.news, "/"],
+			[NAV_TEXT.adDemo, "/ads/demo"],
+			[NAV_TEXT.advertise, "/advertise"],
+			[NAV_TEXT.about, "/about"],
+		];
+		expect(links(NAV_TEXT.mainNav)).toEqual(pages);
+		expect(links(NAV_TEXT.mobileNav).slice(0, pages.length)).toEqual(pages);
+	});
+
 	it("is the page's only banner landmark", () => {
 		renderHeaderAt("/");
 		expect(screen.getAllByRole("banner")).toHaveLength(1);
@@ -501,14 +520,14 @@ describe("Header mobile menu", () => {
 			const menu = screen.getByRole("navigation", {
 				name: NAV_TEXT.mobileNav,
 			});
-			const guestNames = new Set<string>([
+			const readyNames = new Set<string>([
 				NAV_TEXT.news,
 				NAV_TEXT.advertise,
 				NAV_TEXT.about,
 			]);
 			const tools = within(menu)
 				.getAllByRole("link")
-				.filter((link) => !guestNames.has(link.textContent ?? ""));
+				.filter((link) => !readyNames.has(link.textContent ?? ""));
 			unmount();
 			return tools;
 		}
@@ -538,7 +557,7 @@ describe("Header mobile menu", () => {
 				expect(placeholder).not.toHaveAttribute("tabindex");
 				expect(placeholder.querySelector("a, button, [tabindex]")).toBeNull();
 			}
-			// Only the guest links are links, each once
+			// Only the links that are the same for everybody are links, each once
 			expect(
 				within(menu)
 					.getAllByRole("link")
