@@ -60,7 +60,7 @@ export default function ReaderLayout({
 	);
 
 	return (
-		<div className="min-h-screen flex flex-col">
+		<div className="page-shell min-h-screen flex flex-col">
 			<SkipLink />
 			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
 			<Header />
@@ -85,7 +85,7 @@ export default function ReaderLayout({
 
 			<div
 				className={cn(
-					"mx-auto w-full flex-1 px-4 py-8 sm:px-6",
+					"mx-auto w-full px-4 py-8 sm:px-6",
 					hasLeftAd && "grid max-w-400 grid-ads-both items-start gap-10",
 					hasRightAd &&
 						!hasLeftAd &&
@@ -101,12 +101,10 @@ export default function ReaderLayout({
 					</aside>
 				)}
 
-				{/* At least a screen tall: while a lazy page loads, its small loader would leave the
-				    footer in view, and the page arriving would push it out (a layout shift) */}
 				<main
 					id={MAIN_CONTENT_ID}
 					tabIndex={-1}
-					className={cn("min-h-dvh min-w-0", MAIN_CONTENT_CLASS)}
+					className={cn("min-w-0", MAIN_CONTENT_CLASS)}
 				>
 					<PageOutlet />
 				</main>
@@ -120,7 +118,10 @@ export default function ReaderLayout({
 
 			{/* Narrow screens: one slot under the page; Home shows it inside the feed instead */}
 			{hasInlineSlot && (
-				<div className="flex justify-center px-4 pb-10 max-ad-fit:px-0">
+				<div
+					data-page-end
+					className="flex justify-center px-4 pb-10 max-ad-fit:px-0"
+				>
 					<AdSlot id={INLINE_SLOT_ID} sizes={RECTANGLE_SIZES} type="inline" />
 				</div>
 			)}

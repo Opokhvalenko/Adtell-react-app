@@ -31,7 +31,7 @@ function CreateAdLink({ variant }: { variant: "primary" | "secondary" }) {
 
 function LoadingList() {
 	return (
-		<div aria-busy="true" className="space-y-3">
+		<div data-page-loading aria-busy="true" className="space-y-3">
 			<p className="sr-only">{MY_ADS_TEXT.loading}</p>
 			{Array.from({ length: SKELETON_ROWS }, (_, i) => (
 				<div

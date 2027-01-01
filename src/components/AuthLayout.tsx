@@ -22,12 +22,12 @@ export const AUTH_TEXT = {
  * and `/login/` get it too. Two house slots, under the header and above the footer, away from
  * the form; no auction runs next to a password field.
  * The form loads after the shell. Below `lg` the one column starts at the top, so the card grows
- * only downwards, and `main` fills the screen, so the bottom slot and the footer never move into
- * view; from `lg` the two columns stay centred in the space left, as before.
+ * only downwards, and the page's end waits for the form (`page-shell`); from `lg` the two columns
+ * stay centred in the space left, and the form's kept height holds everything in place.
  */
 export default function AuthLayout() {
 	return (
-		<div className="min-h-screen flex flex-col">
+		<div className="max-lg:page-shell min-h-screen flex flex-col">
 			<SkipLink />
 			<Header />
 			<HouseAd placement="top" />
@@ -35,7 +35,7 @@ export default function AuthLayout() {
 				id={MAIN_CONTENT_ID}
 				tabIndex={-1}
 				className={cn(
-					"mx-auto grid min-h-dvh w-full max-w-5xl flex-1 content-start items-center gap-6 px-4 py-10 sm:px-6 lg:min-h-0 lg:grid-cols-2 lg:content-normal lg:gap-16",
+					"mx-auto grid w-full max-w-5xl content-start items-center gap-6 px-4 py-10 sm:px-6 lg:flex-1 lg:grid-cols-2 lg:content-normal lg:gap-16",
 					MAIN_CONTENT_CLASS,
 				)}
 			>

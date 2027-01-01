@@ -23,10 +23,13 @@ const CREDIT_LINK_CLASSES = `${LINK_CLASSES} inline-block py-0.5 underline`;
 /** Links that stand alone: 44 px high on phones and for a finger. */
 const NAV_LINK_CLASSES = `${LINK_CLASSES} inline-flex items-center max-md:min-h-11 pointer-coarse:min-h-11`;
 
-/** Product footer: brand and product links only; the stack and build time live in the README. */
+/**
+ * Product footer: brand and product links only; the stack and build time live in the README.
+ * At the bottom of the screen when the page is shorter than that.
+ */
 export default function Footer() {
 	return (
-		<footer className="border-t border-border bg-surface">
+		<footer data-page-end className="mt-auto border-t border-border bg-surface">
 			<div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-4 text-sm text-muted md:flex-row md:items-center md:justify-between">
 				<div className="flex flex-col gap-1">
 					<div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">

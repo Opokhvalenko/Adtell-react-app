@@ -413,6 +413,10 @@ test.describe("auth flow", () => {
 			const box = page.locator("div", { has: demoNotice(page) }).last();
 			await expect(box).toBeInViewport({ ratio: 1 });
 
+			// The page itself, not its loader: until it is there, the footer is hidden
+			await expect(
+				page.getByRole("heading", { level: 1, name: "Ad Demo" }),
+			).toBeVisible();
 			// At the end of the page the footer's last link is above the message, not under it
 			await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 			const lastLink = await page

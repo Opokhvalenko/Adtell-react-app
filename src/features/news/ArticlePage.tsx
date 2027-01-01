@@ -29,7 +29,7 @@ export default function ArticlePage() {
 	// The route is `news/:id`, so the id is always there
 	const { id = "" } = useParams<{ id: string }>();
 	const state = readLinkState(useLocation().state);
-	const { items } = useFeed({ refresh: false });
+	const { items, isPending: feedPending } = useFeed({ refresh: false });
 
 	const item = useMemo(() => items.find((i) => i.id === id), [items, id]);
 	// The server loads the story by its id. The link only names the source and opens the original,
@@ -51,6 +51,7 @@ export default function ArticlePage() {
 			cardTitle={cardTitle}
 			item={item}
 			items={items}
+			feedPending={feedPending}
 		/>
 	);
 }
@@ -80,6 +81,7 @@ function ArticleView({
 	cardTitle,
 	item,
 	items,
+	feedPending,
 }: {
 	id: string;
 	knownUrl: string | undefined;
@@ -87,6 +89,8 @@ function ArticleView({
 	cardTitle: string | undefined;
 	item: FeedItem | undefined;
 	items: FeedItem[];
+	/** The next stories are not there yet: a short page would grow when they come. */
+	feedPending: boolean;
 }) {
 	const query = useArticle(id);
 	const { titleRef, showError, retrying, error, retry } = useRetryFocus(query);
@@ -134,7 +138,7 @@ function ArticleView({
 	}
 
 	return (
-		<div className="max-w-2xl">
+		<div data-page-loading={feedPending || undefined} className="max-w-2xl">
 			<BackLink />
 			<article>
 				<StoryHeader

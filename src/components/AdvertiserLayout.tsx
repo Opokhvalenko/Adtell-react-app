@@ -25,20 +25,18 @@ export default function AdvertiserLayout({
 	const isGuest = useAuth((s) => !s.isLoggedIn && !s.isLoading);
 	const variant = openToGuests && isGuest ? "public" : "advertiser";
 	return (
-		<div className="min-h-screen flex flex-col">
+		<div className="page-shell min-h-screen flex flex-col">
 			<SkipLink />
 			{/* Header and Footer render their own landmarks; wrapping them would nest a second one */}
 			<Header variant={variant} returnHere />
 			{houseAds && <HouseAd placement="top" />}
 			{/* The header's gutters (24 px from sm): Ad Demo's slot column takes 8 px back on each
-			    side, so its banner keeps the 16 px gutters the auction assumes. At least a screen
-			    tall: while the session is checked the footer stays below the fold, so the page
-			    arriving does not push it down (DES14-12) */}
+			    side, so its banner keeps the 16 px gutters the auction assumes */}
 			<main
 				id={MAIN_CONTENT_ID}
 				tabIndex={-1}
 				className={cn(
-					"mx-auto min-h-dvh w-full max-w-7xl flex-1 px-4 py-8 sm:px-6",
+					"mx-auto w-full max-w-7xl px-4 py-8 sm:px-6",
 					MAIN_CONTENT_CLASS,
 				)}
 			>

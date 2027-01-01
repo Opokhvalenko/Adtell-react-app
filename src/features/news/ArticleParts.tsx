@@ -14,7 +14,7 @@ import type { ArticleBody } from "./renderSafeHtml";
 
 export function ArticleSkeleton({ paused }: { paused: boolean }) {
 	return (
-		<div className="max-w-2xl">
+		<div data-page-loading className="max-w-2xl">
 			<output className="sr-only">{ARTICLE_TEXT.loading}</output>
 			{/* Outside aria-busy, which would hold the announcement back; its line is reserved,
 			    so the skeleton does not jump when the text appears (as on the feed) */}
