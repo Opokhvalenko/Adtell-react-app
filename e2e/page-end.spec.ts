@@ -28,7 +28,11 @@ const VIEWPORTS = [
 const SIDEBARS_WIDTH = 1280;
 /** From here the two columns of sign-in are centred and their end stays visible. */
 const LG_WIDTH = 1024;
-const MAX_GAP_PX = 100;
+/**
+ * The page's own spacing is 93 px. In another font (Linux) the sign-in form can be one line shorter
+ * than the height kept for it, and the centred column leaves half of that under it: 10 px more.
+ */
+const MAX_GAP_PX = 120;
 const LOWER_AD = `#ad-house-bottom, #${INLINE_SLOT_ID}`;
 /** `COLD_START_HINT_MS`, when the page's end comes back, and room for a busy computer. */
 const END_IS_BACK_MS = 8000;
