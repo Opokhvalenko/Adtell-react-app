@@ -562,7 +562,7 @@ test.describe("Stats", () => {
 			"Statistics are temporarily unavailable.",
 		);
 		await expect(
-			alert.getByRole("button", { name: "Try again", exact: true }),
+			frame(page).getByRole("button", { name: "Try again", exact: true }),
 		).toBeVisible();
 		await expect(page.getByText("No data", { exact: true })).toHaveCount(0);
 		expect(api.count(STATS)).toBe(1);
@@ -1346,9 +1346,9 @@ test.describe("Stats after the session ended", () => {
 
 		const alert = frame(page).getByRole("alert");
 		await expect(alert).toContainText(SESSION_TEXT);
-		await expect(signInIn(alert)).toBeVisible();
+		await expect(signInIn(frame(page))).toBeVisible();
 		await expect(
-			alert.getByRole("button", { name: "Try again", exact: true }),
+			frame(page).getByRole("button", { name: "Try again", exact: true }),
 		).toHaveCount(0);
 		await expect(savedViews(page)).toContainText(SESSION_TEXT);
 		await expect(signInIn(savedViews(page))).toBeVisible();
@@ -1359,7 +1359,7 @@ test.describe("Stats after the session ended", () => {
 		// The backend takes the new session
 		api.set(STATS, STATS_ROWS);
 		api.set(LIST_VIEWS, { status: HTTP_OK, body: { items: [] } });
-		await signInIn(alert).click();
+		await signInIn(frame(page)).click();
 		await expect(page).toHaveURL("/login");
 		// Through the form, as the reader does: a new page load would lose where they came from
 		const main = page.getByRole("main");
@@ -1394,7 +1394,10 @@ test.describe("Stats after the session ended", () => {
 				await page.goto("/stats");
 
 				const alert = frame(page).getByRole("alert");
-				const action = alert.getByRole("button", { name: button, exact: true });
+				const action = frame(page).getByRole("button", {
+					name: button,
+					exact: true,
+				});
 				await expect(action).toBeVisible();
 				const text = alert.getByText(message, { exact: true });
 				expect(await frame(page).evaluate((el) => el.scrollLeft)).toBe(0);

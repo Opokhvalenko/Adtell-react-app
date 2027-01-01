@@ -448,7 +448,7 @@ test.describe("My ads", () => {
 		await page.goto("/ads/mine");
 		// Two retries with 1 s and 2 s waits come first
 		await expect(
-			page.getByRole("heading", { name: "Couldn’t load your ads." }),
+			page.getByRole("heading", { name: "Couldn’t load your ads" }),
 		).toBeVisible({ timeout: RETRIES_MS });
 		await expect(page.getByText("db down")).toHaveCount(0);
 

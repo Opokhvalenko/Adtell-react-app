@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INLINE_SLOT_ID, SIDEBARS_QUERY } from "@/components/ads/placements";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
 import { OFFLINE_TEXT } from "@/components/wakeUpText";
 import { COLD_START_HINT_MS } from "@/config/timing";
 import { markAdsBooted, resetAdsBootForTests } from "@/lib/ads/boot";
@@ -215,7 +216,7 @@ describe("Feed «Try again»", () => {
 		return answer;
 	}
 	const retryButton = () =>
-		screen.findByRole("button", { name: FEED_TEXT.retry });
+		screen.findByRole("button", { name: LOAD_ERROR_TEXT.retry });
 
 	it("keeps the error box and the focused button, ignores a second press, then focuses the page title", async () => {
 		failTwice();
@@ -225,8 +226,12 @@ describe("Feed «Try again»", () => {
 		button.focus();
 		fireEvent.click(button);
 
-		expect(await screen.findByText(FEED_TEXT.retrying)).toBeInTheDocument();
-		expect(screen.getByRole("alert")).toHaveTextContent(FEED_TEXT.retrying);
+		expect(
+			await screen.findByText(LOAD_ERROR_TEXT.retrying),
+		).toBeInTheDocument();
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			LOAD_ERROR_TEXT.retrying,
+		);
 		expect(screen.queryByText(FEED_TEXT.errorBody)).not.toBeInTheDocument();
 		expect(button).toHaveAttribute("aria-disabled", "true");
 		expect(button).toHaveFocus();
@@ -254,7 +259,7 @@ describe("Feed «Try again»", () => {
 		const button = await retryButton();
 		button.focus();
 		fireEvent.click(button);
-		await screen.findByText(FEED_TEXT.retrying);
+		await screen.findByText(LOAD_ERROR_TEXT.retrying);
 		const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
 		elsewhere.focus();
 
@@ -294,7 +299,9 @@ describe("Feed «Try again»", () => {
 		act(() => onlineManager.setOnline(false));
 		fireEvent.click(button);
 		expect(await screen.findByText(OFFLINE_TEXT)).toBeInTheDocument();
-		expect(screen.queryByText(FEED_TEXT.retrying)).not.toBeInTheDocument();
+		expect(
+			screen.queryByText(LOAD_ERROR_TEXT.retrying),
+		).not.toBeInTheDocument();
 		expect(await retryButton()).toBe(button);
 		expect(button).toHaveAttribute("aria-disabled", "true");
 		expect(button).toHaveFocus();

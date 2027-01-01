@@ -8,8 +8,6 @@ export const ARTICLE_TEXT = {
 	original: "Open original",
 	discussion: "Discussion on Hacker News",
 	next: "Next stories",
-	retry: "Try again",
-	retrying: "Trying again…",
 	empty: "This story has no text we can show here.",
 	emptyHint: "Open the original to read it.",
 	/** Read after the picture's own text, in the link to it */

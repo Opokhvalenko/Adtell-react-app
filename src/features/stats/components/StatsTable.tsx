@@ -51,6 +51,8 @@ type Props = {
 	onResetFilters?: () => void;
 	/** «Try again» is on its way: the error row stays (with its focused button) and says so. */
 	retrying?: boolean;
+	/** That retry waits for the network and goes on by itself. */
+	paused?: boolean;
 	/** The shown rows are being replaced: new filters, another page or a background refetch. */
 	refreshing?: boolean;
 	/** The rows belong to an earlier request: Next and Previous wait. */
@@ -90,6 +92,7 @@ export function StatsTable({
 	onRetry,
 	onResetFilters,
 	retrying = false,
+	paused = false,
 	refreshing = false,
 	waiting = false,
 	turningPage = false,
@@ -165,6 +168,7 @@ export function StatsTable({
 				onRetry={onRetry}
 				onResetFilters={onResetFilters}
 				retrying={retrying}
+				paused={paused}
 			/>
 		) : null;
 

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
 import { PHONE_QUERY } from "@/lib/useMediaQuery";
 import { StatsRequestError } from "../api";
 import { useColumns } from "../hooks/useColumns";
@@ -314,14 +315,16 @@ describe("Stats rows on a phone", () => {
 		// A failed refetch keeps the old rows in `data`; they must not show under the error
 		rerender(<Rows data={old} error={failed} onRetry={onRetry} />);
 		expect(cards()).toHaveLength(0);
-		const button = within(screen.getByRole("alert")).getByRole("button", {
-			name: TABLE_TEXT.retry,
+		const button = screen.getByRole("button", {
+			name: LOAD_ERROR_TEXT.retry,
 		});
 		button.focus();
 		fireEvent.click(button);
 		expect(onRetry).toHaveBeenCalledTimes(1);
 		rerender(<Rows data={old} error={failed} onRetry={onRetry} retrying />);
-		expect(screen.getByRole("alert")).toHaveTextContent(TABLE_TEXT.retrying);
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			LOAD_ERROR_TEXT.retrying,
+		);
 		expect(button).toHaveFocus();
 		fireEvent.click(button);
 		expect(onRetry).toHaveBeenCalledTimes(1);

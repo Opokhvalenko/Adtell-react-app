@@ -167,13 +167,13 @@ test.describe("Stats chart", () => {
 		});
 		await open(page, api);
 		const failed = chart(page).getByRole("alert");
-		await expect(failed).toHaveText(/^The chart did not load\./);
+		await expect(failed).toHaveText(/^Part of the page did not load\./);
 		await expect(page.getByRole("cell", { name: "Bid won" })).toBeVisible();
 		const days = api.count(STATS_BY_DAY);
 		const before = asked;
 		await chart(page).getByRole("button", { name: "Try again" }).click();
 		await expect.poll(() => asked).toBeGreaterThan(before);
-		await expect(failed).toHaveText(/^The chart did not load\./);
+		await expect(failed).toHaveText(/^Part of the page did not load\./);
 		// The numbers are there: only the file is asked for again
 		expect(api.count(STATS_BY_DAY)).toBe(days);
 	});

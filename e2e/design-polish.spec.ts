@@ -137,7 +137,7 @@ const EDGE_PAGES: EdgePage[] = [
 		// A wrong shape is not retried, so the error shows at once
 		setup: (api) => api.set(FEED, { status: HTTP_OK, body: { items: null } }),
 		target: (main) =>
-			main.getByRole("heading", { level: 1, name: "Failed to load feed" }),
+			main.getByRole("heading", { level: 1, name: "Couldn’t load the news" }),
 	},
 	{
 		path: "/news/e2e-1",

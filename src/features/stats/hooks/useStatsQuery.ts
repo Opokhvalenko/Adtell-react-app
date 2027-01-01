@@ -61,6 +61,7 @@ export function useStatsQuery(q: StatsQuery, block: number) {
 		isLoading: query.isLoading || hidden,
 		error: query.error,
 		isFetching: query.isFetching,
+		isPaused: query.isPaused,
 		refetch: query.refetch,
 	};
 }

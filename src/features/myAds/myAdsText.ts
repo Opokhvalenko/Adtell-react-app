@@ -13,7 +13,6 @@ export const MY_ADS_TEXT = {
 	loading: "Loading your ads…",
 	emptyTitle: "You have no ads yet.",
 	emptyBody: "Create one and it will appear here.",
-	retry: "Try again",
 	columnAd: "Ad",
 	columnSize: "Size",
 	columnStatus: "Status",
@@ -55,10 +54,12 @@ export const DELETE_DIALOG_TEXT = {
 
 export const MY_ADS_ERROR_TEXT = {
 	session: "Your session has expired.",
-	sessionHint: "Sign in to see your ads.",
+	/** Shown in place of the list; the title above it is `loadTitle`. */
+	loadSession: "Your session has expired. Sign in to see your ads.",
 	busy: BUSY_TEXT,
 	loadFailed: "Couldn’t load your ads.",
-	loadFailedHint: "Check your connection and try again.",
+	loadTitle: "Couldn’t load your ads",
+	unavailable: "Your ads are temporarily unavailable.",
 	updateFailed: "Couldn’t update the ad. Try again.",
 	deleteFailed: "Couldn’t delete the ad. Try again.",
 	gone: "This ad no longer exists.",

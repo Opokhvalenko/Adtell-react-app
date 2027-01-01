@@ -51,6 +51,7 @@ export function useStatsDays(q: StatsQuery) {
 		error,
 		/** The numbers came, but not the code that draws them. */
 		notDrawn: hasRows && !days.error && bars.isError,
+		isPaused: days.isPaused || bars.isPaused,
 		isPending: !ready && error === null,
 		refetch: () => (days.error ? days.refetch() : bars.refetch()),
 	};

@@ -157,7 +157,7 @@ test("Home that fails to load after a page change has focus on its error title",
 	await page.goto("/about");
 	api.set("GET /api/feed", { status: 503, body: { error: "Asleep" } });
 	await openFromHeader(page, "News");
-	const failed = title(page, "Failed to load feed");
+	const failed = title(page, "Couldn’t load the news");
 	await expect(failed).toBeVisible();
 	await expect(failed).toBeFocused();
 });

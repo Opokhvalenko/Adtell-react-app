@@ -1,18 +1,17 @@
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { LoadError } from "@/components/LoadError";
 import { NAV_TEXT } from "@/components/nav/navText";
-import { Button, buttonClasses } from "@/components/ui/Button";
+import { buttonClasses } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { SignInAgain } from "@/features/auth/SignInAgain";
 import { isSessionExpired } from "@/lib/requestError";
 import { pageTitle, useDocumentTitle } from "@/lib/useDocumentTitle";
 import { PATHS } from "@/routes/paths";
-import { isRateLimited, myAdsErrorMessage } from "./api";
+import { isRateLimited } from "./api";
 import { AdRow } from "./components/AdRow";
 import { DeleteAdDialog } from "./components/DeleteAdDialog";
 import { NoticeText } from "./components/NoticeText";
-import { WAITING_CLASSES } from "./components/waiting";
 import { MY_ADS_ERROR_TEXT, MY_ADS_TEXT } from "./myAdsText";
 import { errorNotice, infoNotice, type Notice } from "./notice";
 import type { MyAd } from "./types";
@@ -54,43 +53,35 @@ function StateBox({ children }: { children: React.ReactNode }) {
 	);
 }
 
-/** The line under the load error: none for a rate limit, where only waiting helps. */
-function loadErrorHint(error: unknown): string | null {
-	if (isSessionExpired(error)) return MY_ADS_ERROR_TEXT.sessionHint;
-	if (isRateLimited(error)) return null;
-	return MY_ADS_ERROR_TEXT.loadFailedHint;
+function loadErrorMessage(error: unknown): string {
+	if (isSessionExpired(error)) return MY_ADS_ERROR_TEXT.loadSession;
+	if (isRateLimited(error)) return MY_ADS_ERROR_TEXT.busy;
+	return MY_ADS_ERROR_TEXT.unavailable;
 }
 
-function LoadError({
+function ListError({
 	error,
 	retrying,
+	paused,
 	onRetry,
 }: {
 	error: unknown;
 	retrying: boolean;
+	/** The retry waits for the network and goes on by itself. */
+	paused: boolean;
 	onRetry: () => void;
 }) {
-	const expired = isSessionExpired(error);
-	const hint = loadErrorHint(error);
 	return (
 		<StateBox>
-			<h2 className="mb-4 text-base font-semibold text-danger">
-				{myAdsErrorMessage(error, "load")}
-			</h2>
-			{hint && <p className="-mt-3 mb-4 text-sm text-muted">{hint}</p>}
-			{expired ? (
-				<SignInAgain />
-			) : (
-				<Button
-					aria-disabled={retrying || undefined}
-					className={WAITING_CLASSES}
-					onClick={() => {
-						if (!retrying) onRetry();
-					}}
-				>
-					{MY_ADS_TEXT.retry}
-				</Button>
-			)}
+			<LoadError
+				level={2}
+				title={MY_ADS_ERROR_TEXT.loadTitle}
+				message={loadErrorMessage(error)}
+				expired={isSessionExpired(error)}
+				retrying={retrying}
+				paused={paused}
+				onRetry={onRetry}
+			/>
 		</StateBox>
 	);
 }
@@ -212,9 +203,10 @@ export default function MyAdsPage() {
 	let body: React.ReactNode;
 	if (retryingAfter !== null && ads === undefined) {
 		body = (
-			<LoadError
+			<ListError
 				error={query.error ?? retryingAfter}
 				retrying
+				paused={query.isPaused}
 				onRetry={() => {}}
 			/>
 		);
@@ -222,9 +214,10 @@ export default function MyAdsPage() {
 		body = <LoadingList />;
 	} else if (ads === undefined) {
 		body = (
-			<LoadError
+			<ListError
 				error={query.error}
 				retrying={query.isFetching}
+				paused={query.isPaused}
 				onRetry={() => void retry()}
 			/>
 		);

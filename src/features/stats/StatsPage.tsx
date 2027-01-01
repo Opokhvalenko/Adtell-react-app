@@ -66,6 +66,7 @@ export default function StatsPage() {
 		tableRows,
 		error,
 		isFetching,
+		isPaused,
 		refetch,
 		waiting,
 		requestKey,
@@ -297,6 +298,7 @@ export default function StatsPage() {
 					onRetry={() => void retryStats()}
 					onResetFilters={rowsFiltered ? resetFilters : undefined}
 					retrying={retrying}
+					paused={isPaused}
 					refreshing={refreshing}
 					waiting={waiting}
 					turningPage={turningPage}

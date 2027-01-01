@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import {
 	act,
 	fireEvent,
@@ -17,7 +17,9 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
 import { NAV_TEXT } from "@/components/nav/navText";
+import { OFFLINE_TEXT } from "@/components/wakeUpText";
 import { readStatsView } from "@/features/stats/utils/statsView";
 import { queryClient } from "@/lib/query";
 import { BUSY_TEXT } from "@/lib/requestError";
@@ -177,12 +179,12 @@ describe("MyAdsPage — states", () => {
 		}
 		expect(
 			await screen.findByRole("heading", {
-				name: MY_ADS_ERROR_TEXT.loadFailed,
+				name: MY_ADS_ERROR_TEXT.loadTitle,
 			}),
 		).toBeVisible();
 		expect(screen.queryByText("db down")).toBeNull();
 
-		const retry = button(MY_ADS_TEXT.retry);
+		const retry = button(LOAD_ERROR_TEXT.retry);
 		retry.focus();
 		fireEvent.click(retry);
 		// While it retries the error box stays, so the focused button is not swapped away
@@ -202,26 +204,39 @@ describe("MyAdsPage — states", () => {
 		renderPage();
 		await server.answer("GET", MY_ADS_URL, json(HTTP_TOO_MANY, {}));
 		const retry = await screen.findByRole("button", {
-			name: MY_ADS_TEXT.retry,
+			name: LOAD_ERROR_TEXT.retry,
 		});
 		retry.focus();
 		fireEvent.click(retry);
 		await server.answer("GET", MY_ADS_URL, json(HTTP_TOO_MANY, {}));
 		await waitFor(() => expect(retry).not.toHaveAttribute("aria-disabled"));
 		expect(retry).toHaveFocus();
-		expect(screen.getByRole("heading", { name: BUSY_TEXT })).toBeVisible();
+		expect(screen.getByRole("alert")).toHaveTextContent(BUSY_TEXT);
+	});
+
+	it("a retry while offline says so and goes on when the network is back", async () => {
+		renderPage();
+		await server.answer("GET", MY_ADS_URL, json(HTTP_TOO_MANY, {}));
+		await screen.findByText(BUSY_TEXT);
+		try {
+			act(() => onlineManager.setOnline(false));
+			fireEvent.click(button(LOAD_ERROR_TEXT.retry));
+			expect(await screen.findByText(OFFLINE_TEXT)).toBeVisible();
+			expect(server.sent("GET", MY_ADS_URL)).toHaveLength(1);
+		} finally {
+			act(() => onlineManager.setOnline(true));
+		}
+		await waitFor(() => expect(server.sent("GET", MY_ADS_URL)).toHaveLength(2));
+		await server.answer("GET", MY_ADS_URL, json(HTTP_OK, { items: [UNICODE] }));
+		expect(await waitFor(() => nameOf(UNICODE))).toBeVisible();
 	});
 
 	it("429: the shared busy text, asked once (not retried)", async () => {
 		renderPage();
 		await server.answer("GET", MY_ADS_URL, json(HTTP_TOO_MANY, {}));
-		expect(
-			await screen.findByRole("heading", { name: BUSY_TEXT }),
-		).toBeVisible();
+		expect(await screen.findByRole("alert")).toHaveTextContent(BUSY_TEXT);
 		expect(server.sent("GET", MY_ADS_URL)).toHaveLength(1);
-		expect(button(MY_ADS_TEXT.retry)).toBeVisible();
-		// «Check your connection» would be wrong for a rate limit
-		expect(screen.queryByText(MY_ADS_ERROR_TEXT.loadFailedHint)).toBeNull();
+		expect(button(LOAD_ERROR_TEXT.retry)).toBeVisible();
 	});
 
 	it("401 after the refresh: «Your session has expired.» and Sign in, which ends the session here", async () => {
@@ -233,10 +248,10 @@ describe("MyAdsPage — states", () => {
 			json(HTTP_UNAUTHORIZED, {}),
 		);
 		expect(
-			await screen.findByRole("heading", { name: MY_ADS_ERROR_TEXT.session }),
+			await screen.findByText(MY_ADS_ERROR_TEXT.loadSession),
 		).toBeVisible();
 		expect(
-			screen.queryByRole("button", { name: MY_ADS_TEXT.retry }),
+			screen.queryByRole("button", { name: LOAD_ERROR_TEXT.retry }),
 		).toBeNull();
 
 		fireEvent.click(button(NAV_TEXT.signIn));
@@ -254,10 +269,10 @@ describe("MyAdsPage — states", () => {
 		renderPage();
 		expect(
 			await screen.findByRole("heading", {
-				name: MY_ADS_ERROR_TEXT.loadFailed,
+				name: MY_ADS_ERROR_TEXT.loadTitle,
 			}),
 		).toBeVisible();
-		expect(button(MY_ADS_TEXT.retry)).toBeEnabled();
+		expect(button(LOAD_ERROR_TEXT.retry)).toBeEnabled();
 		expect(screen.queryByRole("button", { name: NAV_TEXT.signIn })).toBeNull();
 		expect(localStorage.getItem(SESSION_HINT_KEY)).toBe("1");
 	});
@@ -714,7 +729,7 @@ describe("MyAdsPage — a reload that fails", () => {
 		await settle();
 		expect(screen.getByRole("table")).toBeVisible();
 		expect(
-			screen.queryByRole("heading", { name: MY_ADS_ERROR_TEXT.loadFailed }),
+			screen.queryByRole("heading", { name: MY_ADS_ERROR_TEXT.loadTitle }),
 		).toBeNull();
 		expect(liveRegion()).toHaveTextContent(MY_ADS_ERROR_TEXT.gone);
 		// …and says the reload failed, instead of staying silent

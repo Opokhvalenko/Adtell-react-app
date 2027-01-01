@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	onlineManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import {
 	act,
 	fireEvent,
@@ -9,7 +13,9 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOAD_ERROR_TEXT } from "@/components/loadErrorText";
 import { NAV_TEXT } from "@/components/nav/navText";
+import { OFFLINE_TEXT } from "@/components/wakeUpText";
 import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
 import { PHONE_QUERY } from "@/lib/useMediaQuery";
 import { useAuth } from "@/store/auth";
@@ -88,10 +94,12 @@ describe("StatsPage", () => {
 		const alert = await within(tableBody()).findByRole("alert");
 		expect(alert).toHaveTextContent(STATS_ERROR_TEXT.session);
 		expect(
-			within(alert).getByRole("button", { name: NAV_TEXT.signIn }),
+			within(tableBody()).getByRole("button", { name: NAV_TEXT.signIn }),
 		).toBeVisible();
 		expect(
-			within(alert).queryByRole("button", { name: TABLE_TEXT.retry }),
+			within(tableBody()).queryByRole("button", {
+				name: LOAD_ERROR_TEXT.retry,
+			}),
 		).toBeNull();
 		expect(screen.queryByText(/jwt expired/)).not.toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "CSV" })).toBeDisabled();
@@ -111,10 +119,10 @@ describe("StatsPage", () => {
 		const alert = await within(tableBody()).findByRole("alert");
 		expect(alert).toHaveTextContent(STATS_ERROR_TEXT.unavailable);
 		expect(
-			within(alert).getByRole("button", { name: TABLE_TEXT.retry }),
+			within(tableBody()).getByRole("button", { name: LOAD_ERROR_TEXT.retry }),
 		).toBeEnabled();
 		expect(
-			within(alert).queryByRole("button", { name: NAV_TEXT.signIn }),
+			within(tableBody()).queryByRole("button", { name: NAV_TEXT.signIn }),
 		).toBeNull();
 	});
 
@@ -134,8 +142,10 @@ describe("StatsPage", () => {
 				]),
 			);
 		renderPage();
-		const alert = await within(tableBody()).findByRole("alert");
-		fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+		await within(tableBody()).findByRole("alert");
+		fireEvent.click(
+			within(tableBody()).getByRole("button", { name: "Try again" }),
+		);
 		expect(await within(tableBody()).findByText("No bid")).toBeVisible();
 		expect(mockFetch).toHaveBeenCalledTimes(2);
 	});
@@ -387,8 +397,10 @@ const title = () => screen.getByRole("heading", { name: "Statistics" });
 
 /** Shows the first-load error and presses «Try again» with focus on it, as a keyboard user does. */
 async function pressTryAgain(): Promise<HTMLElement> {
-	const alert = await within(tableBody()).findByRole("alert");
-	const button = within(alert).getByRole("button", { name: TABLE_TEXT.retry });
+	await within(tableBody()).findByRole("alert");
+	const button = within(tableBody()).getByRole("button", {
+		name: LOAD_ERROR_TEXT.retry,
+	});
 	button.focus();
 	fireEvent.click(button);
 	return button;
@@ -402,6 +414,23 @@ describe("StatsPage retry and refresh", () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
+	it("a retry while offline says so and goes on when the network is back", async () => {
+		mockFetch
+			.mockResolvedValueOnce(jsonResponse(HTTP_BAD_REQUEST, {}))
+			.mockResolvedValueOnce(ROWS_OK());
+		renderPage();
+		await within(tableBody()).findByRole("alert");
+		try {
+			act(() => onlineManager.setOnline(false));
+			await pressTryAgain();
+			expect(await within(tableBody()).findByText(OFFLINE_TEXT)).toBeVisible();
+		} finally {
+			act(() => onlineManager.setOnline(true));
+		}
+		await waitFor(() => expect(title()).toHaveFocus());
+		expect(within(tableBody()).queryByRole("alert")).toBeNull();
+	});
+
 	it("keeps the error row and its focused button while a first-load retry runs", async () => {
 		const retry = heldResponse();
 		mockFetch
@@ -411,7 +440,9 @@ describe("StatsPage retry and refresh", () => {
 		const button = await pressTryAgain();
 
 		const alert = await within(tableBody()).findByRole("alert");
-		await waitFor(() => expect(alert).toHaveTextContent(TABLE_TEXT.retrying));
+		await waitFor(() =>
+			expect(alert).toHaveTextContent(LOAD_ERROR_TEXT.retrying),
+		);
 		expect(within(tableBody()).queryByText(TABLE_TEXT.loading)).toBeNull();
 		expect(button).toBeInTheDocument();
 		expect(button).toHaveFocus();
@@ -438,7 +469,7 @@ describe("StatsPage retry and refresh", () => {
 			.mockReturnValueOnce(retry.promise);
 		renderPage();
 		const button = await pressTryAgain();
-		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		await within(tableBody()).findByText(LOAD_ERROR_TEXT.retrying);
 
 		await retry.send(jsonResponse(HTTP_BAD_REQUEST, {}));
 		const alert = within(tableBody()).getByRole("alert");
@@ -459,7 +490,7 @@ describe("StatsPage retry and refresh", () => {
 			.mockResolvedValue(jsonResponse(HTTP_UNAUTHORIZED, {}));
 		renderPage();
 		const button = await pressTryAgain();
-		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		await within(tableBody()).findByText(LOAD_ERROR_TEXT.retrying);
 
 		await retry.send(jsonResponse(HTTP_UNAUTHORIZED, {}));
 		const alert = within(tableBody()).getByRole("alert");
@@ -478,7 +509,7 @@ describe("StatsPage retry and refresh", () => {
 			.mockReturnValueOnce(retry.promise);
 		renderPage();
 		await pressTryAgain();
-		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		await within(tableBody()).findByText(LOAD_ERROR_TEXT.retrying);
 		const elsewhere = chip("Event");
 		elsewhere.focus();
 
@@ -496,21 +527,25 @@ describe("StatsPage retry and refresh", () => {
 			.mockReturnValueOnce(newRange.promise);
 		renderPage();
 		await pressTryAgain();
-		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		await within(tableBody()).findByText(LOAD_ERROR_TEXT.retrying);
 
 		fireEvent.click(screen.getByRole("button", { name: /Dates \(UTC\)/ }));
 		fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
 		expect(
 			await within(tableBody()).findByText(TABLE_TEXT.loading),
 		).toBeVisible();
-		expect(within(tableBody()).queryByText(TABLE_TEXT.retrying)).toBeNull();
+		expect(
+			within(tableBody()).queryByText(LOAD_ERROR_TEXT.retrying),
+		).toBeNull();
 
 		// The new range answers first; the old retry settling after it must not move focus
 		await newRange.send(ROWS_OK());
 		expect(await within(tableBody()).findByText("No bid")).toBeVisible();
 		await retry.send(ROWS_OK());
 		expect(title()).not.toHaveFocus();
-		expect(within(tableBody()).queryByText(TABLE_TEXT.retrying)).toBeNull();
+		expect(
+			within(tableBody()).queryByText(LOAD_ERROR_TEXT.retrying),
+		).toBeNull();
 	});
 
 	it("retries an error that came after rows were shown", async () => {
@@ -527,7 +562,7 @@ describe("StatsPage retry and refresh", () => {
 		});
 
 		const button = await pressTryAgain();
-		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		await within(tableBody()).findByText(LOAD_ERROR_TEXT.retrying);
 		expect(button).toHaveFocus();
 		expect(button).toHaveAttribute("aria-disabled", "true");
 		// Here the query keeps its error while fetching, so a missing error cannot stop a restart:
@@ -652,7 +687,7 @@ describe("StatsPage retry and refresh", () => {
 			.mockResolvedValueOnce(ROWS_OK());
 		renderPage();
 		await pressTryAgain();
-		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		await within(tableBody()).findByText(LOAD_ERROR_TEXT.retrying);
 
 		fireEvent.click(chip("Adapter"));
 		// Still the retry until the debounce ends: no «Updating…» over the error row
@@ -662,12 +697,16 @@ describe("StatsPage retry and refresh", () => {
 			AFTER_DEBOUNCE,
 		);
 		expect(lastGroupBy()).not.toContain("adapter");
-		expect(within(tableBody()).queryByText(TABLE_TEXT.retrying)).toBeNull();
+		expect(
+			within(tableBody()).queryByText(LOAD_ERROR_TEXT.retrying),
+		).toBeNull();
 
 		// The old retry settling later must not move focus
 		await retry.send(ROWS_OK());
 		expect(title()).not.toHaveFocus();
-		expect(within(tableBody()).queryByText(TABLE_TEXT.retrying)).toBeNull();
+		expect(
+			within(tableBody()).queryByText(LOAD_ERROR_TEXT.retrying),
+		).toBeNull();
 	});
 
 	it("shows «No data» and focuses the title when the retry finds an empty range", async () => {
@@ -677,7 +716,7 @@ describe("StatsPage retry and refresh", () => {
 			.mockReturnValueOnce(retry.promise);
 		renderPage();
 		await pressTryAgain();
-		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		await within(tableBody()).findByText(LOAD_ERROR_TEXT.retrying);
 
 		await retry.send(rowsResponse([]));
 		expect(
@@ -884,7 +923,7 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 		expect(tile("Bids")).toHaveTextContent("—");
 
 		const button = await pressTryAgain();
-		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		await within(tableBody()).findByText(LOAD_ERROR_TEXT.retrying);
 		// The rows from before the error are still in memory; they must not come back meanwhile
 		expect(button).toBeInTheDocument();
 		expect(button).toHaveFocus();
@@ -975,7 +1014,7 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 		const retry = heldResponse();
 		mockFetch.mockReturnValueOnce(retry.promise);
 		await pressTryAgain();
-		await within(tableBody()).findByText(TABLE_TEXT.retrying);
+		await within(tableBody()).findByText(LOAD_ERROR_TEXT.retrying);
 		expect(screen.queryByText(UPDATING_TEXT)).toBeNull();
 		await retry.send(jsonResponse(HTTP_OK, statsAnswer(rows, 2)));
 		await rangeLabel("1,001–1,001 of 1,001");

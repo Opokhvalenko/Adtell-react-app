@@ -1,6 +1,5 @@
 import { useId, useMemo } from "react";
-import { Button } from "@/components/ui/Button";
-import { SignInAgain } from "@/features/auth/SignInAgain";
+import { LoadError } from "@/components/LoadError";
 import { cn } from "@/lib/cn";
 import { formatAbsoluteDate, formatDayMonth } from "@/lib/format";
 import { isSessionExpired } from "@/lib/requestError";
@@ -107,10 +106,15 @@ export function StatsChart({ from, to, filters, allDeleted }: Props) {
 	function body() {
 		if (showError)
 			return (
-				<ChartError
-					error={error}
-					notDrawn={query.notDrawn}
+				<LoadError
+					level={3}
+					title={CHART_TEXT.errorTitle}
+					message={
+						query.notDrawn ? CHART_TEXT.notLoaded : statsErrorMessage(error)
+					}
+					expired={isSessionExpired(error)}
 					retrying={retrying}
+					paused={query.isPaused}
 					onRetry={retry}
 				/>
 			);
@@ -152,39 +156,5 @@ export function StatsChart({ from, to, filters, allDeleted }: Props) {
 			</div>
 			{body()}
 		</section>
-	);
-}
-
-function ChartError({
-	error,
-	notDrawn,
-	retrying,
-	onRetry,
-}: {
-	error: unknown;
-	notDrawn: boolean;
-	retrying: boolean;
-	onRetry: () => void;
-}) {
-	const message = notDrawn ? CHART_TEXT.notLoaded : statsErrorMessage(error);
-	return (
-		<div className="flex flex-wrap items-center gap-3 text-sm">
-			<span role="alert" className={retrying ? "text-muted" : "text-danger"}>
-				{retrying ? CHART_TEXT.retrying : message}
-			</span>
-			{!retrying && isSessionExpired(error) ? (
-				<SignInAgain />
-			) : (
-				<Button
-					size="sm"
-					aria-disabled={retrying || undefined}
-					onClick={() => {
-						if (!retrying) onRetry();
-					}}
-				>
-					{CHART_TEXT.retry}
-				</Button>
-			)}
-		</div>
 	);
 }

@@ -72,7 +72,10 @@ test.describe("news feed", () => {
 		const main = page.getByRole("main");
 
 		await expect(
-			main.getByRole("heading", { name: "Failed to load feed", exact: true }),
+			main.getByRole("heading", {
+				name: "Couldn’t load the news",
+				exact: true,
+			}),
 		).toBeVisible();
 		await expect(main.getByText("boom")).toHaveCount(0);
 		// One automatic retry before the error is shown

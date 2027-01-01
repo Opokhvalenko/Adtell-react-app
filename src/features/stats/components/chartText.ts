@@ -20,11 +20,10 @@ export const CHART_TEXT = {
 	priceChart: `${METRICS.cpmAvg.label} by day`,
 	loading: "Loading the chart…",
 	empty: "No events in this range",
-	retry: "Try again",
-	retrying: "Trying again…",
+	errorTitle: "Couldn’t load the chart",
 	/** The drawing code did not load, for example after a new version of the site. */
 	notLoaded:
-		"The chart did not load. If trying again does not help, reload the page.",
+		"Part of the page did not load. If trying again does not help, reload it.",
 	/** The backend sent as many rows as it can; the oldest days come first. */
 	incomplete:
 		"Too many events for one chart: the last days may be missing. Choose fewer days.",

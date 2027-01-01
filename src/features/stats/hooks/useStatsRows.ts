@@ -38,7 +38,7 @@ export function useStatsRows(q: StatsQuery) {
 	const wanted = sameFilters ? openIndex : 0;
 	const block = blockOf(wanted, pageSize);
 
-	const { data, waiting, isLoading, error, isFetching, refetch } =
+	const { data, waiting, isLoading, error, isFetching, isPaused, refetch } =
 		useStatsQuery(q, block);
 
 	const requestKey = `${filtersKey}|${block}`;
@@ -73,6 +73,8 @@ export function useStatsRows(q: StatsQuery) {
 		isLoading,
 		error,
 		isFetching,
+		/** The request waits for the network. */
+		isPaused,
 		refetch,
 		/** The request on screen or on its way; a retry and its messages belong to it. */
 		requestKey,
