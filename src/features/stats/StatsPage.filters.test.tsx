@@ -14,9 +14,9 @@ import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
 import { stubDownload } from "@/test/stubDownload";
 import { EXPORT_NOTICE } from "./components/exportText";
 import { FILTER_TEXT } from "./components/filterText";
-import { TILE_TEXT } from "./components/MetricTiles";
 import { PAGER_TEXT } from "./components/TablePager";
 import { TABLE_TEXT } from "./components/tableText";
+import { TILE_TEXT } from "./components/tileText";
 import { GROUP_HEADERS } from "./constants/eventNames";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
@@ -172,7 +172,7 @@ describe("StatsPage filters by value", () => {
 		expect(csvButton()).toBeEnabled();
 	});
 
-	it("no matching rows: the table, tiles and chart say why; the table resets the filters", async () => {
+	it("no matching rows: the table, cards and chart say why; the table resets the filters", async () => {
 		await openPage();
 		typeAndLeave(FILTER_TEXT.creativeId, "nothing");
 		const table = screen.getByRole("region", { name: TABLE_TEXT.frame });
@@ -180,15 +180,14 @@ describe("StatsPage filters by value", () => {
 			await within(table).findByText(FILTER_TEXT.noMatch, { exact: false }),
 		).toBeVisible();
 		expect(screen.queryByText(TABLE_TEXT.empty)).toBeNull();
-		// The table, four tiles and the chart
+		// The table, five cards and the chart
 		await waitFor(() =>
-			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(6),
+			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(7),
 		);
-		const events = screen.getByRole("button", {
-			name: /^Events/,
-			pressed: true,
-		});
-		expect(within(events).getByText("0")).toBeVisible();
+		const cards = screen.getByRole("list", { name: TILE_TEXT.list });
+		expect(within(cards).getByText("Wins").parentElement).toHaveTextContent(
+			/^Wins0/,
+		);
 
 		// A wrong price typed meanwhile is not in the view, and goes too
 		typeAndLeave(CPM_FIELD_LABELS.from, "abc");
@@ -207,7 +206,7 @@ describe("StatsPage filters by value", () => {
 	it("until the rows without filters come, the empty answer keeps its true words", async () => {
 		renderPage("?creativeId=nothing");
 		await waitFor(() =>
-			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(6),
+			expect(screen.getAllByText(FILTER_TEXT.noMatch)).toHaveLength(7),
 		);
 		const release = holdAnswers();
 		typeAndLeave(FILTER_TEXT.creativeId, "");

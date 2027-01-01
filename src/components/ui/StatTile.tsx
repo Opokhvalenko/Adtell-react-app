@@ -1,55 +1,45 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-/** The tile frame; a clickable tile (Stats) adds its own state colours and focus ring. */
-export const STAT_TILE_FRAME =
-	"min-w-0 rounded-card border p-3 text-left sm:p-4";
-
-/** The frame colours of a tile that only shows a number. */
-const READ_ONLY = "border-border bg-surface";
-
-type StatTileTextProps = {
+type StatTileProps = {
 	label: string;
 	/** The number as text, or a placeholder while it loads */
 	value: ReactNode;
 	/** Why the value is 0 or a dash, so an empty range does not read as an error */
 	hint?: string | null;
+	/** Keeps a line for a hint that may come later, so it does not move what stands below. */
+	keepHintLine?: boolean;
+	/** `li` when the tiles form a list */
+	as?: "div" | "li";
 };
 
-/** Label, number and hint: the inside of every number tile (Stats switches, Advertise audience). */
-export function StatTileText({ label, value, hint }: StatTileTextProps) {
+/** A number tile (Stats totals, Advertise audience): label, number, hint. It is not a control. */
+export function StatTile({
+	label,
+	value,
+	hint,
+	keepHintLine = false,
+	as: Tag = "div",
+}: StatTileProps) {
 	return (
-		<>
+		<Tag className="min-w-0 rounded-card border border-border bg-surface p-3 text-left sm:p-4">
 			<span className="block truncate text-xs font-medium text-muted">
 				{label}
 			</span>
 			<span className="mt-1 block truncate text-lg font-semibold tabular-nums text-fg sm:text-2xl">
 				{value}
 			</span>
-			{hint && (
+			{(hint || keepHintLine) && (
 				// Wraps on a 375 px phone instead of cutting the explanation off
-				<span className="mt-1 line-clamp-3 text-xs text-muted">{hint}</span>
+				<span
+					className={cn(
+						"mt-1 line-clamp-3 text-xs text-muted",
+						keepHintLine && "min-h-4",
+					)}
+				>
+					{hint}
+				</span>
 			)}
-		</>
-	);
-}
-
-type StatTileProps = StatTileTextProps & {
-	/** `li` when the tiles form a list */
-	as?: "div" | "li";
-	children?: ReactNode;
-};
-
-/** A number tile that is not a control. */
-export function StatTile({
-	as: Tag = "div",
-	children,
-	...text
-}: StatTileProps) {
-	return (
-		<Tag className={cn(STAT_TILE_FRAME, READ_ONLY)}>
-			<StatTileText {...text} />
-			{children}
 		</Tag>
 	);
 }

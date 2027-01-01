@@ -11,7 +11,7 @@ type Props = {
 	onBlur?: (e: FocusEvent) => void;
 };
 
-/** «Reset filters»: under the fields, and in the table when nothing matches them. */
+/** «Reset filters»: under the fields, above the cards, and in the table when nothing matches them. */
 export function ResetFilters(props: Props) {
 	const { onReset, className, ref, onFocus, onBlur } = props;
 	return (

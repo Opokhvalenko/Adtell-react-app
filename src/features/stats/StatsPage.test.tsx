@@ -14,9 +14,9 @@ import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswer, statsAnswerFor } from "@/test/statsAnswer";
 import { STATS_ERROR_TEXT } from "./api";
-import { TILE_TEXT } from "./components/MetricTiles";
 import { PAGER_TEXT } from "./components/TablePager";
 import { TABLE_TEXT } from "./components/tableText";
+import { TILE_TEXT } from "./components/tileText";
 import { UPDATING_TEXT } from "./components/UpdatingSign";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
@@ -177,7 +177,7 @@ describe("StatsPage", () => {
 		// Same-origin endpoint with the default grouping and every metric
 		const [url] = mockFetch.mock.calls[0];
 		expect(String(url)).toMatch(
-			/^\/api\/analytics\/stats\?.*groupBy=day%2Cevent%2Cadapter&metrics=count%2Cwins%2CcpmAvg&page=1&pageSize=1000$/,
+			/^\/api\/analytics\/stats\?.*groupBy=day%2Cevent%2Cadapter&metrics=count%2Cbids%2Cwins%2CcpmAvg&page=1&pageSize=1000$/,
 		);
 	});
 });
@@ -592,7 +592,7 @@ describe("StatsPage retry and refresh", () => {
 		act(() => {
 			void client.refetchQueries({ queryKey: ["stats"] });
 		});
-		const sign = await screen.findByText(UPDATING_TEXT);
+		const sign = await findControlsSign();
 		expect(sign).toBeVisible();
 		// Above the rows, where they change; the table footer can be below the fold
 		expect(
@@ -626,7 +626,7 @@ describe("StatsPage retry and refresh", () => {
 		});
 		try {
 			fireEvent.click(chip("Adapter"));
-			expect(screen.getByText(UPDATING_TEXT)).toBeVisible();
+			expect(controlsSign()).toBeVisible();
 			// The new grouping arrives: no Adapter column, its rows shown, the sign gone
 			await waitFor(() => {
 				expect(lastGroupBy()).not.toContain("adapter");
@@ -705,19 +705,25 @@ describe("StatsPage retry and refresh", () => {
 
 const csvButton = () => screen.getByRole("button", { name: "CSV" });
 const noticeLine = () => document.querySelector("output");
-const tile = (label: RegExp) =>
-	within(screen.getByRole("group", { name: TILE_TEXT.group })).getByRole(
-		"button",
-		{ name: label },
+/** «Updating…» stands above the cards and under Group by; this is the lower one. */
+const controlsSign = () =>
+	within(screen.getByRole("group", { name: "Group by" })).getByText(
+		UPDATING_TEXT,
 	);
+const findControlsSign = () => waitFor(controlsSign);
+/** A card: its label and number. */
+const tile = (label: string) =>
+	within(screen.getByRole("list", { name: TILE_TEXT.list })).getByText(label)
+		.parentElement;
 
-/** `count` rows, each with its own number in Events and in Creative ID, asked by block. */
+/** `count` rows, each with its own number in Events, in Bids and in Adapter, asked by block. */
 function manyRows(count: number): StatRow[] {
 	return Array.from({ length: count }, (_, i) => ({
 		day: "2026-12-08",
 		event: "noBid",
 		adapter: `row-${i + 1}`,
 		count: i + 1,
+		bids: i + 1,
 		wins: 0,
 		cpmAvg: null,
 	}));
@@ -792,10 +798,10 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 		]);
 	});
 
-	it("the tiles count all rows, not the loaded thousand", async () => {
+	it("the cards count all rows, not the loaded thousand", async () => {
 		await openBy500(manyRows(1001));
 		// 1 + 2 + … + 1001
-		expect(tile(/^Events/)).toHaveTextContent("501,501");
+		expect(tile("Bids")).toHaveTextContent("501,501");
 	});
 
 	it("keeps the old rows, their label and the focus on Next until the new thousand comes", async () => {
@@ -849,7 +855,7 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 		mockFetch.mockReturnValueOnce(newRange.promise);
 		pickRange("Last 7 days");
 
-		const sign = await screen.findByText(UPDATING_TEXT);
+		const sign = await findControlsSign();
 		expect(
 			sign.compareDocumentPosition(frame()) & Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBeTruthy();
@@ -874,14 +880,14 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 			AFTER_DEBOUNCE,
 		);
 		expect(within(tableBody()).queryByText("Bid won")).toBeNull();
-		expect(tile(/^Events/)).toHaveTextContent("—");
+		expect(tile("Bids")).toHaveTextContent("—");
 
 		const button = await pressTryAgain();
 		await within(tableBody()).findByText(TABLE_TEXT.retrying);
 		// The rows from before the error are still in memory; they must not come back meanwhile
 		expect(button).toBeInTheDocument();
 		expect(button).toHaveFocus();
-		expect(tile(/^Events/)).toHaveTextContent("—");
+		expect(tile("Bids")).toHaveTextContent("—");
 		expect(headerNames().some((h) => h.startsWith("Adapter"))).toBe(false);
 
 		await retry.send(
@@ -947,7 +953,7 @@ describe("StatsPage paging over blocks of 1,000 rows", () => {
 		expect(
 			await within(tableBody()).findByText(TABLE_TEXT.loading),
 		).toBeVisible();
-		expect(tile(/^Events/)).toHaveTextContent("—");
+		expect(tile("Bids")).toHaveTextContent("—");
 		await held.send(rowsResponse(manyRows(2)));
 		await rangeLabel("1–2 of 2");
 	});
@@ -1068,6 +1074,7 @@ describe("StatsPage slices", () => {
 			expect(headerNames()).toEqual([
 				"CPM, USD",
 				"Events",
+				"Bids",
 				"Wins",
 				"eCPM, USD",
 				"Revenue, USD",
@@ -1077,6 +1084,6 @@ describe("StatsPage slices", () => {
 			within(tableBody())
 				.getAllByRole("cell")
 				.map((c) => c.textContent),
-		).toEqual(["2.60", "7", "7", "2.60", "0.018"]);
+		).toEqual(["2.60", "7", "7", "7", "2.60", "0.018"]);
 	});
 });

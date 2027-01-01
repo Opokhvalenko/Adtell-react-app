@@ -4,6 +4,10 @@ import { SUMMARY_WINDOW_DAYS } from "@/config/analytics";
 export const WHO_SEES_ADS =
 	"The site owner's ads are shown to everyone. Any other ad is shown only in the account that created it, while signed in.";
 
+/** Under the numbers of Advertise and Stats: 2,986 wins of 1,394 auctions look like a mistake without it. */
+export const WINS_NOTE =
+	"One auction fills several ad slots, so there can be more wins than auctions.";
+
 /** Every visible text of the Advertise page. */
 export const ADVERTISE_TEXT = {
 	eyebrow: "For advertisers",
@@ -20,9 +24,6 @@ export const ADVERTISE_TEXT = {
 	auctions: "Auctions",
 	bids: "Bids",
 	wins: "Wins",
-	/** Under the numbers: 2,986 wins of 1,394 auctions look like a mistake without it. */
-	winsNote:
-		"One auction fills several ad slots, so there can be more wins than auctions.",
 	loading: "Loading audience numbers",
 	emptyTitle: "New site",
 	emptyText: "Numbers appear after the first auctions.",

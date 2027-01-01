@@ -17,6 +17,11 @@ export const METRICS: Record<MetricKey, Metric> = {
 		fmt: (n) => formatFullCount(n ?? 0),
 		short: formatCount,
 	},
+	bids: {
+		label: "Bids",
+		fmt: (n) => (n == null ? "—" : formatFullCount(n)),
+		short: formatCount,
+	},
 	wins: {
 		label: "Wins",
 		fmt: (n) => formatFullCount(n ?? 0),

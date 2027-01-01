@@ -11,8 +11,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
-import { GROUP_TEXT } from "./components/Controls";
-import { TILE_TEXT } from "./components/MetricTiles";
+import { COLUMNS_TEXT, GROUP_TEXT } from "./components/Controls";
 import { PAGER_TEXT } from "./components/TablePager";
 import { TABLE_TEXT } from "./components/tableText";
 import StatsPage from "./StatsPage";
@@ -236,10 +235,9 @@ describe("Stats: new results are announced", () => {
 		fireEvent.click(pager(PAGER_TEXT.previous));
 		await saysAfterChoice("Rows 1–25 of 30.");
 		fireEvent.click(
-			within(screen.getByRole("group", { name: TILE_TEXT.group })).getByRole(
-				"button",
-				{ name: /^Events/ },
-			),
+			within(
+				screen.getByRole("group", { name: COLUMNS_TEXT.legend }),
+			).getByRole("button", { name: /^Events/ }),
 		);
 		await act(async () => {});
 		expect(said).toEqual(["Rows 26–30 of 30.", "Rows 1–25 of 30."]);

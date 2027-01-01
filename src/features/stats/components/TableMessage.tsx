@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { isSessionExpired } from "@/lib/requestError";
 import { useAuth } from "@/store/auth";
 import { statsErrorMessage } from "../api";
-import { RETENTION_TEXT } from "./Controls";
+import { RETENTION_TEXT } from "./DatesChoice";
 import { FILTER_TEXT } from "./filterText";
 import { ResetFilters } from "./ResetFilters";
 import { TABLE_TEXT } from "./tableText";

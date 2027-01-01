@@ -49,7 +49,7 @@ for (const width of [320, 375, 640, 768, 1024, 1280, 1440]) {
 		await expect(frame(page).getByText("Boots")).toBeVisible();
 		await expect(frame(page).getByText(OWN)).toBeVisible();
 
-		const tiles = page.getByRole("group", { name: "Metrics in the table" });
+		const tiles = page.getByRole("list", { name: "Totals" });
 		await expect(tiles.getByText("999,998", { exact: true })).toBeVisible();
 		await page.evaluate(() => document.fonts.ready);
 		expect(

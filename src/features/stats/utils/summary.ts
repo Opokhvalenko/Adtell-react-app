@@ -13,7 +13,7 @@ export function pageRangeLabel(
 	return `${formatFullCount(start)}–${formatFullCount(end)} of ${formatFullCount(total)}`;
 }
 
-/** Switches one metric and keeps the table columns in the same order as the tiles. */
+/** Switches one metric and keeps the table columns in their one order. */
 export function toggleMetricKey(
 	selected: MetricKey[],
 	key: MetricKey,

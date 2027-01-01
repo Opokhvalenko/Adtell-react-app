@@ -11,11 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
 import { STATS_ERROR_TEXT } from "./api";
-import { RETENTION_TEXT } from "./components/Controls";
 import { CHART_TEXT } from "./components/chartText";
+import { RETENTION_TEXT } from "./components/DatesChoice";
 import { FILTER_TEXT } from "./components/filterText";
-import { TILE_TEXT } from "./components/MetricTiles";
 import { TABLE_TEXT } from "./components/tableText";
+import { TILE_TEXT } from "./components/tileText";
 import StatsPage from "./StatsPage";
 import type { StatRow } from "./types";
 import { addDays, utcToday } from "./utils/dates";
@@ -101,11 +101,13 @@ describe("StatsPage chart", () => {
 		expect(now).toContain("Events 30, Wins 0, eCPM, USD —");
 	});
 
-	it("asks by day for all metrics; Group by and the tiles do not ask again", async () => {
+	it("asks by day for all metrics; Group by and Columns do not ask again", async () => {
 		openPage();
 		await waitFor(() => expect(dayTexts()).toHaveLength(3));
 		const [asked] = dayRequests();
-		expect(asked.searchParams.get("groupBy")).toBe("day");
+		// By event too: the auctions are counted from the same rows
+		expect(asked.searchParams.get("groupBy")).toBe("day,event");
+		expect(asked.searchParams.get("limit")).toBe("1000");
 		expect(asked.searchParams.get("metrics")).toBe("count,wins,cpmAvg");
 
 		fireEvent.click(
@@ -273,6 +275,6 @@ describe("StatsPage with every date already deleted", () => {
 		expect(within(chart()).getByText(RETENTION_TEXT.deleted)).toBeVisible();
 		expect(screen.queryByText(TABLE_TEXT.empty)).toBeNull();
 		expect(screen.queryByText(CHART_TEXT.empty)).toBeNull();
-		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(4);
+		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(5);
 	});
 });

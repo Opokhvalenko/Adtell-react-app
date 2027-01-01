@@ -58,7 +58,7 @@ const cellsOf = (index: number) =>
 		.getAllByRole("row")
 		.slice(1)
 		.map((row) => within(row).getAllByRole("cell")[index].textContent);
-const REVENUE_COLUMN = 4;
+const REVENUE_COLUMN = 5;
 
 beforeEach(() => {
 	queryClient.clear();
@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 describe("Stats: revenue", () => {
-	it("stands in every row and in a tile with the total", async () => {
+	it("stands in every row and in a card with the total", async () => {
 		renderPage();
 		await screen.findByText("ad-1");
 		expect(cellsOf(REVENUE_COLUMN)).toEqual(["1.000", "0.000", "3.000"]);

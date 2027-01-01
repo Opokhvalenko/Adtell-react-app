@@ -12,9 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYTICS_SAVED_VIEWS } from "@/config/analytics";
 import { useAuth } from "@/store/auth";
 import { isDayRequest, statsAnswerFor } from "@/test/statsAnswer";
-import { GROUP_TEXT, RETENTION_TEXT } from "./components/Controls";
+import { COLUMNS_TEXT, GROUP_TEXT } from "./components/Controls";
+import { RETENTION_TEXT } from "./components/DatesChoice";
 import { FILTER_TEXT } from "./components/filterText";
-import { TILE_TEXT } from "./components/MetricTiles";
+import { TILE_TEXT } from "./components/tileText";
 import StatsPage from "./StatsPage";
 import { CPM_FIELD_LABELS, CPM_FILTER_TEXT } from "./utils/cpmFilter";
 import { addDays, utcToday } from "./utils/dates";
@@ -66,14 +67,18 @@ function typeAndLeave(name: string, value: string): void {
 	fireEvent.change(field(name), { target: { value } });
 	fireEvent.blur(field(name));
 }
-/** A Group by button or a metric tile; the table header has sort buttons of the same names. */
+/** A Group by or a Columns button; the table header has sort buttons of the same names. */
 const toggle = (group: string, name: string | RegExp) =>
 	within(screen.getByRole("group", { name: group })).getByRole("button", {
 		name,
 	});
+/** The last one: another stands above the cards while a filter is applied. */
+const resetUnderFields = () =>
+	screen.getAllByRole("button", { name: FILTER_TEXT.reset }).at(-1) ??
+	document.body;
 const isGroupedBy = (name: string) =>
 	toggle(GROUP_TEXT.legend, name).getAttribute("aria-pressed") === "true";
-const tile = (name: RegExp) => toggle(TILE_TEXT.group, name);
+const column = (name: RegExp) => toggle(COLUMNS_TEXT.legend, name);
 
 describe("StatsPage view in the address", () => {
 	beforeEach(() => {
@@ -99,8 +104,8 @@ describe("StatsPage view in the address", () => {
 		expect(field(CPM_FIELD_LABELS.from)).toHaveValue("1.5");
 		expect(isGroupedBy("Creative ID")).toBe(true);
 		expect(isGroupedBy("Day")).toBe(false);
-		expect(tile(/^Events/)).toHaveAttribute("aria-pressed", "false");
-		expect(tile(/^Wins/)).toHaveAttribute("aria-pressed", "true");
+		expect(column(/^Events/)).toHaveAttribute("aria-pressed", "false");
+		expect(column(/^Wins/)).toHaveAttribute("aria-pressed", "true");
 		expect(Object.fromEntries(rowRequests()[0].searchParams)).toMatchObject({
 			from: "2026-12-10",
 			to: "2026-12-11",
@@ -116,18 +121,18 @@ describe("StatsPage view in the address", () => {
 		choose(FILTER_TEXT.adapter, "adtell");
 		typeAndLeave(CPM_FIELD_LABELS.from, "2");
 		fireEvent.click(toggle(GROUP_TEXT.legend, "Creative ID"));
-		fireEvent.click(tile(/^Events/));
+		fireEvent.click(column(/^Events/));
 		expect(paramsOf(router)).toEqual({
 			from: addDays(utcToday(), -2),
 			to: utcToday(),
 			groupBy: "day,event,adapter,creativeId",
-			metrics: "wins,cpmAvg",
+			metrics: "bids,wins,cpmAvg",
 			adapter: "adtell",
 			cpmMin: "2",
 		});
 
 		await goBack(router);
-		expect(tile(/^Events/)).toHaveAttribute("aria-pressed", "true");
+		expect(column(/^Events/)).toHaveAttribute("aria-pressed", "true");
 		await goBack(router);
 		expect(isGroupedBy("Creative ID")).toBe(false);
 		await goBack(router);
@@ -176,7 +181,7 @@ describe("StatsPage view in the address", () => {
 			"?from=2026-12-10&to=2026-12-11&groupBy=hour&event=bidWon&adapter=adtell&creativeId=x1&cpmMin=1&cpmMax=2",
 		);
 		typeAndLeave(CPM_FIELD_LABELS.to, "0");
-		fireEvent.click(button(FILTER_TEXT.reset));
+		fireEvent.click(resetUnderFields());
 		expect(paramsOf(router)).toEqual({
 			from: "2026-12-10",
 			to: "2026-12-11",
@@ -185,10 +190,11 @@ describe("StatsPage view in the address", () => {
 		expect(field(CPM_FIELD_LABELS.to)).toHaveValue("");
 		expect(screen.queryByText(CPM_FILTER_TEXT.fromAboveTo)).toBeNull();
 		expect(list(FILTER_TEXT.event)).toHaveFocus();
+		await settle();
+		// Both are gone: this one and the one above the cards
 		expect(
 			screen.queryByRole("button", { name: FILTER_TEXT.reset }),
 		).toBeNull();
-		await settle();
 		expect(rowRequests()).toHaveLength(2);
 		await goBack(router);
 		expect(field(FILTER_TEXT.creativeId)).toHaveValue("x1");
@@ -234,7 +240,7 @@ describe("StatsPage view in the address", () => {
 	it("«Reset filters» stays while it has the focus, also when the window loses it", async () => {
 		const router = await openPage("?cpmMax=3");
 		const to = field(CPM_FIELD_LABELS.to);
-		const reset = button(FILTER_TEXT.reset);
+		const reset = resetUnderFields();
 		act(() => to.focus());
 		fireEvent.change(to, { target: { value: "" } });
 		act(() => reset.focus());
@@ -250,7 +256,7 @@ describe("StatsPage view in the address", () => {
 	it("Back that takes the last filter away leaves the focus on «Reset filters»", async () => {
 		const router = await openPage();
 		choose(FILTER_TEXT.adapter, "adtell");
-		const reset = button(FILTER_TEXT.reset);
+		const reset = resetUnderFields();
 		act(() => reset.focus());
 		await goBack(router);
 		expect(router.state.location.search).toBe("");
@@ -283,12 +289,12 @@ describe("StatsPage view in the address", () => {
 		await waitFor(() =>
 			expect(screen.getAllByText(RETENTION_TEXT.deleted)).toHaveLength(2),
 		);
-		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(4);
+		expect(screen.getAllByText(TILE_TEXT.deleted)).toHaveLength(5);
 		expect(screen.queryByText(FILTER_TEXT.noMatch)).toBeNull();
-		// The one under the fields
+		// Above the cards and under the fields; none in the table
 		expect(
 			screen.getAllByRole("button", { name: FILTER_TEXT.reset }),
-		).toHaveLength(1);
+		).toHaveLength(2);
 	});
 
 	it("choosing the start view again leaves nothing after the address", async () => {

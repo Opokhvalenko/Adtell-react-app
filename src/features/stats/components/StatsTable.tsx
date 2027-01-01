@@ -172,7 +172,7 @@ export function StatsTable({
 			{!sortable && (
 				<p
 					id={sortHintId}
-					className="border-b border-border px-3 py-2 text-xs text-muted sm:px-2 lg:px-3"
+					className="border-b border-border px-3 py-2 text-xs text-muted sm:px-1.5 lg:px-3"
 				>
 					{TABLE_TEXT.tooManyToSort}
 				</p>
@@ -237,7 +237,7 @@ export function StatsTable({
 											>
 												<div
 													className={[
-														"flex items-center px-2 py-1 lg:px-3",
+														"flex items-center px-1.5 py-1 lg:px-3",
 														isNumber ? "justify-end" : "justify-between",
 													].join(" ")}
 												>
@@ -296,7 +296,7 @@ export function StatsTable({
 												<td
 													key={cell.id}
 													className={[
-														"whitespace-nowrap border-t border-border px-2 py-2.5 align-top lg:px-3 text-fg in-[tr:first-child]:border-t-0",
+														"whitespace-nowrap border-t border-border px-1.5 py-2.5 align-top lg:px-3 text-fg in-[tr:first-child]:border-t-0",
 														isNumber ? "text-right tabular-nums" : "",
 													].join(" ")}
 												>

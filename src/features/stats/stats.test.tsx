@@ -65,9 +65,11 @@ describe("fetchStats", () => {
 		);
 		expect(init.credentials).toBe("include");
 		expect(answer).toEqual({
+			from: "2026-10-26",
+			to: "2026-10-28",
 			rows: [],
 			totalRows: 1,
-			totals: { count: 2, wins: 0, cpmAvg: null },
+			totals: { count: 2, bids: 0, wins: 0, cpmAvg: null },
 			groupBy: "day,event",
 			filters: query.filters,
 			block: 3,
@@ -131,6 +133,9 @@ describe("fetchStats", () => {
 		["a null row", { ...OK, rows: [null] }],
 		["a count as text", { ...OK, rows: [{ ...ROW, count: "2" }] }],
 		["a cpmAvg as text", { ...OK, rows: [{ ...ROW, cpmAvg: "1.2" }] }],
+		["bids as text", { ...OK, rows: [{ ...ROW, bids: "2" }] }],
+		["bids as null", { ...OK, rows: [{ ...ROW, bids: null }] }],
+		["a total of bids as text", { ...OK, totals: { ...OK.totals, bids: "2" } }],
 		["a day as a number", { ...OK, rows: [{ ...ROW, day: 20261220 }] }],
 		["an event as an object", { ...OK, rows: [{ ...ROW, event: {} }] }],
 		["an hour as a number", { ...OK, rows: [{ ...ROW, hour: 12 }] }],
@@ -203,15 +208,17 @@ describe("fetchStatsDays", () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
-	it("asks by day with every metric and the filters, without a page, and keeps the range", async () => {
+	it("asks by day and event with the filters, without a page, and keeps what it asked for", async () => {
 		mockFetch.mockReturnValueOnce(json(200, [day]));
 		await expect(fetchStatsDays(query)).resolves.toEqual({
 			from: "2026-10-26",
 			to: "2026-10-28",
+			filters: { adapter: "adtell", cpmMin: 0 },
 			rows: [day],
+			isComplete: true,
 		});
 		expect(String(mockFetch.mock.calls[0][0])).toBe(
-			"/api/analytics/stats?from=2026-10-26&to=2026-10-28&groupBy=day&metrics=count%2Cwins%2CcpmAvg&adapter=adtell&cpmMin=0",
+			"/api/analytics/stats?from=2026-10-26&to=2026-10-28&groupBy=day%2Cevent&metrics=count%2Cwins%2CcpmAvg&adapter=adtell&cpmMin=0&limit=1000",
 		);
 	});
 
@@ -225,6 +232,14 @@ describe("fetchStatsDays", () => {
 			new StatsRequestError(0),
 		);
 		expect(reportError).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		[999, true],
+		[1000, false],
+	])("%i rows: complete is %s", async (count, isComplete) => {
+		mockFetch.mockReturnValueOnce(json(200, Array(count).fill(day)));
+		await expect(fetchStatsDays(query)).resolves.toMatchObject({ isComplete });
 	});
 
 	it("a server error keeps its status", async () => {

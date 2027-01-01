@@ -1,5 +1,5 @@
 /** What `GET /api/analytics/stats` can compute. */
-export const METRIC_KEYS = ["count", "wins", "cpmAvg"] as const;
+export const METRIC_KEYS = ["count", "bids", "wins", "cpmAvg"] as const;
 
 export type MetricKey = (typeof METRIC_KEYS)[number];
 
@@ -39,6 +39,8 @@ export interface StatRow {
 	/** The event's own price, the one group value that is a number; 0 for an event without one. */
 	cpm?: number | null;
 	count?: number;
+	/** `null`: the events asked for cannot tell it (`utils/bids.ts`). */
+	bids?: number | null;
 	wins?: number;
 	/** Average CPM of winning bids; `null` when there were no wins. */
 	cpmAvg?: number | null;
@@ -63,6 +65,8 @@ export type StatsTotals = Pick<StatRow, MetricKey>;
 
 /** One loaded block of rows, with what it was asked for: columns and page labels follow these. */
 export interface StatsBlock {
+	from: string;
+	to: string;
 	rows: StatRow[];
 	totalRows: number;
 	totals: StatsTotals;

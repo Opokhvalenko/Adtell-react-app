@@ -18,10 +18,13 @@ export function useFiltersReset(changeView: (changed: ViewChange) => void) {
 	const firstFilterRef = useRef<HTMLSelectElement>(null);
 	const phoneButtonRef = useRef<HTMLButtonElement>(null);
 
-	function resetFilters(): void {
+	function clearFilters(): void {
 		// Both at once: a field that loses the focus below applies its text, which must be empty by then
 		flushSync(() => setResetCount((count) => count + 1));
 		changeView({ filters: NO_FILTERS });
+	}
+	function resetFilters(): void {
+		clearFilters();
 		// The pressed button goes away
 		firstFilterRef.current?.focus();
 		// The closed filters of a phone cannot take the focus
@@ -34,6 +37,8 @@ export function useFiltersReset(changeView: (changed: ViewChange) => void) {
 		resetCount,
 		firstFilterRef,
 		phoneButtonRef,
+		/** Without moving the focus: for a button that stands far from the fields. */
+		clearFilters,
 		resetFilters,
 	};
 }

@@ -11,13 +11,13 @@ import {
 import { reportError } from "@/reporting/errors";
 import {
 	GROUP_KEYS,
-	METRIC_KEYS,
 	type MetricKey,
 	type StatRow,
 	type StatsBlock,
 	type StatsFilters,
 	type StatsTotals,
 } from "./types";
+import { withKnownBids } from "./utils/bids";
 import { BLOCK_ROWS } from "./utils/statsBlock";
 
 export interface StatsQuery {
@@ -52,8 +52,8 @@ function absentOr(
 }
 
 /**
- * One row as the backend sends it: group values text or `null` (`cpm` a number), `count`/`wins`
- * numbers, `cpmAvg` a number or `null`. Every requested metric must be there (the backend always
+ * One row as the backend sends it: group values text or `null` (`cpm` a number), `count`/`bids`/
+ * `wins` numbers, `cpmAvg` a number or `null`. Every requested metric must be there (the backend always
  * sends them, `cpmAvg` as `null` with no wins); a group key may be missing (an event without that
  * field). Other keys are ignored (only the requested columns are read).
  */
@@ -76,6 +76,7 @@ function isStatRow(v: unknown, metrics: readonly MetricKey[]): v is StatRow {
 function hasMetricValues(v: Record<string, unknown>): boolean {
 	return (
 		absentOr(v, "count", isFiniteNumber) &&
+		absentOr(v, "bids", isFiniteNumber) &&
 		absentOr(v, "wins", isFiniteNumber) &&
 		absentOr(v, "cpmAvg", (x) => x === null || isFiniteNumber(x))
 	);
@@ -142,15 +143,27 @@ export async function fetchStats(
 	if (!res.ok) throw new StatsRequestError(res.status);
 	const data: unknown = await res.json().catch(() => null);
 	if (!isStatsAnswer(data, q.metrics)) throw badShape("fetchStats");
-	const { rows, totalRows, totals } = data;
-	const { groupBy, filters } = q;
-	return { rows, totalRows, totals, groupBy, filters, block };
+	const { from, to, groupBy, filters } = q;
+	const { rows, totals } = withKnownBids(data, filters);
+	const { totalRows } = data;
+	return { from, to, rows, totalRows, totals, groupBy, filters, block };
 }
 
-/** The rows of a range by day, with the range they were asked for. */
-export type StatsDays = { from: string; to: string; rows: StatRow[] };
+/** The rows of a range by day and event, with what they were asked for. */
+export type StatsDays = Pick<StatsQuery, "from" | "to" | "filters"> & {
+	rows: StatRow[];
+	/** `false`: the backend may have more rows than it sent, so the last days may be missing. */
+	isComplete: boolean;
+};
 
-/** The query of the chart: the same dates and filters, always by day with every metric. */
+/** The metrics the chart draws. */
+export const CHART_METRICS = ["count", "wins", "cpmAvg"] as const;
+export type ChartMetric = (typeof CHART_METRICS)[number];
+
+/**
+ * The query of the chart: the same dates and filters, always by day. By event too, because the
+ * auctions are counted from these rows: a request of their own would cost a read of the daily limit.
+ */
 export function daysQuery(
 	q: Pick<StatsQuery, "from" | "to" | "filters">,
 ): StatsQuery {
@@ -158,17 +171,19 @@ export function daysQuery(
 		from: q.from,
 		to: q.to,
 		filters: q.filters,
-		groupBy: "day",
-		metrics: [...METRIC_KEYS],
+		groupBy: "day,event",
+		metrics: [...CHART_METRICS],
 	};
 }
 
-/**
- * The rows by day, one each. Without `page` the backend answers a plain list of at most 100
- * rows; a range has at most 90 days.
- */
+/** The most rows the backend sends without `page`; when not asked, it stops at 100. */
+export const DAY_ROWS_LIMIT = 1000;
+
+/** The rows by day and event, a plain list with the oldest day first. */
 export async function fetchStatsDays(q: StatsQuery): Promise<StatsDays> {
-	const res = await apiFetch(`${ANALYTICS_STATS}?${statsQueryKey(q)}`);
+	const params = statsParams(q);
+	params.set("limit", String(DAY_ROWS_LIMIT));
+	const res = await apiFetch(`${ANALYTICS_STATS}?${params.toString()}`);
 	if (!res.ok) throw new StatsRequestError(res.status);
 	const rows: unknown = await res.json().catch(() => null);
 	if (
@@ -176,7 +191,8 @@ export async function fetchStatsDays(q: StatsQuery): Promise<StatsDays> {
 		!rows.every((row): row is StatRow => isStatRow(row, q.metrics))
 	)
 		throw badShape("fetchStatsDays");
-	return { from: q.from, to: q.to, rows };
+	const { from, to, filters } = q;
+	return { from, to, filters, rows, isComplete: rows.length < DAY_ROWS_LIMIT };
 }
 
 /** The file name: the dates of the pressed query. */

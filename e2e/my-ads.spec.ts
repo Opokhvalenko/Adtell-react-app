@@ -628,7 +628,7 @@ test.describe("My ads", () => {
 			body: {
 				rows: [],
 				totalRows: 0,
-				totals: { count: 0, wins: 0, cpmAvg: 0 },
+				totals: { count: 0, bids: 0, wins: 0, cpmAvg: 0 },
 			},
 		});
 		await page.goto("/ads/mine");
@@ -678,7 +678,7 @@ test.describe("My ads", () => {
 			body: {
 				rows: [],
 				totalRows: 0,
-				totals: { count: 0, wins: 0, cpmAvg: 0 },
+				totals: { count: 0, bids: 0, wins: 0, cpmAvg: 0 },
 			},
 		});
 		await page.goto("/stats");
