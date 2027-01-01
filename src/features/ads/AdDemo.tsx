@@ -1,4 +1,4 @@
-import { Info, Play, RotateCw } from "lucide-react";
+import { Play, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -22,8 +22,7 @@ export const AD_DEMO_TEXT = {
 	runFailed: "The auction did not finish. Try again.",
 	// Not «the auction»: the ads may still be on their way. The time makes each run's line new
 	finished: (time: string) => `Bidding finished at ${time}.`,
-	slotsNote:
-		"The auction fills the preview slots below: a banner and a 300×250 box.",
+	slotsNote: "The auction above fills these two: a banner and a 300×250 box.",
 } as const;
 
 type ModuleState = "loading" | "ready" | "failed";
@@ -114,21 +113,13 @@ export default function AdDemo() {
 				</p>
 			)}
 
-			<div className="space-y-1 text-sm text-muted">
-				<p className="flex items-start gap-2">
-					<Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-					{AD_DEMO_TEXT.slotsNote}
-				</p>
-				{/* Always on the page and one line high: it is read out when its text comes, and
-				    nothing below moves */}
-				<output className="block min-h-5 pl-6">
-					{endedAt === null ? "" : AD_DEMO_TEXT.finished(eventTime(endedAt))}
-				</output>
-			</div>
+			<AuctionStats
+				status={
+					endedAt === null ? "" : AD_DEMO_TEXT.finished(eventTime(endedAt))
+				}
+			/>
 
-			<DemoSlots />
-
-			<AuctionStats />
+			<DemoSlots note={AD_DEMO_TEXT.slotsNote} />
 
 			<GoogleTestAd />
 		</div>

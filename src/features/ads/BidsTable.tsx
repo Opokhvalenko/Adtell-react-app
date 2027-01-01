@@ -44,9 +44,12 @@ export function BidsTable({ bids }: { bids: BidInfo[] }) {
 	const latestBids = bids.slice(-MAX_BID_ROWS).reverse();
 	return (
 		<>
-			<div className="overflow-hidden rounded-card border border-border bg-surface">
+			{/* As high as three rows from the start (two AdTell wins and a bid that lost), so the slots
+			    under the table stay where they are when the bids come. Below ad-fit «Won» and
+			    «Direct» may stand one under the other, and the rows are higher */}
+			<div className="flex min-h-58.25 flex-col overflow-hidden rounded-card border border-border bg-surface max-ad-fit:min-h-76.25 sm:min-h-40.25">
 				{bids.length === 0 ? (
-					<p className="px-4 py-6 text-center text-sm text-muted">
+					<p className="my-auto px-4 py-6 text-center text-sm text-muted">
 						{AUCTION_TEXT.noBids}
 					</p>
 				) : (

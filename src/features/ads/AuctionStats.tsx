@@ -1,13 +1,14 @@
 import { Info } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import AuctionLog, { type LoggedEvent } from "./AuctionLog";
+import { AuctionTitle } from "./AuctionTitle";
 import {
 	type BidInfo,
 	recordBid,
 	recordWin,
 	summarizeBids,
 } from "./auctionSummary";
-import { AUCTION_TEXT, PILL } from "./auctionText";
+import { AUCTION_TEXT } from "./auctionText";
 import { BidsTable } from "./BidsTable";
 import { type AuctionEvent, currencyOf } from "./describeEvent";
 
@@ -22,7 +23,12 @@ function toNum(x: unknown, fallback = 0) {
 	return Number.isFinite(n) ? n : fallback;
 }
 
-export default function AuctionStats() {
+type Props = {
+	/** What the visitor's own run came to, shown with the heading. */
+	status?: string;
+};
+
+export default function AuctionStats({ status = "" }: Props) {
 	const [events, setEvents] = useState<LoggedEvent[]>([]);
 	const nextEventId = useRef(0);
 	const [bids, setBids] = useState<BidInfo[]>([]);
@@ -207,31 +213,14 @@ export default function AuctionStats() {
 
 	return (
 		<section aria-labelledby={`${logId}-title`} className="space-y-4">
-			<div className="flex flex-wrap items-center gap-3">
-				<h2 id={`${logId}-title`} className="text-lg font-semibold text-fg">
-					{AUCTION_TEXT.title}
-				</h2>
-				<span className="inline-flex items-center gap-1.5 text-xs text-muted">
-					<span aria-hidden="true" className="relative flex size-2">
-						{live && (
-							<span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />
-						)}
-						<span
-							className={`relative inline-flex size-2 rounded-full ${live ? "bg-accent" : "bg-border"}`}
-						/>
-					</span>
-					{live ? AUCTION_TEXT.live : AUCTION_TEXT.waiting}
-				</span>
-				<span className={`${PILL} border border-border text-muted`}>
-					{AUCTION_TEXT.testMode}
-				</span>
-			</div>
+			<AuctionTitle id={`${logId}-title`} live={live} status={status} />
 
-			<dl className="grid grid-cols-3 gap-2 sm:gap-3">
+			{/* Closer together below ad-fit: an average and its currency stay on one line there */}
+			<dl className="grid grid-cols-3 gap-x-2 max-ad-fit:gap-x-1 sm:gap-x-3">
 				{tiles.map((tile) => (
 					<div
 						key={tile.label}
-						className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-card border border-border bg-surface p-3 sm:p-4"
+						className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-card border border-border bg-surface px-2 py-3 sm:p-4"
 					>
 						<dt className="wrap-break-word text-xs font-medium text-muted">
 							{tile.label}
@@ -247,19 +236,24 @@ export default function AuctionStats() {
 								</>
 							)}
 						</dd>
-						{tile.hint && (
-							<dd className="line-clamp-2 text-xs text-muted">{tile.hint}</dd>
-						)}
+						{/* Keeps its line while it is empty: «No wins yet» comes with the bids and goes with
+						    the first win, and everything below would move twice */}
+						<dd
+							aria-hidden={tile.hint === null}
+							className="line-clamp-2 min-h-4 text-xs text-muted"
+						>
+							{tile.hint}
+						</dd>
 					</div>
 				))}
 			</dl>
+
+			<BidsTable bids={bids} />
 
 			<p className="flex items-start gap-2 text-sm text-muted">
 				<Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
 				{AUCTION_TEXT.howItWorks}
 			</p>
-
-			<BidsTable bids={bids} />
 
 			<div className="space-y-2">
 				<button

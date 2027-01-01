@@ -8,6 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportError } from "@/reporting/errors";
 import AdDemo, { AD_DEMO_TEXT } from "./AdDemo";
+import { AUCTION_TEXT } from "./auctionText";
 import { GOOGLE_TEST_AD_TEXT } from "./GoogleTestAd";
 
 const requestAndDisplay = vi.hoisted(() => vi.fn<() => Promise<void>>());
@@ -20,9 +21,8 @@ vi.mock("virtual:ads-module", async () => ({
 }));
 vi.mock("@/reporting/errors", () => ({ reportError: vi.fn() }));
 
-// Not under test: the slots need IntersectionObserver, the stats read the ad log
+// Not under test: the slots need IntersectionObserver
 vi.mock("./DemoSlots", () => ({ default: () => null }));
-vi.mock("./AuctionStats", () => ({ default: () => null }));
 
 async function startAuction(): Promise<void> {
 	render(<AdDemo />);
@@ -100,7 +100,11 @@ describe("AdDemo button while an auction runs", () => {
 		await screen.findByRole("button", { name: AD_DEMO_TEXT.runAgain });
 		expect(
 			screen.getAllByRole("button").map((button) => button.textContent),
-		).toEqual([AD_DEMO_TEXT.runAgain, GOOGLE_TEST_AD_TEXT.load]);
+		).toEqual([
+			AD_DEMO_TEXT.runAgain,
+			AUCTION_TEXT.showLog,
+			GOOGLE_TEST_AD_TEXT.load,
+		]);
 	});
 });
 
@@ -139,6 +143,33 @@ describe("AdDemo says when the auction is over", () => {
 		expect(status()).toBe("");
 		prebid("hb:auctionEnd", "a1");
 		expect(status()).toMatch(FINISHED);
+	});
+
+	it("one state at a time: waiting, live, finished, and live again on the next run", async () => {
+		const states = [AUCTION_TEXT.waiting, AUCTION_TEXT.live];
+		const shown = () => states.filter((text) => screen.queryByText(text));
+		render(<AdDemo />);
+		await screen.findByRole("button", { name: AD_DEMO_TEXT.runAgain });
+		const line = screen.getByRole("status");
+		expect(shown()).toEqual([AUCTION_TEXT.waiting]);
+
+		await press();
+		prebid("hb:auctionInit", "a1");
+		expect(shown()).toEqual([AUCTION_TEXT.live]);
+		expect(status()).toBe("");
+
+		prebid("hb:auctionEnd", "a1");
+		expect(shown()).toEqual([]);
+		// Neither the word nor its dot: the line has only the status in it
+		expect(line.parentElement?.children).toHaveLength(1);
+		expect(status()).toMatch(FINISHED);
+
+		await press();
+		expect(shown()).toEqual([AUCTION_TEXT.live]);
+		expect(document.querySelector(".animate-ping")).not.toBeNull();
+		expect(status()).toBe("");
+		// The same element all along: a screen reader reads only what changes in it
+		expect(screen.getByRole("status")).toBe(line);
 	});
 
 	it("nothing about the page's own first auction", async () => {
