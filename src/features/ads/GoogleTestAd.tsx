@@ -84,10 +84,14 @@ export default function GoogleTestAd() {
 
 	return (
 		<section aria-labelledby={titleId} className="space-y-4">
-			<h2 id={titleId} className="text-base font-semibold text-fg">
-				{GOOGLE_TEST_AD_TEXT.title}
-			</h2>
-			<p className="text-sm text-muted">{GOOGLE_TEST_AD_TEXT.note}</p>
+			<div className="space-y-1">
+				<h2 id={titleId} className="text-xl font-semibold text-fg">
+					{GOOGLE_TEST_AD_TEXT.title}
+				</h2>
+				<p className="max-w-2xl text-sm text-muted">
+					{GOOGLE_TEST_AD_TEXT.note}
+				</p>
+			</div>
 			<div className="flex flex-col items-center gap-3">
 				<div
 					data-testid="google-test-ad-box"

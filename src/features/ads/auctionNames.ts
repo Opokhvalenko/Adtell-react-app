@@ -14,6 +14,9 @@ import { OWN_AD_SERVER_ADAPTER } from "@/config/analytics";
  */
 export const OWN_AD_SERVER_BIDDER = OWN_AD_SERVER_ADAPTER;
 
+/** The slots on Ad Demo (`DemoSlots`). */
+export const DEMO_SLOT_IDS: readonly string[] = [TOP_SLOT_ID, RIGHT_SLOT_ID];
+
 // A Map, not an object: codes come from page events, and "constructor" must not hit the prototype
 const SLOT_NAMES: ReadonlyMap<string, string> = new Map([
 	[TOP_SLOT_ID, "Banner"],

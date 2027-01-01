@@ -723,10 +723,11 @@ test.describe("opening a tool page while the session is checked (DES14-12)", () 
 
 			await expect(page.getByText("Checking your session...")).toBeVisible();
 			await expect(page.getByRole("banner")).toBeVisible();
-			const footerTop = await page
-				.getByRole("contentinfo")
-				.evaluate((el) => el.getBoundingClientRect().top);
-			expect(footerTop).toBeGreaterThanOrEqual(DESKTOP_HEIGHT);
+			const footer = page.locator("footer");
+			await expect(footer).toBeHidden();
+			expect(
+				await footer.evaluate((el) => el.getBoundingClientRect().top),
+			).toBeGreaterThanOrEqual(DESKTOP_HEIGHT);
 
 			release();
 			await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

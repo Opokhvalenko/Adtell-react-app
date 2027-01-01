@@ -82,6 +82,7 @@ export default function HouseAd({
 	return (
 		<aside
 			aria-label={name}
+			data-page-end={placement === "bottom" ? "" : undefined}
 			// Below ad-fit the phone banner needs the gutters (index.css)
 			className={`flex justify-center px-4 max-ad-fit:px-0 ${rowClass}`}
 		>

@@ -112,6 +112,31 @@ html.dark {
 }
 
 /*
+ * A layout's root. While its page loads (`data-page-loading`) nobody knows how long the page will
+ * be: `main` is a screen high and the parts under it (`data-page-end`: the lower ad, the footer)
+ * are not visible, so a short page does not pull them up into view (a layout shift).
+ * They come back after 8 s even when the page is not there yet (COLD_START_HINT_MS, a test keeps
+ * the two equal): a sleeping server takes up to a minute, and the footer's links must not wait.
+ * In the delay, not the duration: the reduced-motion rule below shortens every duration.
+ */
+@utility page-shell {
+  &:has(main [data-page-loading]) {
+    & main {
+      min-height: 100dvh;
+    }
+    & [data-page-end] {
+      visibility: hidden;
+      animation: page-end-back 0s 8s forwards;
+    }
+  }
+}
+@keyframes page-end-back {
+  to {
+    visibility: visible;
+  }
+}
+
+/*
  * A shadow on the side that has more to scroll (wide tables on phones). The two surface-coloured
  * covers move with the content (`local`) and hide a shadow once its edge is reached; the shadows
  * stay at the frame's edges (`scroll`). Pure CSS: no scroll listeners.

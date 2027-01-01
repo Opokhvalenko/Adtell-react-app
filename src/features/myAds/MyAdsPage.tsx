@@ -31,7 +31,7 @@ function CreateAdLink({ variant }: { variant: "primary" | "secondary" }) {
 
 function LoadingList() {
 	return (
-		<div aria-busy="true" className="space-y-3">
+		<div data-page-loading aria-busy="true" className="space-y-3">
 			<p className="sr-only">{MY_ADS_TEXT.loading}</p>
 			{Array.from({ length: SKELETON_ROWS }, (_, i) => (
 				<div
@@ -45,9 +45,19 @@ function LoadingList() {
 	);
 }
 
-function StateBox({ children }: { children: React.ReactNode }) {
+function StateBox({
+	loading = false,
+	children,
+}: {
+	/** The list can still come and be longer than this box: the page's end waits for it. */
+	loading?: boolean;
+	children: React.ReactNode;
+}) {
 	return (
-		<div className="rounded-card border border-border bg-surface p-6">
+		<div
+			data-page-loading={loading || undefined}
+			className="rounded-card border border-border bg-surface p-6"
+		>
 			{children}
 		</div>
 	);
@@ -72,7 +82,7 @@ function ListError({
 	onRetry: () => void;
 }) {
 	return (
-		<StateBox>
+		<StateBox loading={retrying}>
 			<LoadError
 				level={2}
 				title={MY_ADS_ERROR_TEXT.loadTitle}
@@ -89,7 +99,7 @@ function ListError({
 function EmptyList() {
 	return (
 		<StateBox>
-			<h2 className="text-base font-semibold text-fg">
+			<h2 className="text-xl font-semibold text-fg">
 				{MY_ADS_TEXT.emptyTitle}
 			</h2>
 			<p className="mt-1 mb-4 text-sm text-muted">{MY_ADS_TEXT.emptyBody}</p>

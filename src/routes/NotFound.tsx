@@ -24,7 +24,7 @@ export default function NotFound() {
 			</p>
 			<h1
 				tabIndex={-1}
-				className="text-2xl font-semibold text-fg mb-2 focus:outline-none"
+				className="mb-2 text-3xl font-semibold tracking-tight text-fg focus:outline-none sm:text-4xl"
 			>
 				{NOT_FOUND_TEXT.title}
 			</h1>

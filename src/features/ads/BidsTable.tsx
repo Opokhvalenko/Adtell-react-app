@@ -1,4 +1,5 @@
 import { Trophy } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { bidderName, OWN_AD_SERVER_BIDDER, slotName } from "./auctionNames";
 import { type BidInfo, type LossReason, lossReason } from "./auctionSummary";
@@ -38,16 +39,48 @@ function BidStatus({ bid, bids }: { bid: BidInfo; bids: BidInfo[] }) {
 	);
 }
 
+/**
+ * The box does not get lower when a new auction empties the table: the slots under it would go up
+ * and, with the next bids, down again. Measured anew when the rows or the phone layout change.
+ */
+function useKeptHeight(bids: BidInfo[], isPhone: boolean) {
+	const ref = useRef<HTMLDivElement>(null);
+	const keptAtWidth = useRef(0);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: measured when these change
+	useLayoutEffect(() => {
+		const box = ref.current;
+		if (!box) return;
+		if (box.offsetWidth !== keptAtWidth.current) box.style.minHeight = "";
+		keptAtWidth.current = box.offsetWidth;
+		box.style.minHeight = `${box.offsetHeight}px`;
+	}, [bids, isPhone]);
+	return ref;
+}
+
 /** The newest bids first. On a phone the status stands under the bidder's name: four columns do not fit. */
-export function BidsTable({ bids }: { bids: BidInfo[] }) {
+export function BidsTable({
+	bids,
+	nothingCame,
+}: {
+	bids: BidInfo[];
+	/** The last auction is over and there is nothing more to wait for. */
+	nothingCame: boolean;
+}) {
 	const isPhone = useMediaQuery(PHONE_QUERY);
+	const boxRef = useKeptHeight(bids, isPhone);
 	const latestBids = bids.slice(-MAX_BID_ROWS).reverse();
 	return (
 		<>
-			<div className="overflow-hidden rounded-card border border-border bg-surface">
+			{/* As high as three rows from the start (two AdTell wins and a bid that lost), so the slots
+			    under the table stay where they are when the bids come. Below ad-fit «Won» and
+			    «Direct» may stand one under the other, and the rows are higher */}
+			<div
+				ref={boxRef}
+				className="flex min-h-58.25 flex-col overflow-hidden rounded-card border border-border bg-surface max-ad-fit:min-h-76.25 sm:min-h-40.25"
+			>
 				{bids.length === 0 ? (
-					<p className="px-4 py-6 text-center text-sm text-muted">
-						{AUCTION_TEXT.noBids}
+					<p className="my-auto text-balance px-4 py-6 text-center text-sm text-muted">
+						{nothingCame ? AUCTION_TEXT.noBidsThisTime : AUCTION_TEXT.noBids}
 					</p>
 				) : (
 					<section

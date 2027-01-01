@@ -193,12 +193,12 @@ const adPages: RouteObject[] = [
 ];
 
 /**
- * Each form's own height from `lg` (rem, so it follows the text size): sign-in 476 px, sign-in
- * with the continue notice 556 px, sign-up 528 px.
+ * Each form's own height from `lg` (rem, so it follows the text size): sign-in 484 px, sign-in
+ * with the continue notice 564 px, sign-up 536 px.
  */
-const LOGIN_FORM_HEIGHT = "lg:min-h-[29.75rem]";
-const LOGIN_NOTICE_FORM_HEIGHT = "lg:min-h-[34.75rem]";
-const REGISTER_FORM_HEIGHT = "lg:min-h-[33rem]";
+const LOGIN_FORM_HEIGHT = "lg:min-h-[30.25rem]";
+const LOGIN_NOTICE_FORM_HEIGHT = "lg:min-h-[35.25rem]";
+const REGISTER_FORM_HEIGHT = "lg:min-h-[33.5rem]";
 
 /**
  * From `lg` the auth columns are centred, so a card that grew when its form arrived would move

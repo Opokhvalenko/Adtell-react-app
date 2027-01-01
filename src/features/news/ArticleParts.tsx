@@ -14,7 +14,7 @@ import type { ArticleBody } from "./renderSafeHtml";
 
 export function ArticleSkeleton({ paused }: { paused: boolean }) {
 	return (
-		<div className="max-w-2xl">
+		<div data-page-loading className="max-w-2xl">
 			<output className="sr-only">{ARTICLE_TEXT.loading}</output>
 			{/* Outside aria-busy, which would hold the announcement back; its line is reserved,
 			    so the skeleton does not jump when the text appears (as on the feed) */}
@@ -133,7 +133,7 @@ export function StoryBody({
 	return (
 		// Feed HTML brings its own headings and links: keep them at reading size. Body
 		// headings are h2–h4 (the page title is the only h1)
-		<div className="prose max-w-none break-words prose-headings:font-semibold prose-headings:tracking-tight prose-h2:text-xl prose-h3:text-lg prose-h4:text-base prose-a:font-medium prose-a:text-accent prose-a:no-underline hover:prose-a:underline prose-img:rounded-card">
+		<div className="prose max-w-none break-words prose-headings:font-semibold prose-headings:tracking-tight prose-h2:text-xl prose-h3:text-lg prose-h4:text-base prose-a:font-medium prose-a:text-accent-ink prose-a:underline prose-img:rounded-card">
 			{body.nodes}
 		</div>
 	);

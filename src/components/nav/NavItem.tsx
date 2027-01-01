@@ -84,7 +84,11 @@ export function NavItem({
 			aria-current={isActive ? "page" : undefined}
 			className={cn(navItemClasses(isActive, layout), className)}
 		>
-			<Icon aria-hidden="true" className="size-4 shrink-0" />
+			<Icon
+				aria-hidden="true"
+				// The bar between lg and xl has no room for icons once the text is larger
+				className={cn("size-4 shrink-0", layout === "row" && "max-xl:hidden")}
+			/>
 			<span>{label}</span>
 		</Link>
 	);

@@ -18,7 +18,36 @@ async function linkHeights(page: Page): Promise<number[]> {
 	);
 }
 
+/** How many links stand on each line, from the top. */
+async function linksPerLine(page: Page): Promise<number[]> {
+	await linkHeights(page);
+	return page
+		.getByRole("navigation", { name: "Footer" })
+		.getByRole("link")
+		.evaluateAll((els) => {
+			const lines = new Map<number, number>();
+			for (const el of els) {
+				const top = Math.round(el.getBoundingClientRect().top);
+				lines.set(top, (lines.get(top) ?? 0) + 1);
+			}
+			return [...lines.values()];
+		});
+}
+
 test.describe("footer links", () => {
+	for (const { width, lines } of [
+		{ width: 320, lines: [3, 3] },
+		{ width: 375, lines: [3, 3] },
+		{ width: 768, lines: [3, 3] },
+		{ width: 1024, lines: [6] },
+		{ width: 1440, lines: [6] },
+	]) {
+		test(`at ${width} px no link stands alone on a line`, async ({ page }) => {
+			await page.setViewportSize({ width, height: HEIGHT });
+			expect(await linksPerLine(page)).toEqual(lines);
+		});
+	}
+
 	for (const width of [320, 375, 767]) {
 		test(`at ${width} px: 44 px high, no sideways scroll`, async ({ page }) => {
 			await page.setViewportSize({ width, height: HEIGHT });
@@ -28,6 +57,25 @@ test.describe("footer links", () => {
 			const sideways = await page.evaluate(
 				() => document.documentElement.scrollWidth - window.innerWidth,
 			);
+			expect(sideways).toBeLessThanOrEqual(0);
+		});
+	}
+
+	for (const { width, size } of [
+		{ width: 320, size: "175%" },
+		{ width: 320, size: "200%" },
+		{ width: 375, size: "200%" },
+		{ width: 412, size: "200%" },
+	]) {
+		test(`at ${width} px with text of ${size}: no sideways scroll`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width, height: HEIGHT });
+			await linkHeights(page);
+			const sideways = await page.evaluate((fontSize) => {
+				document.documentElement.style.fontSize = fontSize;
+				return document.documentElement.scrollWidth - window.innerWidth;
+			}, size);
 			expect(sideways).toBeLessThanOrEqual(0);
 		});
 	}

@@ -8,7 +8,8 @@ import { Logo } from "./Logo";
 import SkipLink, { MAIN_CONTENT_CLASS, MAIN_CONTENT_ID } from "./SkipLink";
 
 export const AUTH_TEXT = {
-	lead: "News with a live ad auction next to the stories.",
+	// A no-break space: «ad» and «auction» stay on one line
+	lead: "News with a live ad\u00a0auction next to the stories.",
 	benefits: [
 		"Read full articles from the feed",
 		"Run a live header-bidding auction",
@@ -22,12 +23,12 @@ export const AUTH_TEXT = {
  * and `/login/` get it too. Two house slots, under the header and above the footer, away from
  * the form; no auction runs next to a password field.
  * The form loads after the shell. Below `lg` the one column starts at the top, so the card grows
- * only downwards, and `main` fills the screen, so the bottom slot and the footer never move into
- * view; from `lg` the two columns stay centred in the space left, as before.
+ * only downwards, and the page's end waits for the form (`page-shell`); from `lg` the two columns
+ * stay centred in the space left, and the form's kept height holds everything in place.
  */
 export default function AuthLayout() {
 	return (
-		<div className="min-h-screen flex flex-col">
+		<div className="max-lg:page-shell min-h-screen flex flex-col">
 			<SkipLink />
 			<Header />
 			<HouseAd placement="top" />
@@ -35,14 +36,14 @@ export default function AuthLayout() {
 				id={MAIN_CONTENT_ID}
 				tabIndex={-1}
 				className={cn(
-					"mx-auto grid min-h-dvh w-full max-w-5xl flex-1 content-start items-center gap-6 px-4 py-10 sm:px-6 lg:min-h-0 lg:grid-cols-2 lg:content-normal lg:gap-16",
+					"mx-auto grid w-full max-w-5xl content-start items-center gap-6 px-4 py-10 sm:px-6 lg:flex-1 lg:grid-cols-2 lg:content-normal lg:gap-16",
 					MAIN_CONTENT_CLASS,
 				)}
 			>
 				{/* One logo and one tagline at every width: centred above the card on phones */}
 				<section className="text-center lg:text-left">
 					<Logo className="justify-center text-xl lg:justify-start" />
-					<p className="mt-3 text-sm text-muted lg:mt-4 lg:text-2xl lg:font-semibold lg:tracking-tight lg:text-fg">
+					<p className="mt-3 text-balance text-sm text-muted lg:mt-4 lg:text-2xl lg:font-semibold lg:tracking-tight lg:text-fg">
 						{AUTH_TEXT.lead}
 					</p>
 					<ul className="mt-6 hidden space-y-3 text-sm text-muted lg:block">

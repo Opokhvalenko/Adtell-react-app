@@ -14,7 +14,7 @@ export function ErrorScreen() {
 	return (
 		// It stands in for the whole app, so it carries the page's only main landmark
 		<main className="mx-auto max-w-xl p-6">
-			<h1 className="mb-2 text-xl font-semibold text-fg">
+			<h1 className="mb-2 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
 				{ERROR_SCREEN_TEXT.title}
 			</h1>
 			<p className="mb-5 text-sm text-muted">{ERROR_SCREEN_TEXT.body}</p>

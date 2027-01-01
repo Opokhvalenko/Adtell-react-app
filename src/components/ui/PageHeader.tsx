@@ -37,7 +37,7 @@ export function PageHeader({
 				<h1
 					ref={titleRef}
 					tabIndex={-1}
-					className="text-2xl font-semibold tracking-tight text-fg outline-none sm:text-3xl"
+					className="text-3xl font-semibold tracking-tight text-fg outline-none sm:text-4xl"
 				>
 					{title}
 				</h1>

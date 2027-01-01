@@ -28,7 +28,12 @@ function SkeletonLine({ className }: { className?: string }) {
  */
 export function FeedSkeleton() {
 	return (
-		<div aria-hidden="true" aria-busy="true" className="animate-pulse">
+		<div
+			data-page-loading
+			aria-hidden="true"
+			aria-busy="true"
+			className="animate-pulse"
+		>
 			{/* The lead card line for line (LeadStory): the picture box, margins and line
 				    heights of the real one, a title of the usual 3 lines on a phone and 2 from sm,
 				    so nothing moves when a lead with a picture arrives */}

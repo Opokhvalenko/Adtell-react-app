@@ -39,7 +39,7 @@ type NavLink = {
 	isActive: boolean;
 	/** A signed-in link while the session check runs: the phone menu keeps its place */
 	isPending?: boolean;
-	/** In the bar only from xl: at lg a signed-in reader's links leave no room for it */
+	/** In the bar only from xl: at lg a signed-in reader's tools take the room first */
 	isWideOnly?: boolean;
 };
 
@@ -84,6 +84,13 @@ function useNavLinks(
 		isWideOnly: isLoggedIn || isChecking,
 	};
 
+	const adDemo: NavLink = {
+		to: PATHS.adDemo,
+		icon: Megaphone,
+		label: NAV_TEXT.adDemo,
+		isActive: on(PATHS.adDemo),
+	};
+
 	const tools: NavLink[] = [
 		...(ENABLE_REPORTING
 			? [
@@ -95,12 +102,7 @@ function useNavLinks(
 					},
 				]
 			: []),
-		{
-			to: PATHS.adDemo,
-			icon: Megaphone,
-			label: NAV_TEXT.adDemo,
-			isActive: on(PATHS.adDemo),
-		},
+		adDemo,
 		{
 			to: PATHS.createAd,
 			icon: Plus,
@@ -143,8 +145,9 @@ function useNavLinks(
 		const pending = tools.map((link) => ({ ...link, isPending: true }));
 		return [news, advertise, about, ...pending];
 	}
-	// Signing in and up are buttons on the right (HeaderActions), not pages of the site
-	if (!isLoggedIn) return [news, advertise, about];
+	// The auction is the main thing to see here, so it comes right after the news. Signing in and up
+	// are buttons on the right (HeaderActions), not pages of the site
+	if (!isLoggedIn) return [news, adDemo, advertise, about];
 	return [news, advertise, about, ...tools];
 }
 

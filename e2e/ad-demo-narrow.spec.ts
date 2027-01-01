@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { E2E_AUCTION_ID, expect, startAuction, test } from "./fixtures";
 
 const AUCTION_DONE_MS = 10_000;
 const NARROWEST = { width: 320, height: 700 };
@@ -14,7 +14,7 @@ async function send(page: Page, type: string, { bidder, cpm }: Bid) {
 		{
 			ts: Date.now(),
 			type,
-			payload: { adUnitCode: BOX, bidder, cpm, auctionId: "e2e-narrow" },
+			payload: { adUnitCode: BOX, bidder, cpm, auctionId: E2E_AUCTION_ID },
 		},
 	);
 }
@@ -41,6 +41,7 @@ test.describe("Ad Demo on the narrowest phone", () => {
 			await page.evaluate((size) => {
 				document.documentElement.style.fontSize = size;
 			}, fontSize);
+			await startAuction(page);
 			await send(page, "hb:bidResponse", { bidder: "adtelligent", cpm: 12.5 });
 			await send(page, "hb:bidResponse", { bidder: "bidmatic", cpm: 0.2 });
 			await send(page, "hb:bidWon", { bidder: "adtell", cpm: 12.6 });
@@ -96,11 +97,12 @@ test("«Run again» says when its bidding is over, and nothing moves", async ({
 }) => {
 	const runAgain = await openAndFinish(page);
 	const status = page.getByRole("main").getByRole("status").first();
-	await expect(status).toHaveText("");
+	// The page's own first auction may only say that it brought no bids
+	await expect(status).not.toContainText("Bidding finished");
 	const slots = page.getByRole("heading", { name: "Preview slots" });
 	const before = await slots.boundingBox();
 	await runAgain.press("Enter");
-	await expect(status).toHaveText(/^Bidding finished at \d{2}:\d{2}:\d{2}\.$/, {
+	await expect(status).toHaveText(/^Bidding finished at \d{2}:\d{2}:\d{2}\./, {
 		timeout: AUCTION_DONE_MS,
 	});
 	expect(await slots.boundingBox()).toEqual(before);

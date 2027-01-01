@@ -476,10 +476,10 @@ describe("Feed intro line", () => {
 	const intro = () =>
 		screen.getByRole("link", { name: "The ads here are a live auction demo" });
 
-	it("loading: links to About, readable by screen readers", () => {
+	it("loading: links to Ad Demo, readable by screen readers", () => {
 		mockFetch.mockReturnValue(new Promise(() => {}));
 		renderFeed();
-		expect(intro()).toHaveAttribute("href", "/about");
+		expect(intro()).toHaveAttribute("href", "/ads/demo");
 		expect(intro().closest('[aria-hidden="true"]')).toBeNull();
 	});
 
@@ -510,7 +510,7 @@ describe("Feed intro line", () => {
 		mockFetch.mockReturnValueOnce(reply(200, { ...FEED, items: [] }));
 		renderFeed();
 		await screen.findByText("Nothing here yet");
-		expect(intro()).toHaveAttribute("href", "/about");
+		expect(intro()).toHaveAttribute("href", "/ads/demo");
 	});
 
 	it("error: the error screen has its own heading and no intro", async () => {
@@ -1068,7 +1068,7 @@ describe("Feed story pictures", () => {
 		renderFeed();
 		await screen.findByText("Lead story");
 
-		// Only the story cards: the header's intro link to About is not a story's
+		// Only the story cards: the intro link under the heading is not a story's
 		const stories = screen.getAllByRole("article");
 		expect(
 			stories.flatMap((story) => within(story).getAllByRole("link")),

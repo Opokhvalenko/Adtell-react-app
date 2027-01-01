@@ -77,15 +77,23 @@ export const REGISTER_TEXT = {
 	haveAccount: "Already have an account?",
 } as const;
 
+/** Sent with Enter, the form can be answered under the edge of a small screen. At once, never smoothly. */
+function showWhole(message: HTMLElement | null) {
+	message?.scrollIntoView({ block: "nearest" });
+}
+
 function ErrorBox({
+	ref,
 	className,
 	children,
 }: {
+	ref?: React.Ref<HTMLDivElement>;
 	className?: string;
 	children: React.ReactNode;
 }) {
 	return (
 		<div
+			ref={ref}
 			role="alert"
 			className={cn(
 				"flex items-start gap-2 rounded-card border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200",
@@ -123,7 +131,7 @@ export default function AuthForm<T extends FieldValues>({
 			<div className="mb-6">
 				<h1
 					tabIndex={-1}
-					className="mb-1 text-2xl font-semibold tracking-tight text-fg focus:outline-none"
+					className="mb-1 text-3xl font-semibold tracking-tight text-fg focus:outline-none sm:text-4xl"
 				>
 					{title}
 				</h1>
@@ -161,7 +169,12 @@ export default function AuthForm<T extends FieldValues>({
 					/>
 				))}
 
-				{submitError ? <ErrorBox>{submitError}</ErrorBox> : null}
+				{submitError ? (
+					// The margins keep it clear of the sticky header and off the screen's bottom edge
+					<ErrorBox ref={showWhole} className="scroll-mt-20 scroll-mb-4">
+						{submitError}
+					</ErrorBox>
+				) : null}
 
 				<Button
 					type="submit"
