@@ -119,6 +119,59 @@ export function recordWin(rows: BidInfo[], win: BidUpdate): BidInfo[] {
 	];
 }
 
+/** The auction a slot is in: a new one has no id until Prebid starts it. */
+type SlotAuction = { id: string | null; previousId: string | null };
+
+/** The rows of the table, and the last auction of each slot that had one. */
+export type AuctionTable = {
+	rows: BidInfo[];
+	slots: ReadonlyMap<string, SlotAuction>;
+};
+
+export const EMPTY_TABLE: AuctionTable = { rows: [], slots: new Map() };
+
+/** An auction for these slots starts: their rows go. Other slots keep their last result. */
+export function startAuction(
+	{ rows, slots }: AuctionTable,
+	codes: readonly string[],
+): AuctionTable {
+	const next = new Map(slots);
+	for (const code of codes) {
+		next.set(code, { id: null, previousId: slots.get(code)?.id ?? null });
+	}
+	return {
+		rows: rows.filter((b) => !codes.includes(b.adUnitCode)),
+		slots: next,
+	};
+}
+
+/** Prebid has started the auction: its id is known, and rows of any other leave these slots. */
+export function nameAuction(
+	{ rows, slots }: AuctionTable,
+	codes: readonly string[],
+	auctionId: string,
+): AuctionTable {
+	const next = new Map(slots);
+	for (const code of codes) {
+		next.set(code, { id: auctionId, previousId: null });
+	}
+	return {
+		rows: rows.filter(
+			(b) => !codes.includes(b.adUnitCode) || b.auctionId === auctionId,
+		),
+		slots: next,
+	};
+}
+
+/** A bid or a win of an auction that is over for its slot: a newer one has started there. */
+export function isLate({ slots }: AuctionTable, update: BidUpdate): boolean {
+	const slot = slots.get(update.adUnitCode);
+	if (!slot || !update.auctionId) return false;
+	return slot.id === null
+		? slot.previousId === update.auctionId
+		: slot.id !== update.auctionId;
+}
+
 /** Every row that names its auction names another one than `update` does. */
 function isFromOtherAuction(rows: BidInfo[], update: BidUpdate): boolean {
 	const named = rows.filter((b) => b.auctionId);

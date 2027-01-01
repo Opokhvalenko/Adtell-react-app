@@ -18,7 +18,7 @@ export function eventTime(ts: number): string {
 /** The ad modules put this before the names of Prebid's events and of their own. */
 const EVENT_PREFIX = "hb:";
 
-function field(value: unknown, key: string): unknown {
+export function field(value: unknown, key: string): unknown {
 	return typeof value === "object" && value !== null
 		? (value as Record<string, unknown>)[key]
 		: undefined;
@@ -35,7 +35,7 @@ export function currencyOf(value: unknown): string {
 	return text(value) ?? DEFAULT_CURRENCY;
 }
 
-function list(value: unknown): unknown[] {
+export function list(value: unknown): unknown[] {
 	return Array.isArray(value) ? value : [];
 }
 

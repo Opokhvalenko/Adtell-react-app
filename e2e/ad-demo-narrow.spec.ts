@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { E2E_AUCTION_ID, expect, startAuction, test } from "./fixtures";
 
 const AUCTION_DONE_MS = 10_000;
 const NARROWEST = { width: 320, height: 700 };
@@ -14,7 +14,7 @@ async function send(page: Page, type: string, { bidder, cpm }: Bid) {
 		{
 			ts: Date.now(),
 			type,
-			payload: { adUnitCode: BOX, bidder, cpm, auctionId: "e2e-narrow" },
+			payload: { adUnitCode: BOX, bidder, cpm, auctionId: E2E_AUCTION_ID },
 		},
 	);
 }
@@ -41,6 +41,7 @@ test.describe("Ad Demo on the narrowest phone", () => {
 			await page.evaluate((size) => {
 				document.documentElement.style.fontSize = size;
 			}, fontSize);
+			await startAuction(page);
 			await send(page, "hb:bidResponse", { bidder: "adtelligent", cpm: 12.5 });
 			await send(page, "hb:bidResponse", { bidder: "bidmatic", cpm: 0.2 });
 			await send(page, "hb:bidWon", { bidder: "adtell", cpm: 12.6 });

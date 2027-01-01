@@ -1,8 +1,23 @@
 import type { Page } from "@playwright/test";
-import { CLS_LIMIT, expect, readShifts, test, trackShifts } from "./fixtures";
-import { ownAdAtAskedSize, RIGHT_SLOT_ID, TOP_SLOT_ID } from "./mockData";
+import {
+	CLS_LIMIT,
+	E2E_AUCTION_ID,
+	expect,
+	readShifts,
+	startAuction,
+	test,
+	trackShifts,
+} from "./fixtures";
+import {
+	numberedStories,
+	ownAdAtAskedSize,
+	RIGHT_SLOT_ID,
+	TOP_SLOT_ID,
+} from "./mockData";
 
 const AUCTION_DONE_MS = 10_000;
+/** New rows come on top and push the others down inside the table: 0.05 at 1440 px. */
+const REFILL_CLS_LIMIT = 0.06;
 /** The name of our own ad server in the events: its ad sends a win and no bid. */
 const OWN_BIDDER = "adtell";
 /** `tableTop`: how far down the bids table may start, with its three rows it ends on the first
@@ -33,22 +48,27 @@ async function openAndFinish(page: Page) {
 type Bid = { adUnitCode: string; bidder: string; cpm: number };
 
 /** Sends events as the ad module does: the partners are blocked in e2e. */
-async function send(page: Page, type: string, bids: readonly Bid[]) {
+async function send(
+	page: Page,
+	type: string,
+	bids: readonly Bid[],
+	auctionId = E2E_AUCTION_ID,
+) {
 	await page.evaluate(
-		({ type, bids }) => {
+		({ type, bids, auctionId }) => {
 			for (const bid of bids) {
 				window.dispatchEvent(
 					new CustomEvent("ads:prebid", {
 						detail: {
 							ts: Date.now(),
 							type,
-							payload: { ...bid, currency: "USD", auctionId: "e2e-order" },
+							payload: { ...bid, currency: "USD", auctionId },
 						},
 					}),
 				);
 			}
 		},
-		{ type, bids },
+		{ type, bids, auctionId },
 	);
 }
 
@@ -68,6 +88,11 @@ for (const { width, height, tableTop, below } of SCREENS) {
 			const slots = main.getByRole("heading", { name: "Preview slots" });
 			const before = await slots.boundingBox();
 
+			expect(await readShifts(page)).toBeLessThanOrEqual(CLS_LIMIT);
+
+			// The two messages of the empty table are not of one length, so its text moves by itself
+			await startAuction(page);
+			const shifted = await readShifts(page);
 			await send(page, "hb:bidResponse", USUAL_BIDS);
 			const table = main.getByRole("table");
 			await expect(table.getByRole("rowheader")).toHaveCount(USUAL_BIDS.length);
@@ -86,7 +111,7 @@ for (const { width, height, tableTop, below } of SCREENS) {
 				.boundingBox();
 			expect(rule?.y).toBeGreaterThan(box.y + box.height);
 			expect(await slots.boundingBox()).toEqual(before);
-			expect(await readShifts(page)).toBeLessThanOrEqual(CLS_LIMIT);
+			expect((await readShifts(page)) - shifted).toBeLessThanOrEqual(CLS_LIMIT);
 
 			await expect(main.getByRole("heading", { level: 2 })).toHaveText([
 				"Auction",
@@ -98,6 +123,77 @@ for (const { width, height, tableTop, below } of SCREENS) {
 			).toContainText(
 				"The auction above fills these two: a banner and a 300×250 box.",
 			);
+		});
+
+		test("the next auction empties the table and fills it again, and nothing moves", async ({
+			page,
+		}) => {
+			await trackShifts(page);
+			await openAndFinish(page);
+			const main = page.getByRole("main");
+			await expect(
+				main.getByText("No bids this time. Run the auction again."),
+			).toBeVisible();
+			// More rows than the table keeps room for
+			const own = [TOP_SLOT_ID, RIGHT_SLOT_ID].map((adUnitCode) => ({
+				adUnitCode,
+				bidder: OWN_BIDDER,
+				cpm: 2,
+			}));
+			const fill = async (auctionId: string) => {
+				await send(page, "hb:bidResponse", USUAL_BIDS, auctionId);
+				await send(page, "hb:bidWon", own, auctionId);
+				await expect(main.getByRole("rowheader")).toHaveCount(
+					USUAL_BIDS.length + own.length,
+				);
+			};
+			await startAuction(page, "first");
+			await fill("first");
+			const slots = main.getByRole("heading", { name: "Preview slots" });
+			const before = await slots.boundingBox();
+			const shifted = await readShifts(page);
+
+			await startAuction(page, "second");
+			await expect(main.getByRole("rowheader")).toHaveCount(0);
+			expect(await slots.boundingBox()).toEqual(before);
+			await fill("second");
+			expect(await slots.boundingBox()).toEqual(before);
+			expect((await readShifts(page)) - shifted).toBeLessThanOrEqual(
+				REFILL_CLS_LIMIT,
+			);
+		});
+
+		test("a guest from Home sees only this page's slots, and a run that brings nothing leaves no old wins", async ({
+			page,
+			api,
+		}) => {
+			api.set("GET /api/feed", {
+				status: 200,
+				body: { items: numberedStories("s"), cursor: null },
+			});
+			api.set("GET /api/bid", ownAdAtAskedSize);
+			await page.goto("/");
+			await expect(page.locator(`#${TOP_SLOT_ID} iframe`)).toBeVisible({
+				timeout: AUCTION_DONE_MS,
+			});
+			await page
+				.getByRole("main")
+				.getByRole("link", { name: "The ads here are a live auction demo" })
+				.click();
+			const auction = page.getByRole("region", { name: "Auction" });
+			await expect(
+				auction.getByRole("row", { name: /300×250 box/ }),
+			).toBeVisible({ timeout: AUCTION_DONE_MS });
+			await expect(auction.getByRole("rowheader")).toHaveCount(2);
+
+			api.set("GET /api/bid", { status: 204 });
+			await page
+				.getByRole("button", { name: "Run again", exact: true })
+				.click();
+			await expect(
+				auction.getByText("No bids this time. Run the auction again."),
+			).toBeVisible({ timeout: AUCTION_DONE_MS });
+			await expect(auction.getByRole("rowheader")).toHaveCount(0);
 		});
 
 		test("slots under the auction get their ads, and both wins are counted, without scrolling", async ({
@@ -152,6 +248,7 @@ for (const width of [320, 340, 375, 1440]) {
 		const slots = main.getByRole("heading", { name: "Preview slots" });
 		const before = await slots.boundingBox();
 
+		await startAuction(page);
 		await send(page, "hb:bidResponse", USUAL_BIDS.slice(2));
 		await expect(main.getByText("No wins yet")).toHaveCount(2);
 		expect(await slots.boundingBox()).toEqual(before);
@@ -166,6 +263,22 @@ for (const width of [320, 340, 375, 1440]) {
 		expect(await slots.boundingBox()).toEqual(before);
 	});
 }
+
+test("the phone is turned: the table does not keep the height of its phone rows", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 375, height: 812 });
+	await openAndFinish(page);
+	const box = page
+		.getByRole("main")
+		.getByText("No bids this time. Run the auction again.")
+		.locator("..");
+	const phone = await box.boundingBox();
+	await page.setViewportSize({ width: 812, height: 375 });
+	await expect
+		.poll(async () => (await box.boundingBox())?.height)
+		.toBeLessThan(phone?.height ?? 0);
+});
 
 for (const width of [320, 375, 1440]) {
 	test(`«Bidding finished» takes the place of «Live», and nothing moves, at ${width}`, async ({

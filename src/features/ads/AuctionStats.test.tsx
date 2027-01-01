@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RIGHT_SLOT_ID } from "@/components/ads/placements";
+import {
+	INLINE_SLOT_ID,
+	LEFT_SLOT_ID,
+	RIGHT_SLOT_ID,
+	TOP_SLOT_ID,
+} from "@/components/ads/placements";
 import { PHONE_QUERY } from "@/lib/useMediaQuery";
 import { ADS_LOG_MAX, pushAdsLog } from "../../../modules/adsLog.js";
 import AuctionStats from "./AuctionStats";
@@ -12,7 +17,7 @@ function emit(
 	type: string,
 	adapter: string,
 	cpm = 1,
-	adUnitCode = "ad-top",
+	adUnitCode = TOP_SLOT_ID,
 	auctionId?: string,
 ) {
 	act(() => {
@@ -115,6 +120,199 @@ describe("AuctionStats", () => {
 		});
 	});
 
+	describe("a new auction", () => {
+		const OWN = OWN_AD_SERVER_BIDDER;
+		const PAGE = [TOP_SLOT_ID, RIGHT_SLOT_ID];
+		type Logged = { ts: number; type: string; payload: unknown };
+		const units = (codes: string[]): Logged => ({
+			ts: 1,
+			type: "hb:addAdUnits",
+			payload: codes.map((code) => ({ code })),
+		});
+		const init = (auctionId: string, adUnitCodes: string[]): Logged => ({
+			ts: 1,
+			type: "hb:auctionInit",
+			payload: { auctionId, adUnitCodes },
+		});
+		const none = (adUnitCodes: string[]): Logged => ({
+			ts: 1,
+			type: "hb:bidsBackHandler:none",
+			payload: { adUnitCodes },
+		});
+		const event = (
+			type: string,
+			bidder: string,
+			adUnitCode: string,
+			auctionId: string,
+			cpm = 1,
+		): Logged => ({
+			ts: 1,
+			type,
+			payload: { adUnitCode, bidder, cpm, currency: "USD", auctionId },
+		});
+		const bid = (...of: [string, string, string, number?]) =>
+			event("hb:bidResponse", ...of);
+		const win = (...of: [string, string, string, number?]) =>
+			event("hb:bidWon", ...of);
+		const send = (...events: Logged[]) =>
+			act(() => {
+				for (const detail of events)
+					window.dispatchEvent(new CustomEvent("ads:prebid", { detail }));
+			});
+		/** Every row as «bidder, slot, price», the newest first. */
+		const rows = () =>
+			screen.queryAllByRole("rowheader").map((header) =>
+				[...(header.closest("tr")?.cells ?? [])]
+					.slice(0, 3)
+					.map((cell) => cell.textContent)
+					.join(", "),
+			);
+		const total = (label: string) =>
+			screen.getByText(label).parentElement?.querySelector("dd")?.textContent;
+		const totals = () => [
+			total(AUCTION_TEXT.bids),
+			total(AUCTION_TEXT.wins),
+			total(AUCTION_TEXT.avgCpm),
+		];
+		const wonBoth = (id: string) => [
+			units(PAGE),
+			init(id, PAGE),
+			bid("adtelligent", TOP_SLOT_ID, id, 5),
+			win(OWN, TOP_SLOT_ID, id, 2),
+			win(OWN, RIGHT_SLOT_ID, id, 3),
+		];
+
+		afterEach(() => {
+			Object.assign(window, { __adslog: undefined });
+		});
+
+		it("without bids, after one with wins: no old rows, totals of zero, and it says so; the log keeps every event", () => {
+			render(<AuctionStats />);
+			send(...wonBoth("a1"));
+			expect(totals()).toEqual(["3", "2", "2.50 USD"]);
+
+			send(units(PAGE));
+			expect(rows()).toEqual([]);
+			expect(screen.getByText(AUCTION_TEXT.noBids)).toBeInTheDocument();
+			send(init("a2", PAGE), none(PAGE));
+			expect(totals()).toEqual(["0", "0", "—"]);
+			expect(screen.getByText(AUCTION_TEXT.noBidsThisTime)).toBeInTheDocument();
+
+			fireEvent.click(
+				screen.getByRole("button", { name: AUCTION_TEXT.showLog }),
+			);
+			expect(screen.getAllByRole("listitem")).toHaveLength(8);
+		});
+
+		it.each([
+			["before Prebid names the new one", false],
+			["after Prebid named the new one", true],
+		])("a late bid and a late win of the old one stay out, %s", (_, named) => {
+			render(<AuctionStats />);
+			send(...wonBoth("a1"), units(PAGE));
+			if (named) send(init("a2", PAGE));
+			send(
+				bid("bidmatic", RIGHT_SLOT_ID, "a1", 0.2),
+				win("adtelligent", TOP_SLOT_ID, "a1", 5),
+			);
+			expect(rows()).toEqual([]);
+			expect(totals()).toEqual(["0", "0", "—"]);
+
+			if (!named) send(init("a2", PAGE));
+			send(bid("bidmatic", RIGHT_SLOT_ID, "a2", 0.3));
+			expect(rows()).toEqual(["Bidmatic, 300×250 box, 0.30 USD"]);
+		});
+
+		it("for one slot only: the other keeps its result, and still takes its own late bid", () => {
+			render(<AuctionStats />);
+			send(
+				...wonBoth("a1"),
+				units([RIGHT_SLOT_ID]),
+				init("a2", [RIGHT_SLOT_ID]),
+				none([RIGHT_SLOT_ID]),
+			);
+			expect(rows()).toEqual([
+				"AdTell ad, Banner, 2.00 USD",
+				"Adtelligent, Banner, 5.00 USD",
+			]);
+			expect(screen.getAllByText(AUCTION_TEXT.won)).toHaveLength(1);
+			send(bid("bidmatic", TOP_SLOT_ID, "a1", 0.1));
+			expect(rows()).toHaveLength(3);
+			expect(screen.getAllByText(AUCTION_TEXT.won)).toHaveLength(1);
+		});
+
+		it("our own ad has no bid, only a win: it stays when it comes before Prebid names the auction", () => {
+			render(<AuctionStats />);
+			send(
+				...wonBoth("a1"),
+				units(PAGE),
+				win(OWN, TOP_SLOT_ID, "a2", 4),
+				init("a2", PAGE),
+			);
+			expect(rows()).toEqual(["AdTell ad, Banner, 4.00 USD"]);
+			send(win(OWN, RIGHT_SLOT_ID, "a2", 6));
+			expect(totals()).toEqual(["2", "2", "5.00 USD"]);
+		});
+
+		it("opened after several auctions: the last result of each slot of this page, not a mix", () => {
+			const home = [TOP_SLOT_ID, LEFT_SLOT_ID, INLINE_SLOT_ID];
+			const happened = [
+				units(home),
+				init("h1", home),
+				bid("adtelligent", TOP_SLOT_ID, "h1", 9),
+				win(OWN, LEFT_SLOT_ID, "h1", 1),
+				win(OWN, INLINE_SLOT_ID, "h1", 1),
+				...wonBoth("a1"),
+				units([RIGHT_SLOT_ID]),
+				init("a2", [RIGHT_SLOT_ID]),
+				win("adtelligent", TOP_SLOT_ID, "h1", 9),
+				bid("bidmatic", RIGHT_SLOT_ID, "a2", 0.2),
+			];
+			// The module keeps the log newest first
+			Object.assign(window, { __adslog: happened.reverse() });
+			render(
+				<StrictMode>
+					<AuctionStats />
+				</StrictMode>,
+			);
+			expect(rows()).toEqual([
+				"Bidmatic, 300×250 box, 0.20 USD",
+				"AdTell ad, Banner, 2.00 USD",
+				"Adtelligent, Banner, 5.00 USD",
+			]);
+			expect(totals()).toEqual(["3", "1", "2.00 USD"]);
+		});
+
+		it("Prebid's own win list: a win of an older auction stays out", () => {
+			const wins = [
+				{ adUnitCode: TOP_SLOT_ID, bidder: "old", cpm: 1, auctionId: "a1" },
+				{ adUnitCode: TOP_SLOT_ID, bidder: "new", cpm: 2, auctionId: "a2" },
+			];
+			Object.assign(window, {
+				__adslog: [init("a2", PAGE), units(PAGE)],
+				pbjs: { getAllWinningBids: () => wins },
+			});
+			try {
+				render(<AuctionStats />);
+				expect(rows()).toEqual(["new, Banner, 2.00 USD"]);
+			} finally {
+				Object.assign(window, { pbjs: undefined });
+			}
+		});
+
+		it("a log cut in the middle of an auction: Prebid's start is enough to drop the older rows", () => {
+			Object.assign(window, {
+				__adslog: [
+					bid("bidmatic", RIGHT_SLOT_ID, "a2", 0.2),
+					init("a2", PAGE),
+					win(OWN, TOP_SLOT_ID, "a1", 2),
+				],
+			});
+			render(<AuctionStats />);
+			expect(rows()).toEqual(["Bidmatic, 300×250 box, 0.20 USD"]);
+		});
+	});
+
 	it("shows the newest bids first and says how many are hidden", () => {
 		render(<AuctionStats />);
 		for (let i = 1; i <= 12; i++) emit("bidResponse", `bidder-${i}`);
@@ -175,7 +373,7 @@ describe("AuctionStats", () => {
 
 	it("an unknown event shows its name; a payload that contains itself does not break the page", () => {
 		render(<AuctionStats />);
-		const looped: Record<string, unknown> = { adUnitCode: "ad-top" };
+		const looped: Record<string, unknown> = { adUnitCode: TOP_SLOT_ID };
 		looped.self = looped;
 		act(() => {
 			window.dispatchEvent(
@@ -244,8 +442,8 @@ describe("AuctionStats", () => {
 		render(<AuctionStats />);
 		const own = OWN_AD_SERVER_BIDDER;
 		// The order seen live: Bidmatic answers last, after our own ad took the box
-		emit("bidResponse", "adtelligent", 0.5, "ad-top", "a1");
-		emit("bidWon", own, 2, "ad-top", "a1");
+		emit("bidResponse", "adtelligent", 0.5, TOP_SLOT_ID, "a1");
+		emit("bidWon", own, 2, TOP_SLOT_ID, "a1");
 		emit("bidResponse", "adtelligent", 0.5, RIGHT_SLOT_ID, "a1");
 		emit("bidWon", own, 3, RIGHT_SLOT_ID, "a1");
 		emit("bidResponse", "bidmatic", 0.13, RIGHT_SLOT_ID, "a1");
@@ -269,17 +467,17 @@ describe("AuctionStats", () => {
 				ts: 3,
 				type: "bidResponse",
 				// Another slot: in the same slot a bid after a win opens the next round
-				payload: { adUnitCode: "ad-side", bidder: "late", cpm: 1 },
+				payload: { adUnitCode: RIGHT_SLOT_ID, bidder: "late", cpm: 1 },
 			},
 			{
 				ts: 2,
 				type: "bidWon",
-				payload: { adUnitCode: "ad-top", bidder: "early", cpm: 2 },
+				payload: { adUnitCode: TOP_SLOT_ID, bidder: "early", cpm: 2 },
 			},
 			{
 				ts: 1,
 				type: "bidResponse",
-				payload: { adUnitCode: "ad-top", bidder: "early", cpm: 2 },
+				payload: { adUnitCode: TOP_SLOT_ID, bidder: "early", cpm: 2 },
 			},
 		];
 		Object.assign(window, { __adslog: log });
@@ -297,24 +495,24 @@ describe("AuctionStats", () => {
 			{
 				ts: 3,
 				type: "bidResponse",
-				payload: { adUnitCode: "ad-top", bidder: "solo", cpm: 1 },
+				payload: { adUnitCode: TOP_SLOT_ID, bidder: "solo", cpm: 1 },
 			},
 			{
 				ts: 2,
 				type: "bidWon",
-				payload: { adUnitCode: "ad-top", bidder: "solo", cpm: 2 },
+				payload: { adUnitCode: TOP_SLOT_ID, bidder: "solo", cpm: 2 },
 			},
 			{
 				ts: 1,
 				type: "bidResponse",
-				payload: { adUnitCode: "ad-top", bidder: "solo", cpm: 2 },
+				payload: { adUnitCode: TOP_SLOT_ID, bidder: "solo", cpm: 2 },
 			},
 		];
 		Object.assign(window, {
 			__adslog: log,
 			pbjs: {
 				getAllWinningBids: () => [
-					{ adUnitCode: "ad-top", bidder: "solo", cpm: 2 },
+					{ adUnitCode: TOP_SLOT_ID, bidder: "solo", cpm: 2 },
 				],
 			},
 		});
@@ -330,7 +528,7 @@ describe("AuctionStats", () => {
 		Object.assign(window, {
 			pbjs: {
 				getAllWinningBids: () => [
-					{ adUnitCode: "ad-top", bidder: "solo", cpm: 2 },
+					{ adUnitCode: TOP_SLOT_ID, bidder: "solo", cpm: 2 },
 				],
 			},
 		});
@@ -404,7 +602,7 @@ describe("AuctionStats", () => {
 	it("marks an AdTell win as Direct and counts it in the average", () => {
 		render(<AuctionStats />);
 		emit("bidWon", OWN_AD_SERVER_BIDDER, 0, RIGHT_SLOT_ID);
-		emit("bidWon", "adtelligent", 2, "ad-top");
+		emit("bidWon", "adtelligent", 2, TOP_SLOT_ID);
 
 		expect(
 			within(bidderRow("AdTell ad")).getByText(AUCTION_TEXT.direct),
@@ -438,7 +636,7 @@ describe("AuctionStats", () => {
 
 	it("has no average across currencies", () => {
 		render(<AuctionStats />);
-		emit("bidWon", "a", 1, "ad-top");
+		emit("bidWon", "a", 1, TOP_SLOT_ID);
 		act(() => {
 			window.dispatchEvent(
 				new CustomEvent("ads:prebid", {
@@ -446,7 +644,7 @@ describe("AuctionStats", () => {
 						ts: 1,
 						type: "bidWon",
 						payload: {
-							adUnitCode: "ad-side",
+							adUnitCode: RIGHT_SLOT_ID,
 							bidder: "b",
 							cpm: 2,
 							currency: "EUR",
@@ -471,7 +669,7 @@ describe("AuctionStats", () => {
 						ts: 1,
 						type: "bidWon",
 						payload: {
-							adUnitCode: "ad-top",
+							adUnitCode: TOP_SLOT_ID,
 							bidder: "a",
 							cpm: 2,
 							currency: "",
@@ -490,8 +688,8 @@ describe("AuctionStats", () => {
 		Object.assign(window, {
 			pbjs: {
 				getAllWinningBids: () => [
-					{ adUnitCode: "ad-top", bidder: "first", cpm: 1 },
-					{ adUnitCode: "ad-top", bidder: "second", cpm: 2 },
+					{ adUnitCode: TOP_SLOT_ID, bidder: "first", cpm: 1 },
+					{ adUnitCode: TOP_SLOT_ID, bidder: "second", cpm: 2 },
 				],
 			},
 		});
@@ -547,7 +745,7 @@ describe("AuctionStats", () => {
 		const at = (type: string, bidder?: string) => ({
 			ts: 1,
 			type,
-			payload: bidder ? { adUnitCode: "ad-top", bidder, cpm: 1 } : {},
+			payload: bidder ? { adUnitCode: TOP_SLOT_ID, bidder, cpm: 1 } : {},
 		});
 		// A long session, logged through the module's own cap
 		Object.assign(window, { __adslog: [] });

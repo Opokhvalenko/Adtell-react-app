@@ -2,16 +2,21 @@ import { Info } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import AuctionLog, { type LoggedEvent } from "./AuctionLog";
 import { AuctionTitle } from "./AuctionTitle";
+import { DEMO_SLOT_IDS } from "./auctionNames";
 import {
-	type BidInfo,
+	type AuctionTable,
+	EMPTY_TABLE,
 	endedWithNothing,
+	isLate,
+	nameAuction,
 	recordBid,
 	recordWin,
+	startAuction,
 	summarizeBids,
 } from "./auctionSummary";
 import { AUCTION_TEXT } from "./auctionText";
 import { BidsTable } from "./BidsTable";
-import { type AuctionEvent, currencyOf } from "./describeEvent";
+import { type AuctionEvent, currencyOf, field, list } from "./describeEvent";
 
 /** How many events the page keeps; the log says how many there were in all. */
 const MAX_EVENTS = 100;
@@ -22,6 +27,57 @@ function toStr(x: unknown, fallback = "unknown") {
 function toNum(x: unknown, fallback = 0) {
 	const n = Number(x);
 	return Number.isFinite(n) ? n : fallback;
+}
+
+const isBid = (type: unknown) =>
+	type === "bidResponse" || type === "hb:bidResponse";
+const isWin = (type: unknown) => type === "bidWon" || type === "hb:bidWon";
+/** The ad module logs its units right before it asks the bidders; Prebid then names the auction. */
+const UNITS_EVENT = "hb:addAdUnits";
+const INIT_EVENT = "hb:auctionInit";
+
+/** Only this page's slots: the results of other pages' slots would stay here for good. */
+function onThisPage(codes: unknown[]): string[] {
+	return DEMO_SLOT_IDS.filter((id) => codes.includes(id));
+}
+
+/** The table after one event; the log beside it keeps every event. */
+function applyToTable(
+	table: AuctionTable,
+	{ type, payload }: AuctionEvent,
+): AuctionTable {
+	if (type === UNITS_EVENT) {
+		const codes = list(payload).map((unit) => field(unit, "code"));
+		return startAuction(table, onThisPage(codes));
+	}
+	const auctionId = toStr(field(payload, "auctionId"), "");
+	if (type === INIT_EVENT) {
+		return auctionId
+			? nameAuction(
+					table,
+					onThisPage(list(field(payload, "adUnitCodes"))),
+					auctionId,
+				)
+			: table;
+	}
+	if (!isBid(type) && !isWin(type)) return table;
+
+	const adapter = toStr(
+		field(payload, "adapter") ?? field(payload, "bidder"),
+		isWin(type) ? "" : undefined,
+	);
+	const [adUnitCode] = onThisPage([field(payload, "adUnitCode")]);
+	if (!adapter || !adUnitCode) return table;
+	const update = {
+		adapter,
+		cpm: toNum(field(payload, "cpm")),
+		currency: currencyOf(field(payload, "currency")),
+		adUnitCode,
+		auctionId,
+	};
+	if (isLate(table, update)) return table;
+	const record = isWin(type) ? recordWin : recordBid;
+	return { ...table, rows: record(table.rows, update) };
 }
 
 type Props = {
@@ -37,7 +93,8 @@ export default function AuctionStats({
 }: Props) {
 	const [events, setEvents] = useState<LoggedEvent[]>([]);
 	const nextEventId = useRef(0);
-	const [bids, setBids] = useState<BidInfo[]>([]);
+	const [table, setTable] = useState(EMPTY_TABLE);
+	const bids = table.rows;
 	const [isExpanded, setIsExpanded] = useState(false);
 
 	const applyEvent = useCallback((detail: AuctionEvent) => {
@@ -45,45 +102,7 @@ export default function AuctionStats({
 		const logged = { ...detail, id: nextEventId.current };
 		setEvents((prev) => [logged, ...prev].slice(0, MAX_EVENTS));
 
-		if (detail.type === "bidResponse" || detail.type === "hb:bidResponse") {
-			const pl = detail.payload as Record<string, unknown>;
-			const adUnit = toStr(pl?.adUnitCode);
-			const adapter = toStr(pl?.adapter ?? pl?.bidder);
-			const cpm = toNum(pl?.cpm);
-			const currency = currencyOf(pl?.currency);
-			const auctionId = toStr(pl?.auctionId, "");
-
-			setBids((prev) =>
-				recordBid(prev, {
-					adapter,
-					cpm,
-					currency,
-					adUnitCode: adUnit,
-					auctionId,
-				}),
-			);
-		}
-
-		if (detail.type === "bidWon" || detail.type === "hb:bidWon") {
-			const pl = detail.payload as Record<string, unknown>;
-			const adUnit = toStr(pl?.adUnitCode);
-			const adapter = toStr(pl?.adapter ?? pl?.bidder, "");
-			if (!adapter) return;
-
-			const cpm = toNum(pl?.cpm);
-			const currency = currencyOf(pl?.currency);
-			const auctionId = toStr(pl?.auctionId, "");
-
-			setBids((prev) =>
-				recordWin(prev, {
-					adapter,
-					cpm,
-					currency,
-					adUnitCode: adUnit,
-					auctionId,
-				}),
-			);
-		}
+		setTable((prev) => applyToTable(prev, detail));
 	}, []);
 
 	useEffect(() => {
@@ -96,24 +115,21 @@ export default function AuctionStats({
 
 		const interesting: AdsEvt[] = log.filter((e): e is AdsEvt => {
 			const t = getEvtType(e);
-			return (
-				!!t &&
-				(t === "bidResponse" ||
-					t === "hb:bidResponse" ||
-					t === "bidWon" ||
-					t === "hb:bidWon")
-			);
+			return isBid(t) || isWin(t) || t === UNITS_EVENT || t === INIT_EVENT;
 		});
 
 		// The module keeps the log newest first (unshift); replay it in the order it happened
 		for (const e of [...interesting].reverse()) {
 			const t = getEvtType(e);
 			if (!t) continue;
-			applyEvent({
+			const event = {
 				ts: typeof e.ts === "number" ? e.ts : Date.now(),
 				type: t,
 				payload: e.payload ?? e,
-			});
+			};
+			// Where an auction starts matters to the table only: the page's log begins with the bids
+			if (isBid(t) || isWin(t)) applyEvent(event);
+			else setTable((prev) => applyToTable(prev, event));
 		}
 
 		type PB =
@@ -132,6 +148,7 @@ export default function AuctionStats({
 			cpm?: unknown;
 			currency?: unknown;
 			cur?: unknown;
+			auctionId?: unknown;
 		};
 
 		// Prebid's own win list is only a fallback: when the log already has wins it is newer
@@ -164,7 +181,14 @@ export default function AuctionStats({
 					applyEvent({
 						ts: Date.now(),
 						type: "hb:bidWon",
-						payload: { adUnitCode, adapter, bidder, cpm, currency },
+						payload: {
+							adUnitCode,
+							adapter,
+							bidder,
+							cpm,
+							currency,
+							auctionId: w.auctionId,
+						},
 					});
 				}
 			} catch {

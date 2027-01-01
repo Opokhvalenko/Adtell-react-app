@@ -10,7 +10,9 @@ import {
 	AUDIENCE_SUMMARY,
 	FEED,
 	PNG_1X1,
+	RIGHT_SLOT_ID,
 	STORY_IMAGE_ORIGIN,
+	TOP_SLOT_ID,
 	USER,
 } from "./mockData";
 
@@ -507,4 +509,26 @@ export async function signIn(page: Page, api: ApiMock): Promise<void> {
 	await page.addInitScript(() => {
 		localStorage.setItem("adtell_session", "1");
 	});
+}
+
+export const E2E_AUCTION_ID = "e2e-auction";
+
+/** A new auction for both slots, as the ad module and Prebid say it. */
+export async function startAuction(page: Page, auctionId = E2E_AUCTION_ID) {
+	await page.evaluate(
+		({ auctionId, codes }) => {
+			const say = (type: string, payload: unknown) =>
+				window.dispatchEvent(
+					new CustomEvent("ads:prebid", {
+						detail: { ts: Date.now(), type, payload },
+					}),
+				);
+			say(
+				"hb:addAdUnits",
+				codes.map((code) => ({ code })),
+			);
+			say("hb:auctionInit", { auctionId, adUnitCodes: codes });
+		},
+		{ auctionId, codes: [TOP_SLOT_ID, RIGHT_SLOT_ID] },
+	);
 }
